@@ -1,0 +1,153 @@
+package com.deutschpath.core.domain.repository
+
+import com.deutschpath.core.model.Achievement
+import com.deutschpath.core.model.AiModelSpec
+import com.deutschpath.core.model.ContentPack
+import com.deutschpath.core.model.DailyActivity
+import com.deutschpath.core.model.DeutschPathBackup
+import com.deutschpath.core.model.DeviceAiCapabilities
+import com.deutschpath.core.model.GrammarGuide
+import com.deutschpath.core.model.LearningUnit
+import com.deutschpath.core.model.Lesson
+import com.deutschpath.core.model.RoleplayMessage
+import com.deutschpath.core.model.RoleplayScenario
+import com.deutschpath.core.model.Section
+import com.deutschpath.core.model.SrsCard
+import com.deutschpath.core.model.StoryDialogue
+import com.deutschpath.core.model.SttState
+import com.deutschpath.core.model.TtsSpeed
+import com.deutschpath.core.model.TtsState
+import com.deutschpath.core.model.TutorCorrectionResult
+import com.deutschpath.core.model.UserPreferences
+import com.deutschpath.core.model.UserProgress
+import com.deutschpath.core.model.VocabEntry
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+
+data class RoadmapData(
+    val sections: List<Section>,
+    val units: List<LearningUnit>,
+    val packs: List<ContentPack>,
+)
+
+interface CurriculumRepository {
+    fun observeRoadmap(): Flow<RoadmapData>
+    fun observeUnit(unitId: String): Flow<LearningUnit?>
+    fun observeLesson(lessonId: String): Flow<Lesson?>
+    fun observeGrammarGuide(unitId: String): Flow<GrammarGuide?>
+    fun observeStory(storyId: String): Flow<StoryDialogue?>
+    fun observeStories(): Flow<List<StoryDialogue>>
+    fun observeVocabForUnit(unitId: String): Flow<List<VocabEntry>>
+    fun observeAllVocab(): Flow<List<VocabEntry>>
+    suspend fun ensureSeeded()
+}
+
+interface ProgressRepository {
+    fun observeUserProgress(): Flow<UserProgress>
+    fun observeDailyActivities(): Flow<List<DailyActivity>>
+    fun observeAchievements(): Flow<List<Achievement>>
+    fun observeCompletedStoryIds(): Flow<Set<String>>
+    suspend fun recordLessonCompletion(
+        lessonId: String,
+        unitId: String,
+        scorePercent: Int,
+        xpEarned: Int,
+        epochDay: Long,
+    )
+    suspend fun recordStoryCompletion(
+        storyId: String,
+        xpEarned: Int,
+        epochDay: Long,
+    )
+    suspend fun recordSrsReview(epochDay: Long, xpEarned: Int)
+    suspend fun recordSpeakingAttempt(scorePercent: Int, epochDay: Long)
+    suspend fun decrementHeart(): Int
+    suspend fun refillHearts()
+    suspend fun unlockAchievement(id: com.deutschpath.core.model.AchievementId, epochDay: Long)
+    suspend fun resetAllProgress()
+
+    companion object {
+        const val REPLAY_STORY_XP = 5
+    }
+}
+
+interface SrsRepository {
+    fun observeDueCards(todayEpochDay: Long): Flow<List<SrsCard>>
+    fun observeAllCards(): Flow<List<SrsCard>>
+    suspend fun upsertCardsForVocab(vocabEntries: List<VocabEntry>, todayEpochDay: Long)
+    suspend fun saveCard(card: SrsCard)
+}
+
+interface ContentPackRepository {
+    fun observePacks(): Flow<List<ContentPack>>
+    suspend fun installPack(packId: String)
+    suspend fun removePack(packId: String)
+}
+
+interface UserPreferencesRepository {
+    fun observePreferences(): Flow<UserPreferences>
+    suspend fun update(transform: (UserPreferences) -> UserPreferences)
+}
+
+suspend fun UserPreferencesRepository.currentOrDefault(): UserPreferences = try {
+    observePreferences().first()
+} catch (ce: CancellationException) {
+    throw ce
+} catch (_: Exception) {
+    UserPreferences()
+}
+
+interface ProgressBackupRepository {
+    suspend fun exportBackupJson(): String
+    suspend fun exportBackup(): DeutschPathBackup
+    suspend fun importBackupJson(rawJson: String): Result<DeutschPathBackup>
+
+    companion object {
+        const val MAX_BACKUP_BYTES = 5 * 1024 * 1024
+    }
+}
+
+interface SpeechSynthesizerEngine {
+    val state: StateFlow<TtsState>
+    val activeEngineName: StateFlow<String>
+    fun speak(text: String, speed: TtsSpeed = TtsSpeed.NORMAL)
+    fun stop()
+    fun release()
+}
+
+interface SpeechRecognizerEngine {
+    val state: StateFlow<SttState>
+    val activeEngineName: StateFlow<String>
+    fun startListening()
+    fun stopListening()
+    fun reset()
+    fun release()
+}
+
+interface LocalAudioShadowRecorder {
+    val isRecording: StateFlow<Boolean>
+    val rmsLevel: StateFlow<Float>
+    val hasRecording: StateFlow<Boolean>
+    fun startRecording(): Boolean
+    fun stopRecording()
+    fun playLastRecording(onComplete: () -> Unit = {})
+    fun stopPlayback()
+    fun release()
+}
+
+interface LocalAiTutorEngine {
+    val capabilities: StateFlow<DeviceAiCapabilities>
+    val modelCatalog: StateFlow<List<AiModelSpec>>
+    suspend fun correctSentence(input: String): TutorCorrectionResult
+    suspend fun generateExample(vocab: VocabEntry): String
+    suspend fun replyToRoleplay(
+        scenario: RoleplayScenario,
+        userMessage: String,
+        history: List<RoleplayMessage>,
+    ): RoleplayMessage
+    fun roleplayScenarios(): List<RoleplayScenario>
+    suspend fun unloadActiveModel(reason: String = "Manual unload")
+    suspend fun refreshCapabilities()
+}

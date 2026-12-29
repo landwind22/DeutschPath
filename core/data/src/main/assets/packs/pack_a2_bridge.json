@@ -1,0 +1,575 @@
+{
+  "packId": "pack_a2_bridge",
+  "version": 1,
+  "title": "Traveler: A1–A2 Bridge",
+  "description": "Unit 6 expansion pack covering daily routines, separable verbs, telling time, travel, and the Perfekt past tense.",
+  "cefrLevel": "A1_A2_BRIDGE",
+  "sections": [
+    {
+      "id": "sec_3",
+      "title": "Section 3: Traveler",
+      "subtitle": "Daily routines, time, travel & Perfekt past tense (A1–A2 Bridge)",
+      "cefrLevel": "A1_A2_BRIDGE",
+      "orderIndex": 3
+    }
+  ],
+  "units": [
+    {
+      "id": "unit_6",
+      "sectionId": "sec_3",
+      "packId": "pack_a2_bridge",
+      "title": "Daily Routines, Time & Past",
+      "titleGerman": "Alltag, Zeit & Perfekt",
+      "description": "Talk about your daily schedule with separable verbs, tell time, navigate travel, and narrate past events in the Perfekt.",
+      "cefrLevel": "A1_A2_BRIDGE",
+      "orderIndex": 6,
+      "iconKey": "train",
+      "objectives": [
+        "Split separable verbs (aufstehen, einkaufen, ankommen) in main clauses.",
+        "Tell the time accurately using halb, Viertel vor, and Viertel nach.",
+        "Form the conversational past tense (Perfekt) with haben/sein + Partizip II."
+      ],
+      "isUnlocked": false,
+      "hasGuidebook": true,
+      "storyId": "story_u6"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "u6_l1",
+      "unitId": "unit_6",
+      "title": "Daily Routines & Travel",
+      "type": "VOCABULARY",
+      "orderIndex": 1,
+      "xpReward": 25,
+      "estimatedMinutes": 5
+    },
+    {
+      "id": "u6_l2",
+      "unitId": "unit_6",
+      "title": "Separable Verbs & Perfekt",
+      "type": "GRAMMAR",
+      "orderIndex": 2,
+      "xpReward": 25,
+      "estimatedMinutes": 6
+    },
+    {
+      "id": "u6_l3",
+      "unitId": "unit_6",
+      "title": "Travel Listening & Speaking",
+      "type": "LISTENING_SPEAKING",
+      "orderIndex": 3,
+      "xpReward": 30,
+      "estimatedMinutes": 5
+    }
+  ],
+  "exercises": [
+    {
+      "type": "multiple_choice",
+      "id": "u6_l1_e1",
+      "lessonId": "u6_l1",
+      "prompt": "What does 'aufstehen' mean?",
+      "grammarHint": "'aufstehen' is a separable verb: Ich stehe um sieben Uhr auf.",
+      "relatedVocabIds": ["v_aufstehen"],
+      "germanAudioText": "aufstehen",
+      "options": ["to get up", "to go to sleep", "to arrive", "to shop"],
+      "correctIndex": 0
+    },
+    {
+      "type": "word_match",
+      "id": "u6_l1_e2",
+      "lessonId": "u6_l1",
+      "prompt": "Match the travel and routine vocabulary.",
+      "grammarHint": "Notice 'das Ticket', 'der Zug', and 'die Zeit'.",
+      "relatedVocabIds": ["v_zug", "v_ticket", "v_zeit", "v_fruehstueck"],
+      "pairs": [
+        { "german": "der Zug", "english": "the train" },
+        { "german": "das Ticket", "english": "the ticket" },
+        { "german": "die Zeit", "english": "the time" },
+        { "german": "das Frühstück", "english": "breakfast" }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u6_l1_e3",
+      "lessonId": "u6_l1",
+      "prompt": "What time is 'halb acht' in German?",
+      "grammarHint": "Watch out! 'halb acht' looks ahead to 8:00 — it means halfway to eight (7:30).",
+      "relatedVocabIds": ["v_uhr"],
+      "germanAudioText": "Es ist halb acht.",
+      "options": ["7:30", "8:30", "7:15", "8:15"],
+      "correctIndex": 0
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u6_l1_e4",
+      "lessonId": "u6_l1",
+      "prompt": "Complete the sentence with the train word.",
+      "grammarHint": "'Zug' is masculine (der Zug).",
+      "relatedVocabIds": ["v_zug"],
+      "sentenceTemplate": "Der ___ fährt um neun Uhr ab.",
+      "blankAnswer": "Zug",
+      "acceptedAnswers": ["zug"],
+      "wordHints": ["Zug", "Hotel", "Zeit"],
+      "translation": "The train departs at nine o'clock."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u6_l1_e5",
+      "lessonId": "u6_l1",
+      "prompt": "Build: 'I have a ticket for Berlin.'",
+      "grammarHint": "Use 'ein Ticket' (neuter accusative matches nominative).",
+      "relatedVocabIds": ["v_ticket"],
+      "englishPrompt": "I have a ticket for Berlin.",
+      "targetGermanTokens": ["Ich", "habe", "ein", "Ticket", "für", "Berlin."],
+      "distractorTokens": ["bin", "einen", "nach"]
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u6_l2_e1",
+      "lessonId": "u6_l2",
+      "prompt": "Put the separable prefix at the end of the clause.",
+      "grammarHint": "With 'aufstehen', 'stehe' stays in position 2 and 'auf' moves to the end.",
+      "relatedVocabIds": ["v_aufstehen"],
+      "sentenceTemplate": "Ich stehe jeden Tag um sieben Uhr ___.",
+      "blankAnswer": "auf",
+      "acceptedAnswers": [],
+      "wordHints": ["auf", "an", "ein"],
+      "translation": "I get up every day at seven o'clock."
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u6_l2_e2",
+      "lessonId": "u6_l2",
+      "prompt": "Choose the correct Perfekt auxiliary for 'ankommen' (to arrive).",
+      "grammarHint": "Verbs of movement or change of state form the Perfekt with 'sein' (ich bin angekommen).",
+      "relatedVocabIds": ["v_ankommen"],
+      "germanAudioText": "Ich bin in Berlin angekommen.",
+      "options": ["Ich bin in Berlin angekommen.", "Ich habe in Berlin angekommen.", "Ich bin in Berlin ankommen.", "Ich habe in Berlin ankommen."],
+      "correctIndex": 0
+    },
+    {
+      "type": "sentence_build",
+      "id": "u6_l2_e3",
+      "lessonId": "u6_l2",
+      "prompt": "Build the sentence bracket: 'Today I bought bread.'",
+      "grammarHint": "Conjugated 'habe' sits in position 2; past participle 'gekauft' closes the bracket at the end.",
+      "relatedVocabIds": ["v_einkaufen", "v_kaufen"],
+      "englishPrompt": "Today I bought bread.",
+      "targetGermanTokens": ["Heute", "habe", "ich", "Brot", "gekauft."],
+      "distractorTokens": ["er", "bin", "kaufen"]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u6_l2_e4",
+      "lessonId": "u6_l2",
+      "prompt": "What is the Partizip II of 'machen' (to do/make)?",
+      "grammarHint": "Regular verbs form Partizip II with ge- + stem + -t: mach- -> gemacht.",
+      "relatedVocabIds": ["v_machen"],
+      "options": ["gemacht", "gemachen", "machte", "gemach"],
+      "correctIndex": 0
+    },
+    {
+      "type": "word_match",
+      "id": "u6_l2_e5",
+      "lessonId": "u6_l2",
+      "prompt": "Match each infinitive with its Perfekt form.",
+      "grammarHint": "Movement verbs take 'sein'; regular action verbs take 'haben'.",
+      "relatedVocabIds": ["v_ankommen", "v_aufstehen", "v_fahren"],
+      "pairs": [
+        { "german": "ankommen", "english": "ist angekommen" },
+        { "german": "aufstehen", "english": "ist aufgestanden" },
+        { "german": "kaufen", "english": "hat gekauft" },
+        { "german": "fahren", "english": "ist gefahren" }
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u6_l3_e1",
+      "lessonId": "u6_l3",
+      "prompt": "Listen carefully to the arrival time.",
+      "grammarHint": "'Viertel nach zwei' is 2:15 (a quarter past two).",
+      "relatedVocabIds": ["v_ankommen", "v_uhr"],
+      "audioGerman": "Der Zug ist um Viertel nach zwei angekommen.",
+      "englishQuestion": "When did the train arrive?",
+      "options": ["2:15", "1:45", "2:30", "3:15"],
+      "correctIndex": 0
+    },
+    {
+      "type": "speaking",
+      "id": "u6_l3_e2",
+      "lessonId": "u6_l3",
+      "prompt": "Say when you arrived in Berlin.",
+      "grammarHint": "Notice the sentence bracket: 'bin' in position 2, 'angekommen' at the end.",
+      "relatedVocabIds": ["v_ankommen"],
+      "targetGerman": "Ich bin um zwei Uhr angekommen.",
+      "englishMeaning": "I arrived at two o'clock.",
+      "ipaHint": "[ɪç bɪn ʊm tsvaɪ̯ uːɐ̯ ˈanɡəˌkɔmən]",
+      "phoneticFocus": "Sharp 'ts' in zwei and crisp stress on AN-gekommen."
+    },
+    {
+      "type": "listening",
+      "id": "u6_l3_e3",
+      "lessonId": "u6_l3",
+      "prompt": "Listen to the weekend plan.",
+      "grammarHint": "'einkaufen' splits into 'kaufe ... ein' or becomes 'eingekauft' in Perfekt.",
+      "relatedVocabIds": ["v_einkaufen", "v_supermarkt"],
+      "audioGerman": "Am Samstag habe ich im Supermarkt eingekauft.",
+      "englishQuestion": "What did the speaker do on Saturday?",
+      "options": ["Shopped at the supermarket", "Visited the train station", "Slept until noon", "Took a plane"],
+      "correctIndex": 0
+    },
+    {
+      "type": "speaking",
+      "id": "u6_l3_e4",
+      "lessonId": "u6_l3",
+      "prompt": "Practice a daily-routine sentence.",
+      "grammarHint": "Hold the vowel in 'früh' with rounded lips [yː].",
+      "relatedVocabIds": ["v_fruehstueck", "v_aufstehen"],
+      "targetGerman": "Morgens stehe ich früh auf.",
+      "englishMeaning": "In the mornings I get up early.",
+      "ipaHint": "[ˈmɔʁɡn̩s ˈʃteːə ɪç fʁyː aʊ̯f]",
+      "phoneticFocus": "Initial 'st' sounds like 'sht' in stehe; rounded 'ü' in früh."
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u6_l3_e5",
+      "lessonId": "u6_l3",
+      "prompt": "Complete the Perfekt sentence about the trip.",
+      "grammarHint": "Use 'bin' with 'fahren' (movement verb).",
+      "relatedVocabIds": ["v_zug", "v_fahren"],
+      "sentenceTemplate": "Ich ___ mit dem Zug nach Berlin gefahren.",
+      "blankAnswer": "bin",
+      "acceptedAnswers": [],
+      "wordHints": ["bin", "habe", "ist"],
+      "translation": "I traveled to Berlin by train."
+    }
+  ],
+  "vocabulary": [
+    {
+      "id": "v_aufstehen",
+      "unitId": "unit_6",
+      "german": "aufstehen",
+      "article": "NONE",
+      "english": "to get up",
+      "ipa": "[ˈaʊ̯fˌʃteːən]",
+      "partOfSpeech": "verb (separable)",
+      "exampleGerman": "Ich stehe um sieben Uhr auf.",
+      "exampleEnglish": "I get up at seven o'clock.",
+      "notes": "Perfekt: ist aufgestanden"
+    },
+    {
+      "id": "v_einkaufen",
+      "unitId": "unit_6",
+      "german": "einkaufen",
+      "article": "NONE",
+      "english": "to go shopping",
+      "ipa": "[ˈaɪ̯nˌkaʊ̯fn̩]",
+      "partOfSpeech": "verb (separable)",
+      "exampleGerman": "Wir kaufen am Samstag ein.",
+      "exampleEnglish": "We go shopping on Saturday.",
+      "notes": "Perfekt: hat eingekauft"
+    },
+    {
+      "id": "v_ankommen",
+      "unitId": "unit_6",
+      "german": "ankommen",
+      "article": "NONE",
+      "english": "to arrive",
+      "ipa": "[ˈanˌkɔmən]",
+      "partOfSpeech": "verb (separable)",
+      "exampleGerman": "Der Zug kommt pünktlich an.",
+      "exampleEnglish": "The train arrives on time.",
+      "notes": "Perfekt: ist angekommen"
+    },
+    {
+      "id": "v_abfahren",
+      "unitId": "unit_6",
+      "german": "abfahren",
+      "article": "NONE",
+      "english": "to depart",
+      "ipa": "[ˈapˌfaːʁən]",
+      "partOfSpeech": "verb (separable)",
+      "exampleGerman": "Der Bus fährt um acht Uhr ab.",
+      "exampleEnglish": "The bus departs at eight o'clock.",
+      "notes": "Perfekt: ist abgefahren"
+    },
+    {
+      "id": "v_zug",
+      "unitId": "unit_6",
+      "german": "Zug",
+      "article": "DER",
+      "plural": "die Züge",
+      "english": "train",
+      "ipa": "[tsuːk]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Zug nach Berlin ist schnell.",
+      "exampleEnglish": "The train to Berlin is fast."
+    },
+    {
+      "id": "v_ticket",
+      "unitId": "unit_6",
+      "german": "Ticket",
+      "article": "DAS",
+      "plural": "die Tickets",
+      "english": "ticket",
+      "ipa": "[ˈtɪkət]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Hast du dein Ticket?",
+      "exampleEnglish": "Do you have your ticket?"
+    },
+    {
+      "id": "v_hotel",
+      "unitId": "unit_6",
+      "german": "Hotel",
+      "article": "DAS",
+      "plural": "die Hotels",
+      "english": "hotel",
+      "ipa": "[hoˈtɛl]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das Hotel liegt im Zentrum.",
+      "exampleEnglish": "The hotel is located in the center."
+    },
+    {
+      "id": "v_zimmer",
+      "unitId": "unit_6",
+      "german": "Zimmer",
+      "article": "DAS",
+      "plural": "die Zimmer",
+      "english": "room",
+      "ipa": "[ˈtsɪmɐ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ich habe ein Zimmer reserviert.",
+      "exampleEnglish": "I reserved a room."
+    },
+    {
+      "id": "v_fruehstueck",
+      "unitId": "unit_6",
+      "german": "Frühstück",
+      "article": "DAS",
+      "plural": "die Frühstücke",
+      "english": "breakfast",
+      "ipa": "[ˈfʁyːʃtʏk]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Wann gibt es Frühstück?",
+      "exampleEnglish": "When is breakfast served?"
+    },
+    {
+      "id": "v_zeit",
+      "unitId": "unit_6",
+      "german": "Zeit",
+      "article": "DIE",
+      "plural": "die Zeiten",
+      "english": "time",
+      "ipa": "[tsaɪ̯t]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ich habe heute keine Zeit.",
+      "exampleEnglish": "I have no time today."
+    },
+    {
+      "id": "v_stunde",
+      "unitId": "unit_6",
+      "german": "Stunde",
+      "article": "DIE",
+      "plural": "die Stunden",
+      "english": "hour",
+      "ipa": "[ˈʃtʊndə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die Fahrt dauert eine Stunde.",
+      "exampleEnglish": "The trip takes one hour."
+    },
+    {
+      "id": "v_uhr",
+      "unitId": "unit_6",
+      "german": "Uhr",
+      "article": "DIE",
+      "plural": "die Uhren",
+      "english": "o'clock / clock / watch",
+      "ipa": "[uːɐ̯]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Wie viel Uhr ist es?",
+      "exampleEnglish": "What time is it?"
+    },
+    {
+      "id": "v_gestern",
+      "unitId": "unit_6",
+      "german": "gestern",
+      "article": "NONE",
+      "english": "yesterday",
+      "ipa": "[ˈɡɛstɐn]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Gestern habe ich viel gelernt.",
+      "exampleEnglish": "Yesterday I learned a lot."
+    },
+    {
+      "id": "v_heute",
+      "unitId": "unit_6",
+      "german": "heute",
+      "article": "NONE",
+      "english": "today",
+      "ipa": "[ˈhɔɪ̯tə]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Heute fahren wir nach Berlin.",
+      "exampleEnglish": "Today we are traveling to Berlin."
+    },
+    {
+      "id": "v_morgens",
+      "unitId": "unit_6",
+      "german": "morgens",
+      "article": "NONE",
+      "english": "in the mornings",
+      "ipa": "[ˈmɔʁɡn̩s]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Morgens trinke ich immer Kaffee.",
+      "exampleEnglish": "In the mornings I always drink coffee."
+    },
+    {
+      "id": "v_puenktlich",
+      "unitId": "unit_6",
+      "german": "pünktlich",
+      "article": "NONE",
+      "english": "on time / punctual",
+      "ipa": "[ˈpʏŋktlɪç]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Der Zug war heute pünktlich.",
+      "exampleEnglish": "The train was on time today."
+    },
+    {
+      "id": "v_flughafen",
+      "unitId": "unit_6",
+      "german": "Flughafen",
+      "article": "DER",
+      "plural": "die Flughäfen",
+      "english": "airport",
+      "ipa": "[ˈfluːkˌhaːfn̩]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die S-Bahn fährt zum Flughafen.",
+      "exampleEnglish": "The S-Bahn goes to the airport."
+    },
+    {
+      "id": "v_supermarkt",
+      "unitId": "unit_6",
+      "german": "Supermarkt",
+      "article": "DER",
+      "plural": "die Supermärkte",
+      "english": "supermarket",
+      "ipa": "[ˈzuːpɐˌmaʁkt]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ich gehe kurz in den Supermarkt.",
+      "exampleEnglish": "I am popping into the supermarket."
+    }
+  ],
+  "grammarGuides": [
+    {
+      "unitId": "unit_6",
+      "title": "Separable Verbs, Telling Time & the Perfekt",
+      "objectives": [
+        "Master the German Satzklammer (sentence bracket) with separable verbs.",
+        "Read everyday clock times including halb (= halfway to the next hour).",
+        "Narrate completed actions using Perfekt (haben/sein + Partizip II)."
+      ],
+      "explanationBlocks": [
+        "German loves the Satzklammer (sentence bracket). In a main clause, the conjugated verb holds position 2, while separable prefixes (auf, ein, an, ab) or past participles (gekauft, angekommen) sit at the very end.",
+        "When telling time informally, 'halb acht' means 7:30 (half an hour BEFORE eight). 'Viertel nach zwei' is 2:15 and 'Viertel vor drei' is 2:45.",
+        "In spoken German, the Perfekt is the primary past tense. Use 'sein' as the helper for verbs of movement or change of state (gehen, fahren, ankommen, aufstehen), and 'haben' for most other verbs (machen, kaufen, essen, trinken)."
+      ],
+      "tables": [
+        {
+          "title": "Separable Verbs & Sentence Bracket",
+          "caption": "Prefix separates to the end in present tense; '-ge-' sits inside in Perfekt.",
+          "headers": ["Infinitive", "Present Tense", "Perfekt (Past)"],
+          "rows": [
+            ["aufstehen", "Ich stehe um 7 Uhr auf.", "Ich bin um 7 Uhr aufgestanden."],
+            ["einkaufen", "Wir kaufen heute ein.", "Wir haben heute eingekauft."],
+            ["ankommen", "Der Zug kommt um 2 Uhr an.", "Der Zug ist um 2 Uhr angekommen."],
+            ["abfahren", "Der Bus fährt bald ab.", "Der Bus ist schon abgefahren."]
+          ]
+        },
+        {
+          "title": "Perfekt Auxiliary Guide: haben vs. sein",
+          "caption": "Put haben/sein in Position 2 and Partizip II at the very end.",
+          "headers": ["Auxiliary", "When to Use", "Examples"],
+          "rows": [
+            ["haben", "Direct objects, states, everyday actions", "gemacht, gekauft, gegessen, getrunken"],
+            ["sein", "Motion A→B or state change", "gegangen, gefahren, angekommen, aufgestanden"]
+          ]
+        }
+      ],
+      "keyExamples": [
+        {
+          "german": "Ich stehe um halb sieben auf.",
+          "english": "I get up at 6:30.",
+          "note": "halb sieben = 6:30; 'auf' closes the clause."
+        },
+        {
+          "german": "Gestern habe ich ein Ticket gekauft.",
+          "english": "Yesterday I bought a ticket.",
+          "note": "Fronted 'Gestern' pulls 'habe' to position 2."
+        },
+        {
+          "german": "Wir sind pünktlich in Berlin angekommen.",
+          "english": "We arrived in Berlin on time.",
+          "note": "Motion/arrival verb 'ankommen' uses 'sein'."
+        }
+      ]
+    }
+  ],
+  "stories": [
+    {
+      "id": "story_u6",
+      "unitId": "unit_6",
+      "titleGerman": "Mein Tag in Berlin",
+      "titleEnglish": "My Day in Berlin",
+      "setting": "Checking into a boutique hotel near Alexanderplatz after a morning train ride",
+      "xpReward": 30,
+      "lines": [
+        {
+          "speaker": "Rezeption",
+          "german": "Guten Tag und willkommen in Berlin! Hatten Sie eine gute Reise?",
+          "english": "Good day and welcome to Berlin! Did you have a good trip?"
+        },
+        {
+          "speaker": "Clara",
+          "german": "Ja, danke! Ich bin heute früh um halb sechs aufgestanden.",
+          "english": "Yes, thanks! I got up early today at 5:30.",
+          "grammarNote": "'aufgestanden' combines prefix 'auf' + 'ge-' + 'standen' with 'sein'."
+        },
+        {
+          "speaker": "Rezeption",
+          "german": "Oh, das war früh! Wann sind Sie in Berlin angekommen?",
+          "english": "Oh, that was early! When did you arrive in Berlin?"
+        },
+        {
+          "speaker": "Clara",
+          "german": "Mein Zug ist um Viertel nach eins angekommen. Er war pünktlich!",
+          "english": "My train arrived at 1:15. It was on time!",
+          "grammarNote": "Viertel nach eins = quarter past one (1:15)."
+        },
+        {
+          "speaker": "Rezeption",
+          "german": "Wunderbar! Ich habe Ihr Zimmer schon vorbereitet. Frühstück gibt es ab sieben Uhr.",
+          "english": "Wonderful! I have already prepared your room. Breakfast is from seven o'clock."
+        },
+        {
+          "speaker": "Clara",
+          "german": "Perfekt! Nachher gehe ich noch kurz in den Supermarkt und kaufe Wasser ein.",
+          "english": "Perfect! Afterward I'll pop into the supermarket and buy water."
+        }
+      ],
+      "questions": [
+        {
+          "question": "What time did Clara get up?",
+          "options": ["5:30", "6:30", "7:00", "1:15"],
+          "correctIndex": 0,
+          "explanation": "'halb sechs' means halfway to six — 5:30."
+        },
+        {
+          "question": "How was Clara's train?",
+          "options": ["It was on time", "It was canceled", "It was 2 hours late", "She took a bus"],
+          "correctIndex": 0,
+          "explanation": "She says: 'Er war pünktlich!' (It was on time!)."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1471 @@
+{
+  "packId": "pack_a1_core",
+  "version": 1,
+  "title": "A1 Core Curriculum (Units 1–5)",
+  "description": "Bundled offline core covering Rookie A1 Intro (Units 1–3) and Explorer A1 (Units 4–5): greetings, phonetics, sein/haben, numbers, family, café, market, cases, negation, directions, weather, and hobbies.",
+  "cefrLevel": "A1_INTRO",
+  "sections": [
+    {
+      "id": "sec_1",
+      "title": "Section 1: Rookie",
+      "subtitle": "Greetings, phonetics, sein/haben, family & café essentials (A1 Intro)",
+      "cefrLevel": "A1_INTRO",
+      "orderIndex": 1
+    },
+    {
+      "id": "sec_2",
+      "title": "Section 2: Explorer",
+      "subtitle": "Market shopping, accusative case, negation, directions & V2 order (A1)",
+      "cefrLevel": "A1",
+      "orderIndex": 2
+    }
+  ],
+  "units": [
+    {
+      "id": "unit_1",
+      "sectionId": "sec_1",
+      "packId": "pack_a1_core",
+      "title": "Greetings & First Steps",
+      "titleGerman": "Hallo & Willkommen",
+      "description": "Greet people politely, introduce yourself, distinguish formal Sie from informal du, and master the verb sein and German umlauts.",
+      "cefrLevel": "A1_INTRO",
+      "orderIndex": 1,
+      "iconKey": "waving_hand",
+      "objectives": [
+        "Use appropriate greetings for morning, day, evening, and farewells.",
+        "Conjugate 'sein' (to be) in the present tense with all pronouns.",
+        "Know when to use formal 'Sie' versus informal 'du' and pronounce ä, ö, ü, ß."
+      ],
+      "isUnlocked": true,
+      "hasGuidebook": true,
+      "storyId": "story_u1"
+    },
+    {
+      "id": "unit_2",
+      "sectionId": "sec_1",
+      "packId": "pack_a1_core",
+      "title": "Numbers, Family & haben",
+      "titleGerman": "Zahlen, Familie & haben",
+      "description": "Count from 0 to 20, talk about family members, learn noun gender (der/die/das) with plurals, and conjugate haben.",
+      "cefrLevel": "A1_INTRO",
+      "orderIndex": 2,
+      "iconKey": "group",
+      "objectives": [
+        "Learn every noun together with its definite article (der, die, or das) and plural.",
+        "Conjugate 'haben' (to have) accurately in simple statements.",
+        "Count from 0 to 20 and ask simple age or family questions."
+      ],
+      "isUnlocked": false,
+      "hasGuidebook": true,
+      "storyId": "story_u2"
+    },
+    {
+      "id": "unit_3",
+      "sectionId": "sec_1",
+      "packId": "pack_a1_core",
+      "title": "At the Café",
+      "titleGerman": "Im Café",
+      "description": "Order drinks and pastries politely with 'möchten', describe them with adjectives, and spot your first masculine accusative ending (einen Kaffee).",
+      "cefrLevel": "A1_INTRO",
+      "orderIndex": 3,
+      "iconKey": "coffee",
+      "objectives": [
+        "Order food and drinks politely using 'Ich möchte ... bitte'.",
+        "Switch masculine 'ein' to 'einen' when ordering a direct object.",
+        "Describe drinks and prices using basic adjectives (heiß, kalt, lecker)."
+      ],
+      "isUnlocked": false,
+      "hasGuidebook": true,
+      "storyId": "story_u3"
+    },
+    {
+      "id": "unit_4",
+      "sectionId": "sec_2",
+      "packId": "pack_a1_core",
+      "title": "Market, Cases & Negation",
+      "titleGerman": "Auf dem Markt & Verneinung",
+      "description": "Shop for produce at the Wochenmarkt, understand Nominative vs Accusative articles, negate nouns with kein, and conjugate regular -en verbs.",
+      "cefrLevel": "A1",
+      "orderIndex": 4,
+      "iconKey": "shopping_basket",
+      "objectives": [
+        "Compare Nominative (subject) vs Accusative (direct object) across all genders.",
+        "Choose 'kein/keine/keinen' instead of 'nicht ein' when negating nouns.",
+        "Apply the regular present-tense endings (-e, -st, -t, -en, -t, -en)."
+      ],
+      "isUnlocked": false,
+      "hasGuidebook": true,
+      "storyId": "story_u4"
+    },
+    {
+      "id": "unit_5",
+      "sectionId": "sec_2",
+      "packId": "pack_a1_core",
+      "title": "Directions, Weather & Hobbies",
+      "titleGerman": "Wege, Wetter & Hobbys",
+      "description": "Ask W-questions, find the train station, talk about weather and hobbies, and master German's V2 verb-second word order rule.",
+      "cefrLevel": "A1",
+      "orderIndex": 5,
+      "iconKey": "explore",
+      "objectives": [
+        "Keep the conjugated verb in position 2 (V2 rule) even when starting with a time or place word.",
+        "Form W-questions with wo, was, wie, wann, and woher.",
+        "Use vowel-changing verbs like fahren (du fährst) and sprechen (du sprichst)."
+      ],
+      "isUnlocked": false,
+      "hasGuidebook": true,
+      "storyId": "story_u5"
+    }
+  ],
+  "lessons": [
+    { "id": "u1_l1", "unitId": "unit_1", "title": "Hello & Introductions", "type": "VOCABULARY", "orderIndex": 1, "xpReward": 20, "estimatedMinutes": 4 },
+    { "id": "u1_l2", "unitId": "unit_1", "title": "The Verb sein & Sie/du", "type": "GRAMMAR", "orderIndex": 2, "xpReward": 20, "estimatedMinutes": 5 },
+    { "id": "u1_l3", "unitId": "unit_1", "title": "Sounds, Umlauts & Speaking", "type": "LISTENING_SPEAKING", "orderIndex": 3, "xpReward": 25, "estimatedMinutes": 5 },
+
+    { "id": "u2_l1", "unitId": "unit_2", "title": "Numbers & Family Words", "type": "VOCABULARY", "orderIndex": 1, "xpReward": 20, "estimatedMinutes": 4 },
+    { "id": "u2_l2", "unitId": "unit_2", "title": "Gender (der/die/das) & haben", "type": "GRAMMAR", "orderIndex": 2, "xpReward": 20, "estimatedMinutes": 5 },
+    { "id": "u2_l3", "unitId": "unit_2", "title": "Family Listening & Speaking", "type": "LISTENING_SPEAKING", "orderIndex": 3, "xpReward": 25, "estimatedMinutes": 5 },
+
+    { "id": "u3_l1", "unitId": "unit_3", "title": "Drinks, Cake & Adjectives", "type": "VOCABULARY", "orderIndex": 1, "xpReward": 20, "estimatedMinutes": 4 },
+    { "id": "u3_l2", "unitId": "unit_3", "title": "Ordering with möchten & einen", "type": "GRAMMAR", "orderIndex": 2, "xpReward": 20, "estimatedMinutes": 5 },
+    { "id": "u3_l3", "unitId": "unit_3", "title": "Café Listening & Speaking", "type": "LISTENING_SPEAKING", "orderIndex": 3, "xpReward": 25, "estimatedMinutes": 5 },
+
+    { "id": "u4_l1", "unitId": "unit_4", "title": "Fresh Market Produce", "type": "VOCABULARY", "orderIndex": 1, "xpReward": 20, "estimatedMinutes": 4 },
+    { "id": "u4_l2", "unitId": "unit_4", "title": "Accusative Case & kein", "type": "GRAMMAR", "orderIndex": 2, "xpReward": 25, "estimatedMinutes": 6 },
+    { "id": "u4_l3", "unitId": "unit_4", "title": "Market Listening & Speaking", "type": "LISTENING_SPEAKING", "orderIndex": 3, "xpReward": 25, "estimatedMinutes": 5 },
+
+    { "id": "u5_l1", "unitId": "unit_5", "title": "City, Weather & Hobbies", "type": "VOCABULARY", "orderIndex": 1, "xpReward": 20, "estimatedMinutes": 4 },
+    { "id": "u5_l2", "unitId": "unit_5", "title": "V2 Word Order & W-Questions", "type": "GRAMMAR", "orderIndex": 2, "xpReward": 25, "estimatedMinutes": 6 },
+    { "id": "u5_l3", "unitId": "unit_5", "title": "Directions Listening & Speaking", "type": "LISTENING_SPEAKING", "orderIndex": 3, "xpReward": 25, "estimatedMinutes": 5 }
+  ],
+  "exercises": [
+    {
+      "type": "multiple_choice",
+      "id": "u1_l1_e1",
+      "lessonId": "u1_l1",
+      "prompt": "How do you say 'Good morning' in German?",
+      "grammarHint": "'Morgen' is capitalized because every German noun starts with a capital letter.",
+      "relatedVocabIds": ["v_guten_morgen"],
+      "germanAudioText": "Guten Morgen",
+      "options": ["Guten Morgen", "Guten Abend", "Auf Wiedersehen", "Entschuldigung"],
+      "correctIndex": 0
+    },
+    {
+      "type": "word_match",
+      "id": "u1_l1_e2",
+      "lessonId": "u1_l1",
+      "prompt": "Match the greetings and polite expressions.",
+      "grammarHint": "Use 'Auf Wiedersehen' in formal situations and 'Tschüss' with friends.",
+      "relatedVocabIds": ["v_hallo", "v_danke", "v_bitte", "v_tschuess"],
+      "pairs": [
+        { "german": "Hallo", "english": "Hello" },
+        { "german": "Danke", "english": "Thank you" },
+        { "german": "Bitte", "english": "Please / You're welcome" },
+        { "german": "Tschüss", "english": "Bye (informal)" }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u1_l1_e3",
+      "lessonId": "u1_l1",
+      "prompt": "Choose the natural way to say 'My name is Anna.'",
+      "grammarHint": "'heißen' literally means 'to be called': ich heiße, du heißt, Sie heißen.",
+      "relatedVocabIds": ["v_heissen"],
+      "germanAudioText": "Ich heiße Anna.",
+      "options": ["Ich heiße Anna.", "Ich komme Anna.", "Ich bitte Anna.", "Ich danke Anna."],
+      "correctIndex": 0
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u1_l1_e4",
+      "lessonId": "u1_l1",
+      "prompt": "Fill in the verb meaning 'to come from'.",
+      "grammarHint": "With 'ich', regular German verbs end in -e: kommen -> ich komme.",
+      "relatedVocabIds": ["v_kommen"],
+      "sentenceTemplate": "Ich ___ aus Amerika.",
+      "blankAnswer": "komme",
+      "acceptedAnswers": [],
+      "wordHints": ["komme", "heiße", "bin"],
+      "translation": "I come from America."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u1_l1_e5",
+      "lessonId": "u1_l1",
+      "prompt": "Build: 'Excuse me, thank you very much!'",
+      "grammarHint": "Use 'Vielen Dank' for warm thanks.",
+      "relatedVocabIds": ["v_entschuldigung", "v_danke"],
+      "englishPrompt": "Excuse me, thank you very much!",
+      "targetGermanTokens": ["Entschuldigung,", "vielen", "Dank!"],
+      "distractorTokens": ["Hallo", "Morgen"]
+    },
+
+    {
+      "type": "multiple_choice",
+      "id": "u1_l2_e1",
+      "lessonId": "u1_l2",
+      "prompt": "Complete: 'Ich ___ neu hier.' (I am new here.)",
+      "grammarHint": "'sein' is irregular: ich bin, du bist, er/sie/es ist, wir/sie/Sie sind, ihr seid.",
+      "relatedVocabIds": ["v_sein"],
+      "germanAudioText": "Ich bin neu hier.",
+      "options": ["bin", "bist", "ist", "sind"],
+      "correctIndex": 0
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u1_l2_e2",
+      "lessonId": "u1_l2",
+      "prompt": "Conjugate 'sein' for informal 'du'.",
+      "grammarHint": "Remember the pair: ich bin, du bist.",
+      "relatedVocabIds": ["v_sein"],
+      "sentenceTemplate": "Wer ___ du?",
+      "blankAnswer": "bist",
+      "acceptedAnswers": [],
+      "wordHints": ["bist", "bin", "sind"],
+      "translation": "Who are you?"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u1_l2_e3",
+      "lessonId": "u1_l2",
+      "prompt": "Which sentence politely asks an adult stranger how they are?",
+      "grammarHint": "Capitalized formal 'Sie' ALWAYS uses the plural verb form: geht es Ihnen / sind Sie.",
+      "relatedVocabIds": ["v_wie_gehts"],
+      "germanAudioText": "Wie geht es Ihnen?",
+      "options": ["Wie geht es Ihnen?", "Wie geht es dir?", "Wie bist Sie?", "Wo heißt du?"],
+      "correctIndex": 0
+    },
+    {
+      "type": "word_match",
+      "id": "u1_l2_e4",
+      "lessonId": "u1_l2",
+      "prompt": "Match each pronoun with its form of 'sein' (to be).",
+      "grammarHint": "Notice 'wir sind' and formal 'Sie sind' share the same form.",
+      "relatedVocabIds": ["v_sein"],
+      "pairs": [
+        { "german": "ich", "english": "bin" },
+        { "german": "du", "english": "bist" },
+        { "german": "er / sie / es", "english": "ist" },
+        { "german": "wir / Sie", "english": "sind" }
+      ]
+    },
+    {
+      "type": "sentence_build",
+      "id": "u1_l2_e5",
+      "lessonId": "u1_l2",
+      "prompt": "Build: 'Are you from Germany?' (formal)",
+      "grammarHint": "In yes/no questions, put the verb first: Sind Sie ...?",
+      "relatedVocabIds": ["v_sein", "v_deutschland"],
+      "englishPrompt": "Are you from Germany? (formal)",
+      "targetGermanTokens": ["Sind", "Sie", "aus", "Deutschland?"],
+      "distractorTokens": ["Bist", "du", "bin"]
+    },
+
+    {
+      "type": "listening",
+      "id": "u1_l3_e1",
+      "lessonId": "u1_l3",
+      "prompt": "Listen and pick what you hear.",
+      "grammarHint": "'Guten Tag' is a standard daytime greeting; 'ich heiße' means 'my name is'.",
+      "relatedVocabIds": ["v_guten_tag", "v_heissen"],
+      "audioGerman": "Guten Tag, ich heiße Lukas.",
+      "englishQuestion": "What did the speaker say?",
+      "options": ["Good day, my name is Lukas.", "Goodbye, see you tomorrow.", "Good night, I live in Berlin.", "Excuse me, where is Lukas?"],
+      "correctIndex": 0
+    },
+    {
+      "type": "speaking",
+      "id": "u1_l3_e2",
+      "lessonId": "u1_l3",
+      "prompt": "Introduce yourself aloud in German.",
+      "grammarHint": "Pronounce 'ch' in 'ich' softly near the roof of your mouth [ɪç], and 'ß' as a sharp 's'.",
+      "relatedVocabIds": ["v_hallo", "v_heissen"],
+      "targetGerman": "Hallo, ich heiße Max.",
+      "englishMeaning": "Hello, my name is Max.",
+      "ipaHint": "[haˈloː ɪç ˈhaɪ̯sə maks]",
+      "phoneticFocus": "Soft 'ch' in ich [ɪç], 'ei' sounds like 'eye' in heiße."
+    },
+    {
+      "type": "listening",
+      "id": "u1_l3_e3",
+      "lessonId": "u1_l3",
+      "prompt": "Listen to the polite reply.",
+      "grammarHint": "'Mir geht es gut' literally means 'To me it goes well'.",
+      "relatedVocabIds": ["v_gut"],
+      "audioGerman": "Danke, mir geht es sehr gut!",
+      "englishQuestion": "How is the speaker feeling?",
+      "options": ["Very well", "Tired", "Confused", "Busy"],
+      "correctIndex": 0
+    },
+    {
+      "type": "speaking",
+      "id": "u1_l3_e4",
+      "lessonId": "u1_l3",
+      "prompt": "Practice the rounded 'ü' sound in 'Tschüss'.",
+      "grammarHint": "Say English 'ee' while tightly rounding your lips like whistling.",
+      "relatedVocabIds": ["v_tschuess", "v_danke"],
+      "targetGerman": "Vielen Dank und tschüss!",
+      "englishMeaning": "Many thanks and bye!",
+      "ipaHint": "[ˈfiːlən daŋk ʊnt tʃʏs]",
+      "phoneticFocus": "German 'v' sounds like English 'f' in Vielen; rounded 'ü' in tschüss."
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u1_l3_e5",
+      "lessonId": "u1_l3",
+      "prompt": "How does German 'ei' sound (as in 'heiße', 'nein', 'mein')?",
+      "grammarHint": "English rhyme: when e and i go walking, the second sounds like 'eye' (ei = 'eye', ie = 'ee').",
+      "relatedVocabIds": ["v_heissen"],
+      "options": ["Like 'eye' in English", "Like 'ee' in see", "Like 'ay' in day", "Like 'oo' in moon"],
+      "correctIndex": 0
+    },
+
+    {
+      "type": "word_match",
+      "id": "u2_l1_e1",
+      "lessonId": "u2_l1",
+      "prompt": "Match the family members with their articles.",
+      "grammarHint": "Biological gender matches grammatical gender for close family members.",
+      "relatedVocabIds": ["v_mutter", "v_vater", "v_bruder", "v_schwester"],
+      "pairs": [
+        { "german": "die Mutter", "english": "the mother" },
+        { "german": "der Vater", "english": "the father" },
+        { "german": "der Bruder", "english": "the brother" },
+        { "german": "die Schwester", "english": "the sister" }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u2_l1_e2",
+      "lessonId": "u2_l1",
+      "prompt": "Which number is 'zwölf'?",
+      "grammarHint": "Say 'z' sharply like 'ts' and round your lips for 'ö'.",
+      "relatedVocabIds": ["v_zwoelf"],
+      "germanAudioText": "zwölf",
+      "options": ["12", "2", "20", "11"],
+      "correctIndex": 0
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u2_l1_e3",
+      "lessonId": "u2_l1",
+      "prompt": "Type the German word for 'child' (das ___).",
+      "grammarHint": "'das Kind' is neuter; plural is 'die Kinder'.",
+      "relatedVocabIds": ["v_kind"],
+      "sentenceTemplate": "Das ___ spielt im Garten.",
+      "blankAnswer": "Kind",
+      "acceptedAnswers": ["kind"],
+      "wordHints": ["Kind", "Mann", "Buch"],
+      "translation": "The child plays in the garden."
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u2_l1_e4",
+      "lessonId": "u2_l1",
+      "prompt": "Notice the German way to say 17:",
+      "grammarHint": "'sieben' drops '-en' in 'siebzehn' (17) and 'sechs' drops '-s' in 'sechzehn' (16).",
+      "relatedVocabIds": ["v_siebzehn"],
+      "germanAudioText": "siebzehn",
+      "options": ["siebzehn", "siebenzehn", "zehnseben", "siebzig"],
+      "correctIndex": 0
+    },
+    {
+      "type": "sentence_build",
+      "id": "u2_l1_e5",
+      "lessonId": "u2_l1",
+      "prompt": "Build: 'My family is very nice.'",
+      "grammarHint": "'meine' matches feminine 'die Familie'.",
+      "relatedVocabIds": ["v_familie"],
+      "englishPrompt": "My family is very nice.",
+      "targetGermanTokens": ["Meine", "Familie", "ist", "sehr", "nett."],
+      "distractorTokens": ["Mein", "bin", "hast"]
+    },
+
+    {
+      "type": "multiple_choice",
+      "id": "u2_l2_e1",
+      "lessonId": "u2_l2",
+      "prompt": "Choose the right article for 'Buch' (book).",
+      "grammarHint": "Always memorize nouns with their article: das Buch (plural: die Bücher).",
+      "relatedVocabIds": ["v_buch"],
+      "options": ["das Buch", "der Buch", "die Buch", "den Buch"],
+      "correctIndex": 0
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u2_l2_e2",
+      "lessonId": "u2_l2",
+      "prompt": "Conjugate 'haben' for 'du'.",
+      "grammarHint": "'haben' drops the 'b' for du/er/sie/es: du hast, er hat.",
+      "relatedVocabIds": ["v_haben"],
+      "sentenceTemplate": "___ du einen Bruder?",
+      "blankAnswer": "Hast",
+      "acceptedAnswers": ["hast"],
+      "wordHints": ["Hast", "Habst", "Hat"],
+      "translation": "Do you have a brother?"
+    },
+    {
+      "type": "word_match",
+      "id": "u2_l2_e3",
+      "lessonId": "u2_l2",
+      "prompt": "Match each subject with its form of 'haben' (to have).",
+      "grammarHint": "No 'b' in 'du hast' and 'er/sie/es hat'.",
+      "relatedVocabIds": ["v_haben"],
+      "pairs": [
+        { "german": "ich", "english": "habe" },
+        { "german": "du", "english": "hast" },
+        { "german": "er / sie / es", "english": "hat" },
+        { "german": "ihr", "english": "habt" }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u2_l2_e4",
+      "lessonId": "u2_l2",
+      "prompt": "Which definite article is used for ALL plural nouns in the nominative?",
+      "grammarHint": "In German plural nominative, masculine, feminine, and neuter ALL become 'die'!",
+      "relatedVocabIds": ["v_kind", "v_buch"],
+      "options": ["die", "der", "das", "ein"],
+      "correctIndex": 0
+    },
+    {
+      "type": "sentence_build",
+      "id": "u2_l2_e5",
+      "lessonId": "u2_l2",
+      "prompt": "Build: 'We have a house.'",
+      "grammarHint": "'das Haus' is neuter, so use 'ein Haus'.",
+      "relatedVocabIds": ["v_haben", "v_haus"],
+      "englishPrompt": "We have a house.",
+      "targetGermanTokens": ["Wir", "haben", "ein", "Haus."],
+      "distractorTokens": ["hat", "eine", "sind"]
+    },
+
+    {
+      "type": "listening",
+      "id": "u2_l3_e1",
+      "lessonId": "u2_l3",
+      "prompt": "Listen to how many siblings Maria has.",
+      "grammarHint": "'zwei Schwestern' uses the plural ending '-n'.",
+      "relatedVocabIds": ["v_schwester", "v_bruder"],
+      "audioGerman": "Ich habe zwei Schwestern und einen Bruder.",
+      "englishQuestion": "How many brothers and sisters does she have?",
+      "options": ["2 sisters and 1 brother", "1 sister and 2 brothers", "2 brothers only", "3 sisters"],
+      "correctIndex": 0
+    },
+    {
+      "type": "speaking",
+      "id": "u2_l3_e2",
+      "lessonId": "u2_l3",
+      "prompt": "Say this sentence about your family.",
+      "grammarHint": "Pronounce 'z' sharply as 'ts' in 'zwei'.",
+      "relatedVocabIds": ["v_haben", "v_kind"],
+      "targetGerman": "Wir haben zwei Kinder.",
+      "englishMeaning": "We have two children.",
+      "ipaHint": "[viːɐ̯ ˈhaːbn̩ tsvaɪ̯ ˈkɪndɐ]",
+      "phoneticFocus": "W = 'v' in Wir; Z = 'ts' in zwei."
+    },
+    {
+      "type": "listening",
+      "id": "u2_l3_e3",
+      "lessonId": "u2_l3",
+      "prompt": "Listen to the age mentioned.",
+      "grammarHint": "German uses 'sein' (not 'haben') for age: Ich bin zwanzig Jahre alt.",
+      "relatedVocabIds": ["v_zwanzig"],
+      "audioGerman": "Mein Sohn ist zwanzig Jahre alt.",
+      "englishQuestion": "How old is the son?",
+      "options": ["20 years old", "12 years old", "15 years old", "2 years old"],
+      "correctIndex": 0
+    },
+    {
+      "type": "speaking",
+      "id": "u2_l3_e4",
+      "lessonId": "u2_l3",
+      "prompt": "Practice a German 'ö' and 'z' together.",
+      "grammarHint": "For 'zwölf', keep your lips rounded right after 'tsv'.",
+      "relatedVocabIds": ["v_zwoelf", "v_foto"],
+      "targetGerman": "Das Foto ist von zwölf Uhr.",
+      "englishMeaning": "The photo is from twelve o'clock.",
+      "ipaHint": "[das ˈfoːto ɪst fɔn tsvœlf uːɐ̯]",
+      "phoneticFocus": "Rounded 'ö' in zwölf; 'v' in von sounds like 'f'."
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u2_l3_e5",
+      "lessonId": "u2_l3",
+      "prompt": "Age uses 'sein', not 'haben':",
+      "grammarHint": "Never translate 'I have 20 years' — say 'Ich bin zwanzig Jahre alt.'",
+      "relatedVocabIds": ["v_sein", "v_zwanzig"],
+      "sentenceTemplate": "Meine Schwester ___ fünfzehn Jahre alt.",
+      "blankAnswer": "ist",
+      "acceptedAnswers": [],
+      "wordHints": ["ist", "hat", "sind"],
+      "translation": "My sister is fifteen years old."
+    },
+
+    {
+      "type": "word_match",
+      "id": "u3_l1_e1",
+      "lessonId": "u3_l1",
+      "prompt": "Match the café drinks and items with their gender.",
+      "grammarHint": "Hot drinks 'der Kaffee' and 'der Tee' are masculine; 'das Wasser' is neuter; 'die Milch' is feminine.",
+      "relatedVocabIds": ["v_kaffee", "v_tee", "v_wasser", "v_milch"],
+      "pairs": [
+        { "german": "der Kaffee", "english": "the coffee" },
+        { "german": "der Tee", "english": "the tea" },
+        { "german": "das Wasser", "english": "the water" },
+        { "german": "die Milch", "english": "the milk" }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u3_l1_e2",
+      "lessonId": "u3_l1",
+      "prompt": "What does 'Die Rechnung, bitte!' mean?",
+      "grammarHint": "Use this phrase whenever you want to pay in a café or restaurant.",
+      "relatedVocabIds": ["v_rechnung"],
+      "germanAudioText": "Die Rechnung, bitte!",
+      "options": ["The bill/check, please!", "One more coffee, please!", "Where is the table?", "The cake is delicious!"],
+      "correctIndex": 0
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u3_l1_e3",
+      "lessonId": "u3_l1",
+      "prompt": "Complete with the adjective meaning 'delicious'.",
+      "grammarHint": "Predicative adjectives after 'ist/sind' take NO ending in German.",
+      "relatedVocabIds": ["v_kuchen", "v_lecker"],
+      "sentenceTemplate": "Der Kuchen ist sehr ___.",
+      "blankAnswer": "lecker",
+      "acceptedAnswers": [],
+      "wordHints": ["lecker", "heiß", "kalt"],
+      "translation": "The cake is very delicious."
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u3_l1_e4",
+      "lessonId": "u3_l1",
+      "prompt": "Choose the opposite of 'kalt' (cold).",
+      "grammarHint": "Pronounce 'ß' in 'heiß' as a sharp unvoiced 's'.",
+      "relatedVocabIds": ["v_heiss", "v_kalt"],
+      "germanAudioText": "heiß",
+      "options": ["heiß", "groß", "lecker", "gut"],
+      "correctIndex": 0
+    },
+    {
+      "type": "sentence_build",
+      "id": "u3_l1_e5",
+      "lessonId": "u3_l1",
+      "prompt": "Build: 'One tea with milk, please.'",
+      "grammarHint": "Even without a verb, ordering uses accusative: Einen Tee mit Milch, bitte.",
+      "relatedVocabIds": ["v_tee", "v_milch"],
+      "englishPrompt": "One tea with milk, please.",
+      "targetGermanTokens": ["Einen", "Tee", "mit", "Milch,", "bitte."],
+      "distractorTokens": ["Ein", "Kuchen", "und"]
+    },
+
+    {
+      "type": "multiple_choice",
+      "id": "u3_l2_e1",
+      "lessonId": "u3_l2",
+      "prompt": "Which sentence orders a coffee correctly?",
+      "grammarHint": "'Kaffee' is masculine (der Kaffee). As the direct object of 'möchte', 'ein' changes to 'einen'!",
+      "relatedVocabIds": ["v_kaffee", "v_moechten"],
+      "germanAudioText": "Ich möchte einen Kaffee, bitte.",
+      "options": ["Ich möchte einen Kaffee, bitte.", "Ich möchte ein Kaffee, bitte.", "Ich möchte eine Kaffee, bitte.", "Ich möchte das Kaffee, bitte."],
+      "correctIndex": 0
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u3_l2_e2",
+      "lessonId": "u3_l2",
+      "prompt": "Fill in the polite form of 'would like' for 'ich'.",
+      "grammarHint": "ich möchte, du möchtest, er/sie/es möchte, wir/Sie möchten.",
+      "relatedVocabIds": ["v_moechten", "v_wasser"],
+      "sentenceTemplate": "Ich ___ ein Wasser, bitte.",
+      "blankAnswer": "möchte",
+      "acceptedAnswers": ["moechte"],
+      "wordHints": ["möchte", "möchten", "möchtest"],
+      "translation": "I would like a water, please."
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u3_l2_e3",
+      "lessonId": "u3_l2",
+      "prompt": "With 'möchte', why do we say 'ein Wasser' but 'einen Kaffee'?",
+      "grammarHint": "In the accusative case, ONLY masculine nouns change (der->den, ein->einen). Neuter stays 'ein'!",
+      "relatedVocabIds": ["v_kaffee", "v_wasser"],
+      "options": ["Kaffee is masculine (der); Wasser is neuter (das).", "Kaffee is plural; Wasser is singular.", "Wasser is always feminine.", "It is completely random."],
+      "correctIndex": 0
+    },
+    {
+      "type": "sentence_build",
+      "id": "u3_l2_e4",
+      "lessonId": "u3_l2",
+      "prompt": "Build: 'Do you also have cake?' (formal)",
+      "grammarHint": "Put the verb 'Haben' first in a yes/no question.",
+      "relatedVocabIds": ["v_haben", "v_kuchen"],
+      "englishPrompt": "Do you also have cake? (formal)",
+      "targetGermanTokens": ["Haben", "Sie", "auch", "Kuchen?"],
+      "distractorTokens": ["Hat", "du", "bist"]
+    },
+    {
+      "type": "word_match",
+      "id": "u3_l2_e5",
+      "lessonId": "u3_l2",
+      "prompt": "Match each item with its indefinite article after 'Ich möchte ...'.",
+      "grammarHint": "Masculine -> einen, Feminine -> eine, Neuter -> ein.",
+      "relatedVocabIds": ["v_kaffee", "v_tasse", "v_wasser", "v_kuchen"],
+      "pairs": [
+        { "german": "Kaffee (der)", "english": "einen Kaffee" },
+        { "german": "Tasse (die)", "english": "eine Tasse" },
+        { "german": "Wasser (das)", "english": "ein Wasser" },
+        { "german": "Kuchen (der)", "english": "einen Kuchen" }
+      ]
+    },
+
+    {
+      "type": "listening",
+      "id": "u3_l3_e1",
+      "lessonId": "u3_l3",
+      "prompt": "Listen to the café order.",
+      "grammarHint": "Catch both items ordered after 'möchte'.",
+      "relatedVocabIds": ["v_kaffee", "v_kuchen"],
+      "audioGerman": "Ich möchte einen Kaffee und ein Stück Kuchen, bitte.",
+      "englishQuestion": "What did the customer order?",
+      "options": ["A coffee and a piece of cake", "Two teas and water", "Just the bill", "Cold milk and bread"],
+      "correctIndex": 0
+    },
+    {
+      "type": "speaking",
+      "id": "u3_l3_e2",
+      "lessonId": "u3_l3",
+      "prompt": "Order a coffee in German.",
+      "grammarHint": "Pronounce 'ö' in möchte with rounded lips, and emphasize 'einen Kaffee'.",
+      "relatedVocabIds": ["v_moechten", "v_kaffee"],
+      "targetGerman": "Ich möchte einen Kaffee, bitte.",
+      "englishMeaning": "I would like a coffee, please.",
+      "ipaHint": "[ɪç ˈmœçtə ˈaɪ̯nən ˈkafe ˈbɪtə]",
+      "phoneticFocus": "Both 'ch' sounds are soft [ç]; stress falls on first syllable of KA-ffee."
+    },
+    {
+      "type": "listening",
+      "id": "u3_l3_e3",
+      "lessonId": "u3_l3",
+      "prompt": "Listen to the total price.",
+      "grammarHint": "In German prices, 'sechs Euro fünfzig' means €6.50.",
+      "relatedVocabIds": ["v_rechnung"],
+      "audioGerman": "Das macht zusammen sechs Euro fünfzig.",
+      "englishQuestion": "How much is the bill?",
+      "options": ["€6.50", "€5.60", "€7.50", "€16.00"],
+      "correctIndex": 0
+    },
+    {
+      "type": "speaking",
+      "id": "u3_l3_e4",
+      "lessonId": "u3_l3",
+      "prompt": "Ask politely for the check.",
+      "grammarHint": "Practice the 'ch' sound in 'Rechnung' [ˈʁɛçnʊŋ].",
+      "relatedVocabIds": ["v_rechnung"],
+      "targetGerman": "Die Rechnung, bitte!",
+      "englishMeaning": "The bill, please!",
+      "ipaHint": "[diː ˈʁɛçnʊŋ ˈbɪtə]",
+      "phoneticFocus": "Soft 'ch' after 'e' in Rechnung; clear double 't' crispness in bitte."
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u3_l3_e5",
+      "lessonId": "u3_l3",
+      "prompt": "Complete the accusative article for 'der Tee'.",
+      "grammarHint": "Masculine direct object takes '-en': ein -> einen.",
+      "relatedVocabIds": ["v_tee"],
+      "sentenceTemplate": "Ich trinke ___ heißen Tee.",
+      "blankAnswer": "einen",
+      "acceptedAnswers": [],
+      "wordHints": ["einen", "ein", "eine"],
+      "translation": "I am drinking a hot tea."
+    },
+
+    {
+      "type": "word_match",
+      "id": "u4_l1_e1",
+      "lessonId": "u4_l1",
+      "prompt": "Match the market food nouns with their articles.",
+      "grammarHint": "Note the plural 'die Äpfel' gets an umlaut!",
+      "relatedVocabIds": ["v_apfel", "v_brot", "v_tomate", "v_kaese"],
+      "pairs": [
+        { "german": "der Apfel", "english": "the apple" },
+        { "german": "das Brot", "english": "the bread" },
+        { "german": "die Tomate", "english": "the tomato" },
+        { "german": "der Käse", "english": "the cheese" }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u4_l1_e2",
+      "lessonId": "u4_l1",
+      "prompt": "What is the plural of 'der Apfel' (apple)?",
+      "grammarHint": "Many short masculine nouns add an umlaut in the plural: der Apfel -> die Äpfel.",
+      "relatedVocabIds": ["v_apfel"],
+      "germanAudioText": "die Äpfel",
+      "options": ["die Äpfel", "die Apfels", "die Apfelen", "das Äpfel"],
+      "correctIndex": 0
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u4_l1_e3",
+      "lessonId": "u4_l1",
+      "prompt": "Type the verb meaning 'to buy' for 'wir'.",
+      "grammarHint": "Regular '-en' verb with 'wir' keeps the infinitive ending: kaufen.",
+      "relatedVocabIds": ["v_kaufen"],
+      "sentenceTemplate": "Wir ___ frisches Brot auf dem Markt.",
+      "blankAnswer": "kaufen",
+      "acceptedAnswers": [],
+      "wordHints": ["kaufen", "kaufe", "kauft"],
+      "translation": "We buy fresh bread at the market."
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u4_l1_e4",
+      "lessonId": "u4_l1",
+      "prompt": "What does 'Was kostet der Käse?' mean?",
+      "grammarHint": "Singular subject 'der Käse' takes 'kostet'; plural uses 'kosten'.",
+      "relatedVocabIds": ["v_kaese", "v_kosten"],
+      "germanAudioText": "Was kostet der Käse?",
+      "options": ["How much does the cheese cost?", "Where is the cheese?", "Is the cheese fresh?", "Do you eat cheese?"],
+      "correctIndex": 0
+    },
+    {
+      "type": "sentence_build",
+      "id": "u4_l1_e5",
+      "lessonId": "u4_l1",
+      "prompt": "Build: 'I buy one apple and bread.'",
+      "grammarHint": "Masculine 'Apfel' as direct object becomes 'einen Apfel'.",
+      "relatedVocabIds": ["v_kaufen", "v_apfel", "v_brot"],
+      "englishPrompt": "I buy an apple and bread.",
+      "targetGermanTokens": ["Ich", "kaufe", "einen", "Apfel", "und", "Brot."],
+      "distractorTokens": ["ein", "kaufte", "der"]
+    },
+
+    {
+      "type": "multiple_choice",
+      "id": "u4_l2_e1",
+      "lessonId": "u4_l2",
+      "prompt": "How do you say 'I have no cheese' in German?",
+      "grammarHint": "Negate nouns with 'kein'. Masculine direct object 'der Käse' -> 'keinen Käse'!",
+      "relatedVocabIds": ["v_kaese", "v_kein"],
+      "options": ["Ich habe keinen Käse.", "Ich habe nicht ein Käse.", "Ich habe kein Käse.", "Ich habe keine Käse."],
+      "correctIndex": 0
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u4_l2_e2",
+      "lessonId": "u4_l2",
+      "prompt": "Negate feminine plural 'Tomaten' with the correct form of 'kein'.",
+      "grammarHint": "Both feminine singular and ALL plurals use 'keine'.",
+      "relatedVocabIds": ["v_tomate", "v_kein"],
+      "sentenceTemplate": "Ich brauche ___ Tomaten.",
+      "blankAnswer": "keine",
+      "acceptedAnswers": [],
+      "wordHints": ["keine", "kein", "keinen"],
+      "translation": "I don't need any tomatoes."
+    },
+    {
+      "type": "word_match",
+      "id": "u4_l2_e3",
+      "lessonId": "u4_l2",
+      "prompt": "Match Nominative definite articles with their Accusative forms.",
+      "grammarHint": "Only masculine changes (der -> den). Memorize: 'der den, die die, das das, die die'!",
+      "relatedVocabIds": ["v_apfel", "v_brot", "v_tomate"],
+      "pairs": [
+        { "german": "der (masc. Nom.)", "english": "den (masc. Acc.)" },
+        { "german": "die (fem. Nom.)", "english": "die (fem. Acc.)" },
+        { "german": "das (neut. Nom.)", "english": "das (neut. Acc.)" },
+        { "german": "ein (masc. Nom.)", "english": "einen (masc. Acc.)" }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u4_l2_e4",
+      "lessonId": "u4_l2",
+      "prompt": "When should you use 'nicht' instead of 'kein'?",
+      "grammarHint": "Use 'kein' for nouns without 'the' (ein/zero article); use 'nicht' for verbs, adjectives, and specific definite nouns.",
+      "relatedVocabIds": ["v_kein"],
+      "options": ["To negate verbs and adjectives (e.g. nicht gut)", "To negate 'ein Apfel'", "To negate plural 'Tomaten'", "To make nouns plural"],
+      "correctIndex": 0
+    },
+    {
+      "type": "sentence_build",
+      "id": "u4_l2_e5",
+      "lessonId": "u4_l2",
+      "prompt": "Build: 'He eats no salad.'",
+      "grammarHint": "'der Salat' is masculine -> accusative 'keinen Salat'.",
+      "relatedVocabIds": ["v_salat", "v_kein"],
+      "englishPrompt": "He eats no salad.",
+      "targetGermanTokens": ["Er", "isst", "keinen", "Salat."],
+      "distractorTokens": ["nicht", "kein", "ist"]
+    },
+
+    {
+      "type": "listening",
+      "id": "u4_l3_e1",
+      "lessonId": "u4_l3",
+      "prompt": "Listen to the market stall vendor.",
+      "grammarHint": "Listen carefully for 'keine Bananen'.",
+      "relatedVocabIds": ["v_apfel", "v_banane", "v_kein"],
+      "audioGerman": "Wir haben frische Äpfel, aber leider keine Bananen.",
+      "englishQuestion": "What is sold out at the stall?",
+      "options": ["Bananas", "Apples", "Bread rolls", "Cheese"],
+      "correctIndex": 0
+    },
+    {
+      "type": "speaking",
+      "id": "u4_l3_e2",
+      "lessonId": "u4_l3",
+      "prompt": "Say what you are buying at the market.",
+      "grammarHint": "Focus on masculine accusative 'einen Apfel' and rounded 'ö' in Brötchen.",
+      "relatedVocabIds": ["v_kaufen", "v_apfel", "v_broetchen"],
+      "targetGerman": "Ich kaufe einen Apfel und zwei Brötchen.",
+      "englishMeaning": "I am buying an apple and two bread rolls.",
+      "ipaHint": "[ɪç ˈkaʊ̯fə ˈaɪ̯nən ˈapfl̩ ʊnt tsvaɪ̯ ˈbʁøːtçən]",
+      "phoneticFocus": "Rounded 'ö' + soft 'ch' in Brötchen."
+    },
+    {
+      "type": "listening",
+      "id": "u4_l3_e3",
+      "lessonId": "u4_l3",
+      "prompt": "Listen to the question about the price.",
+      "grammarHint": "Plural subject 'die Tomaten' takes 'kosten'.",
+      "relatedVocabIds": ["v_tomate", "v_kosten"],
+      "audioGerman": "Wie viel kosten die Tomaten heute?",
+      "englishQuestion": "What is the speaker asking?",
+      "options": ["How much do the tomatoes cost today?", "Where are the tomatoes?", "Are the tomatoes ripe?", "Do you have tomatoes?"],
+      "correctIndex": 0
+    },
+    {
+      "type": "speaking",
+      "id": "u4_l3_e4",
+      "lessonId": "u4_l3",
+      "prompt": "Practice negating a masculine noun aloud.",
+      "grammarHint": "Make sure the '-en' ending on 'keinen' is clear.",
+      "relatedVocabIds": ["v_kein", "v_kaese"],
+      "targetGerman": "Ich brauche heute keinen Käse.",
+      "englishMeaning": "I don't need any cheese today.",
+      "ipaHint": "[ɪç ˈbʁaʊ̯xə ˈhɔɪ̯tə ˈkaɪ̯nən ˈkɛːzə]",
+      "phoneticFocus": "Back-throat 'ch' after 'au' in brauche; 'eu' = 'oy' in heute."
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u4_l3_e5",
+      "lessonId": "u4_l3",
+      "prompt": "Fill in the verb 'essen' for 'du'.",
+      "grammarHint": "Stem-changing verb 'essen': ich esse, du isst, er/sie/es isst.",
+      "relatedVocabIds": ["v_brot"],
+      "sentenceTemplate": "___ du gern Brot mit Käse?",
+      "blankAnswer": "Isst",
+      "acceptedAnswers": ["isst"],
+      "wordHints": ["Isst", "Esst", "Esse"],
+      "translation": "Do you like eating bread with cheese?"
+    },
+
+    {
+      "type": "word_match",
+      "id": "u5_l1_e1",
+      "lessonId": "u5_l1",
+      "prompt": "Match the city and weather words.",
+      "grammarHint": "Note 'die Straße' uses ß after the long 'a' vowel.",
+      "relatedVocabIds": ["v_bahnhof", "v_strasse", "v_wetter", "v_sonne"],
+      "pairs": [
+        { "german": "der Bahnhof", "english": "the train station" },
+        { "german": "die Straße", "english": "the street" },
+        { "german": "das Wetter", "english": "the weather" },
+        { "german": "die Sonne", "english": "the sun" }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u5_l1_e2",
+      "lessonId": "u5_l1",
+      "prompt": "Which direction word means 'straight ahead'?",
+      "grammarHint": "'links' = left, 'rechts' = right, 'geradeaus' = straight ahead.",
+      "relatedVocabIds": ["v_geradeaus", "v_links", "v_rechts"],
+      "germanAudioText": "geradeaus",
+      "options": ["geradeaus", "links", "rechts", "weit"],
+      "correctIndex": 0
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u5_l1_e3",
+      "lessonId": "u5_l1",
+      "prompt": "Complete the weather phrase: 'Es ___ heute.'",
+      "grammarHint": "Weather expressions use dummy subject 'es': Es regnet (It is raining).",
+      "relatedVocabIds": ["v_regen"],
+      "sentenceTemplate": "Es ___ heute leider.",
+      "blankAnswer": "regnet",
+      "acceptedAnswers": [],
+      "wordHints": ["regnet", "scheint", "kalt"],
+      "translation": "Unfortunately it is raining today."
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u5_l1_e4",
+      "lessonId": "u5_l1",
+      "prompt": "Which W-word asks 'Where?' (location)?",
+      "grammarHint": "Wo = where (location), Woher = where from, Wann = when, Was = what.",
+      "relatedVocabIds": ["v_bahnhof"],
+      "options": ["Wo", "Wann", "Was", "Wie"],
+      "correctIndex": 0
+    },
+    {
+      "type": "sentence_build",
+      "id": "u5_l1_e5",
+      "lessonId": "u5_l1",
+      "prompt": "Build: 'I like to ride a bike.'",
+      "grammarHint": "Use 'gern' right after the verb to express liking an activity!",
+      "relatedVocabIds": ["v_fahrrad", "v_fahren"],
+      "englishPrompt": "I like to ride a bike.",
+      "targetGermanTokens": ["Ich", "fahre", "gern", "Fahrrad."],
+      "distractorTokens": ["fährst", "bin", "gerne"]
+    },
+
+    {
+      "type": "multiple_choice",
+      "id": "u5_l2_e1",
+      "lessonId": "u5_l2",
+      "prompt": "Apply the V2 rule! Choose the right sentence starting with 'Heute':",
+      "grammarHint": "V2 rule: the conjugated verb MUST stay in position 2, so subject 'ich' moves right behind 'fahre'.",
+      "relatedVocabIds": ["v_fahren"],
+      "options": ["Heute fahre ich nach München.", "Heute ich fahre nach München.", "Fahre heute ich nach München.", "Nach München ich fahre heute."],
+      "correctIndex": 0
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u5_l2_e2",
+      "lessonId": "u5_l2",
+      "prompt": "Conjugate vowel-changing 'fahren' for 'du'.",
+      "grammarHint": "a -> ä in du/er/sie/es: ich fahre, du fährst, er fährt.",
+      "relatedVocabIds": ["v_fahren"],
+      "sentenceTemplate": "___ du mit dem Bus oder mit dem Fahrrad?",
+      "blankAnswer": "Fährst",
+      "acceptedAnswers": ["fährst", "faehrst"],
+      "wordHints": ["Fährst", "Fahrst", "Fahren"],
+      "translation": "Are you going by bus or by bike?"
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u5_l2_e3",
+      "lessonId": "u5_l2",
+      "prompt": "Conjugate vowel-changing 'sprechen' for 'du'.",
+      "grammarHint": "e -> i in du/er/sie/es: ich spreche, du sprichst, er spricht.",
+      "relatedVocabIds": ["v_sprechen"],
+      "sentenceTemplate": "___ du Englisch und Deutsch?",
+      "blankAnswer": "Sprichst",
+      "acceptedAnswers": ["sprichst"],
+      "wordHints": ["Sprichst", "Sprechst", "Spricht"],
+      "translation": "Do you speak English and German?"
+    },
+    {
+      "type": "sentence_build",
+      "id": "u5_l2_e4",
+      "lessonId": "u5_l2",
+      "prompt": "Build: 'Today the sun is shining.'",
+      "grammarHint": "Position 1 = Heute, Position 2 = scheint, Position 3 = die Sonne.",
+      "relatedVocabIds": ["v_sonne"],
+      "englishPrompt": "Today the sun is shining.",
+      "targetGermanTokens": ["Heute", "scheint", "die", "Sonne."],
+      "distractorTokens": ["der", "regnet", "ist"]
+    },
+    {
+      "type": "word_match",
+      "id": "u5_l2_e5",
+      "lessonId": "u5_l2",
+      "prompt": "Match the W-question words with their meanings.",
+      "grammarHint": "In W-questions, the W-word takes Position 1 and the verb stays in Position 2.",
+      "relatedVocabIds": ["v_bahnhof"],
+      "pairs": [
+        { "german": "Wo?", "english": "Where?" },
+        { "german": "Woher?", "english": "Where from?" },
+        { "german": "Wann?", "english": "When?" },
+        { "german": "Was?", "english": "What?" }
+      ]
+    },
+
+    {
+      "type": "listening",
+      "id": "u5_l3_e1",
+      "lessonId": "u5_l3",
+      "prompt": "Listen to the street directions.",
+      "grammarHint": "Catch 'geradeaus' (straight) and 'links' (left).",
+      "relatedVocabIds": ["v_geradeaus", "v_links", "v_strasse"],
+      "audioGerman": "Gehen Sie geradeaus und dann die zweite Straße links.",
+      "englishQuestion": "Where should you turn?",
+      "options": ["Straight ahead, then second street left", "First street right", "Turn around immediately", "Take the bus straight"],
+      "correctIndex": 0
+    },
+    {
+      "type": "speaking",
+      "id": "u5_l3_e2",
+      "lessonId": "u5_l3",
+      "prompt": "Ask politely for the train station.",
+      "grammarHint": "Pronounce 'W' as 'v' in 'Wo' and 'h' lightly in 'Bahnhof'.",
+      "relatedVocabIds": ["v_bahnhof"],
+      "targetGerman": "Entschuldigung, wo ist der Bahnhof?",
+      "englishMeaning": "Excuse me, where is the train station?",
+      "ipaHint": "[ɛntˈʃʊldɪɡʊŋ voː ɪst deːɐ̯ ˈbaːnhoːf]",
+      "phoneticFocus": "sch = 'sh' in Entschuldigung; w = 'v' in wo."
+    },
+    {
+      "type": "listening",
+      "id": "u5_l3_e3",
+      "lessonId": "u5_l3",
+      "prompt": "Listen to the weather report.",
+      "grammarHint": "Notice 'die Sonne scheint' means the sun is shining.",
+      "relatedVocabIds": ["v_wetter", "v_sonne"],
+      "audioGerman": "Das Wetter ist schön, die Sonne scheint.",
+      "englishQuestion": "How is the weather?",
+      "options": ["Nice and sunny", "Rainy and cold", "Snowing", "Windy and dark"],
+      "correctIndex": 0
+    },
+    {
+      "type": "speaking",
+      "id": "u5_l3_e4",
+      "lessonId": "u5_l3",
+      "prompt": "Say what language you speak and your hobby.",
+      "grammarHint": "Practice initial 'sp' sounding like 'shp' in 'spreche'.",
+      "relatedVocabIds": ["v_sprechen", "v_lesen"],
+      "targetGerman": "Ich spreche Deutsch und lese gern.",
+      "englishMeaning": "I speak German and like to read.",
+      "ipaHint": "[ɪç ˈʃpʁɛçə dɔɪ̯tʃ ʊnt ˈleːzə ɡɛʁn]",
+      "phoneticFocus": "Initial 'sp' = 'shp' in spreche; 'eu' = 'oy' in Deutsch."
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u5_l3_e5",
+      "lessonId": "u5_l3",
+      "prompt": "In German, 'gern' after a verb (Ich lese gern) means:",
+      "grammarHint": "German doesn't use a separate verb for 'I like reading' — add 'gern' after the action verb!",
+      "relatedVocabIds": ["v_lesen"],
+      "options": ["I like to read / enjoy reading", "I never read", "I must read", "I read quickly"],
+      "correctIndex": 0
+    }
+  ],
+  "vocabulary": [
+    { "id": "v_hallo", "unitId": "unit_1", "german": "hallo", "article": "NONE", "english": "hello", "ipa": "[haˈloː]", "partOfSpeech": "interjection", "exampleGerman": "Hallo, wie geht es dir?", "exampleEnglish": "Hello, how are you?" },
+    { "id": "v_guten_morgen", "unitId": "unit_1", "german": "Guten Morgen", "article": "NONE", "english": "good morning", "ipa": "[ˈɡuːtn̩ ˈmɔʁɡn̩]", "partOfSpeech": "phrase", "exampleGerman": "Guten Morgen, Frau Weber!", "exampleEnglish": "Good morning, Ms. Weber!" },
+    { "id": "v_guten_tag", "unitId": "unit_1", "german": "Guten Tag", "article": "NONE", "english": "good day / hello (formal)", "ipa": "[ˈɡuːtn̩ taːk]", "partOfSpeech": "phrase", "exampleGerman": "Guten Tag, ich heiße Anna.", "exampleEnglish": "Good day, my name is Anna." },
+    { "id": "v_guten_abend", "unitId": "unit_1", "german": "Guten Abend", "article": "NONE", "english": "good evening", "ipa": "[ˈɡuːtn̩ ˈaːbn̩t]", "partOfSpeech": "phrase", "exampleGerman": "Guten Abend zusammen!", "exampleEnglish": "Good evening everyone!" },
+    { "id": "v_tschuess", "unitId": "unit_1", "german": "tschüss", "article": "NONE", "english": "bye (informal)", "ipa": "[tʃʏs]", "partOfSpeech": "interjection", "exampleGerman": "Tschüss, bis morgen!", "exampleEnglish": "Bye, see you tomorrow!" },
+    { "id": "v_auf_wiedersehen", "unitId": "unit_1", "german": "Auf Wiedersehen", "article": "NONE", "english": "goodbye (formal)", "ipa": "[aʊ̯f ˈviːdɐˌzeːən]", "partOfSpeech": "phrase", "exampleGerman": "Auf Wiedersehen, Herr Müller!", "exampleEnglish": "Goodbye, Mr. Müller!" },
+    { "id": "v_danke", "unitId": "unit_1", "german": "danke", "article": "NONE", "english": "thank you", "ipa": "[ˈdaŋkə]", "partOfSpeech": "interjection", "exampleGerman": "Vielen Dank für die Hilfe!", "exampleEnglish": "Many thanks for the help!" },
+    { "id": "v_bitte", "unitId": "unit_1", "german": "bitte", "article": "NONE", "english": "please / you're welcome", "ipa": "[ˈbɪtə]", "partOfSpeech": "interjection", "exampleGerman": "Einen Kaffee, bitte.", "exampleEnglish": "A coffee, please." },
+    { "id": "v_entschuldigung", "unitId": "unit_1", "german": "Entschuldigung", "article": "DIE", "plural": "die Entschuldigungen", "english": "excuse me / apology", "ipa": "[ɛntˈʃʊldɪɡʊŋ]", "partOfSpeech": "noun", "exampleGerman": "Entschuldigung, wo ist der Bahnhof?", "exampleEnglish": "Excuse me, where is the train station?" },
+    { "id": "v_heissen", "unitId": "unit_1", "german": "heißen", "article": "NONE", "english": "to be called / named", "ipa": "[ˈhaɪ̯sn̩]", "partOfSpeech": "verb", "exampleGerman": "Ich heiße Max.", "exampleEnglish": "My name is Max." },
+    { "id": "v_kommen", "unitId": "unit_1", "german": "kommen", "article": "NONE", "english": "to come", "ipa": "[ˈkɔmən]", "partOfSpeech": "verb", "exampleGerman": "Ich komme aus Amerika.", "exampleEnglish": "I come from America." },
+    { "id": "v_sein", "unitId": "unit_1", "german": "sein", "article": "NONE", "english": "to be", "ipa": "[zaɪ̯n]", "partOfSpeech": "verb", "exampleGerman": "Wir sind neu hier.", "exampleEnglish": "We are new here." },
+    { "id": "v_wie_gehts", "unitId": "unit_1", "german": "Wie geht es Ihnen?", "article": "NONE", "english": "How are you? (formal)", "ipa": "[viː ɡeːt ɛs ˈiːnən]", "partOfSpeech": "phrase", "exampleGerman": "Guten Tag! Wie geht es Ihnen?", "exampleEnglish": "Good day! How are you?" },
+    { "id": "v_gut", "unitId": "unit_1", "german": "gut", "article": "NONE", "english": "good / well", "ipa": "[ɡuːt]", "partOfSpeech": "adjective", "exampleGerman": "Danke, mir geht es gut.", "exampleEnglish": "Thanks, I am doing well." },
+    { "id": "v_name", "unitId": "unit_1", "german": "Name", "article": "DER", "plural": "die Namen", "english": "name", "ipa": "[ˈnaːmə]", "partOfSpeech": "noun", "exampleGerman": "Mein Name ist Julia.", "exampleEnglish": "My name is Julia." },
+    { "id": "v_deutschland", "unitId": "unit_1", "german": "Deutschland", "article": "NONE", "english": "Germany", "ipa": "[ˈdɔɪ̯tʃlant]", "partOfSpeech": "proper noun", "exampleGerman": "Ich lerne Deutsch für Deutschland.", "exampleEnglish": "I am learning German for Germany." },
+    { "id": "v_ja_nein", "unitId": "unit_1", "german": "ja / nein", "article": "NONE", "english": "yes / no", "ipa": "[jaː / naɪ̯n]", "partOfSpeech": "particle", "exampleGerman": "Ja, bitte! Nein, danke.", "exampleEnglish": "Yes, please! No, thanks." },
+    { "id": "v_neu", "unitId": "unit_1", "german": "neu", "article": "NONE", "english": "new", "ipa": "[nɔɪ̯]", "partOfSpeech": "adjective", "exampleGerman": "Sind Sie neu hier?", "exampleEnglish": "Are you new here?" },
+
+    { "id": "v_haben", "unitId": "unit_2", "german": "haben", "article": "NONE", "english": "to have", "ipa": "[ˈhaːbn̩]", "partOfSpeech": "verb", "exampleGerman": "Ich habe eine Schwester.", "exampleEnglish": "I have a sister." },
+    { "id": "v_familie", "unitId": "unit_2", "german": "Familie", "article": "DIE", "plural": "die Familien", "english": "family", "ipa": "[faˈmiːliə]", "partOfSpeech": "noun", "exampleGerman": "Meine Familie wohnt in München.", "exampleEnglish": "My family lives in Munich." },
+    { "id": "v_mutter", "unitId": "unit_2", "german": "Mutter", "article": "DIE", "plural": "die Mütter", "english": "mother", "ipa": "[ˈmʊtɐ]", "partOfSpeech": "noun", "exampleGerman": "Das ist meine Mutter.", "exampleEnglish": "This is my mother." },
+    { "id": "v_vater", "unitId": "unit_2", "german": "Vater", "article": "DER", "plural": "die Väter", "english": "father", "ipa": "[ˈfaːtɐ]", "partOfSpeech": "noun", "exampleGerman": "Mein Vater ist Arzt.", "exampleEnglish": "My father is a doctor." },
+    { "id": "v_bruder", "unitId": "unit_2", "german": "Bruder", "article": "DER", "plural": "die Brüder", "english": "brother", "ipa": "[ˈbʁuːdɐ]", "partOfSpeech": "noun", "exampleGerman": "Ich habe einen Bruder.", "exampleEnglish": "I have a brother." },
+    { "id": "v_schwester", "unitId": "unit_2", "german": "Schwester", "article": "DIE", "plural": "die Schwestern", "english": "sister", "ipa": "[ˈʃvɛstɐ]", "partOfSpeech": "noun", "exampleGerman": "Meine Schwester studiert in Köln.", "exampleEnglish": "My sister studies in Cologne." },
+    { "id": "v_kind", "unitId": "unit_2", "german": "Kind", "article": "DAS", "plural": "die Kinder", "english": "child", "ipa": "[kɪnt]", "partOfSpeech": "noun", "exampleGerman": "Wir haben zwei Kinder.", "exampleEnglish": "We have two children." },
+    { "id": "v_mann", "unitId": "unit_2", "german": "Mann", "article": "DER", "plural": "die Männer", "english": "man / husband", "ipa": "[man]", "partOfSpeech": "noun", "exampleGerman": "Der Mann heißt Peter.", "exampleEnglish": "The man is named Peter." },
+    { "id": "v_frau", "unitId": "unit_2", "german": "Frau", "article": "DIE", "plural": "die Frauen", "english": "woman / wife / Ms.", "ipa": "[fʁaʊ̯]", "partOfSpeech": "noun", "exampleGerman": "Guten Tag, Frau Klein!", "exampleEnglish": "Good day, Ms. Klein!" },
+    { "id": "v_sohn", "unitId": "unit_2", "german": "Sohn", "article": "DER", "plural": "die Söhne", "english": "son", "ipa": "[zoːn]", "partOfSpeech": "noun", "exampleGerman": "Mein Sohn ist acht Jahre alt.", "exampleEnglish": "My son is eight years old." },
+    { "id": "v_tochter", "unitId": "unit_2", "german": "Tochter", "article": "DIE", "plural": "die Töchter", "english": "daughter", "ipa": "[ˈtɔxtɐ]", "partOfSpeech": "noun", "exampleGerman": "Ihre Tochter spielt Klavier.", "exampleEnglish": "Her daughter plays piano." },
+    { "id": "v_haus", "unitId": "unit_2", "german": "Haus", "article": "DAS", "plural": "die Häuser", "english": "house", "ipa": "[haʊ̯s]", "partOfSpeech": "noun", "exampleGerman": "Das Haus ist groß.", "exampleEnglish": "The house is big." },
+    { "id": "v_buch", "unitId": "unit_2", "german": "Buch", "article": "DAS", "plural": "die Bücher", "english": "book", "ipa": "[buːx]", "partOfSpeech": "noun", "exampleGerman": "Ich lese ein Buch.", "exampleEnglish": "I am reading a book." },
+    { "id": "v_foto", "unitId": "unit_2", "german": "Foto", "article": "DAS", "plural": "die Fotos", "english": "photo", "ipa": "[ˈfoːto]", "partOfSpeech": "noun", "exampleGerman": "Das Foto ist aus München.", "exampleEnglish": "The photo is from Munich." },
+    { "id": "v_eins_drei", "unitId": "unit_2", "german": "eins, zwei, drei", "article": "NONE", "english": "one, two, three", "ipa": "[aɪ̯ns tsvaɪ̯ dʁaɪ̯]", "partOfSpeech": "number", "exampleGerman": "Eins, zwei, drei — los!", "exampleEnglish": "One, two, three — go!" },
+    { "id": "v_zwoelf", "unitId": "unit_2", "german": "zwölf", "article": "NONE", "english": "twelve", "ipa": "[tsvœlf]", "partOfSpeech": "number", "exampleGerman": "Es ist zwölf Uhr.", "exampleEnglish": "It is twelve o'clock." },
+    { "id": "v_siebzehn", "unitId": "unit_2", "german": "siebzehn", "article": "NONE", "english": "seventeen", "ipa": "[ˈziːptseːn]", "partOfSpeech": "number", "exampleGerman": "Mein Bruder ist siebzehn.", "exampleEnglish": "My brother is seventeen." },
+    { "id": "v_zwanzig", "unitId": "unit_2", "german": "zwanzig", "article": "NONE", "english": "twenty", "ipa": "[ˈtsvantsɪç]", "partOfSpeech": "number", "exampleGerman": "Zwanzig Minuten zu Fuß.", "exampleEnglish": "Twenty minutes on foot." },
+
+    { "id": "v_kaffee", "unitId": "unit_3", "german": "Kaffee", "article": "DER", "plural": "die Kaffees", "english": "coffee", "ipa": "[ˈkafe]", "partOfSpeech": "noun", "exampleGerman": "Ich möchte einen Kaffee, bitte.", "exampleEnglish": "I would like a coffee, please." },
+    { "id": "v_tee", "unitId": "unit_3", "german": "Tee", "article": "DER", "plural": "die Tees", "english": "tea", "ipa": "[teː]", "partOfSpeech": "noun", "exampleGerman": "Trinken Sie gern Tee?", "exampleEnglish": "Do you like drinking tea?" },
+    { "id": "v_wasser", "unitId": "unit_3", "german": "Wasser", "article": "DAS", "plural": "die Wasser", "english": "water", "ipa": "[ˈvasɐ]", "partOfSpeech": "noun", "exampleGerman": "Ein Glas Wasser, bitte.", "exampleEnglish": "A glass of water, please." },
+    { "id": "v_milch", "unitId": "unit_3", "german": "Milch", "article": "DIE", "english": "milk", "ipa": "[mɪlç]", "partOfSpeech": "noun", "exampleGerman": "Ich trinke Kaffee mit Milch.", "exampleEnglish": "I drink coffee with milk." },
+    { "id": "v_kuchen", "unitId": "unit_3", "german": "Kuchen", "article": "DER", "plural": "die Kuchen", "english": "cake", "ipa": "[ˈkuːxn̩]", "partOfSpeech": "noun", "exampleGerman": "Der Apfelkuchen ist lecker!", "exampleEnglish": "The apple cake is delicious!" },
+    { "id": "v_tasse", "unitId": "unit_3", "german": "Tasse", "article": "DIE", "plural": "die Tassen", "english": "cup", "ipa": "[ˈtasə]", "partOfSpeech": "noun", "exampleGerman": "Eine Tasse Tee, bitte.", "exampleEnglish": "One cup of tea, please." },
+    { "id": "v_rechnung", "unitId": "unit_3", "german": "Rechnung", "article": "DIE", "plural": "die Rechnungen", "english": "bill / check", "ipa": "[ˈʁɛçnʊŋ]", "partOfSpeech": "noun", "exampleGerman": "Die Rechnung, bitte!", "exampleEnglish": "The bill, please!" },
+    { "id": "v_tisch", "unitId": "unit_3", "german": "Tisch", "article": "DER", "plural": "die Tische", "english": "table", "ipa": "[tɪʃ]", "partOfSpeech": "noun", "exampleGerman": "Ist dieser Tisch frei?", "exampleEnglish": "Is this table free?" },
+    { "id": "v_cafe", "unitId": "unit_3", "german": "Café", "article": "DAS", "plural": "die Cafés", "english": "café", "ipa": "[kaˈfeː]", "partOfSpeech": "noun", "exampleGerman": "Das Café ist gemütlich.", "exampleEnglish": "The café is cozy." },
+    { "id": "v_moechten", "unitId": "unit_3", "german": "möchten", "article": "NONE", "english": "would like", "ipa": "[ˈmœçtn̩]", "partOfSpeech": "verb", "exampleGerman": "Was möchten Sie trinken?", "exampleEnglish": "What would you like to drink?" },
+    { "id": "v_trinken", "unitId": "unit_3", "german": "trinken", "article": "NONE", "english": "to drink", "ipa": "[ˈtʁɪŋkn̩]", "partOfSpeech": "verb", "exampleGerman": "Wir trinken Kaffee.", "exampleEnglish": "We are drinking coffee." },
+    { "id": "v_lecker", "unitId": "unit_3", "german": "lecker", "article": "NONE", "english": "delicious", "ipa": "[ˈlɛkɐ]", "partOfSpeech": "adjective", "exampleGerman": "Der Tee schmeckt lecker.", "exampleEnglish": "The tea tastes delicious." },
+    { "id": "v_heiss", "unitId": "unit_3", "german": "heiß", "article": "NONE", "english": "hot", "ipa": "[haɪ̯s]", "partOfSpeech": "adjective", "exampleGerman": "Der Kaffee ist sehr heiß.", "exampleEnglish": "The coffee is very hot." },
+    { "id": "v_kalt", "unitId": "unit_3", "german": "kalt", "article": "NONE", "english": "cold", "ipa": "[kalt]", "partOfSpeech": "adjective", "exampleGerman": "Das Wasser ist kalt.", "exampleEnglish": "The water is cold." },
+    { "id": "v_gross", "unitId": "unit_3", "german": "groß", "article": "NONE", "english": "big / large / tall", "ipa": "[ɡʁoːs]", "partOfSpeech": "adjective", "exampleGerman": "Ein großer Kaffee, bitte.", "exampleEnglish": "A large coffee, please." },
+    { "id": "v_zusammen", "unitId": "unit_3", "german": "zusammen", "article": "NONE", "english": "together", "ipa": "[tsuˈzamən]", "partOfSpeech": "adverb", "exampleGerman": "Zahlen wir zusammen?", "exampleEnglish": "Are we paying together?" },
+
+    { "id": "v_apfel", "unitId": "unit_4", "german": "Apfel", "article": "DER", "plural": "die Äpfel", "english": "apple", "ipa": "[ˈapfl̩]", "partOfSpeech": "noun", "exampleGerman": "Ich kaufe einen Apfel.", "exampleEnglish": "I am buying an apple." },
+    { "id": "v_banane", "unitId": "unit_4", "german": "Banane", "article": "DIE", "plural": "die Bananen", "english": "banana", "ipa": "[baˈnaːnə]", "partOfSpeech": "noun", "exampleGerman": "Die Banane ist süß.", "exampleEnglish": "The banana is sweet." },
+    { "id": "v_brot", "unitId": "unit_4", "german": "Brot", "article": "DAS", "plural": "die Brote", "english": "bread", "ipa": "[bʁoːt]", "partOfSpeech": "noun", "exampleGerman": "Das Brot ist frisch.", "exampleEnglish": "The bread is fresh." },
+    { "id": "v_broetchen", "unitId": "unit_4", "german": "Brötchen", "article": "DAS", "plural": "die Brötchen", "english": "bread roll", "ipa": "[ˈbʁøːtçən]", "partOfSpeech": "noun", "exampleGerman": "Zwei Brötchen, bitte!", "exampleEnglish": "Two bread rolls, please!" },
+    { "id": "v_kaese", "unitId": "unit_4", "german": "Käse", "article": "DER", "plural": "die Käse", "english": "cheese", "ipa": "[ˈkɛːzə]", "partOfSpeech": "noun", "exampleGerman": "Wir haben keinen Käse.", "exampleEnglish": "We have no cheese." },
+    { "id": "v_salat", "unitId": "unit_4", "german": "Salat", "article": "DER", "plural": "die Salate", "english": "salad / lettuce", "ipa": "[zaˈlaːt]", "partOfSpeech": "noun", "exampleGerman": "Er isst keinen Salat.", "exampleEnglish": "He eats no salad." },
+    { "id": "v_tomate", "unitId": "unit_4", "german": "Tomate", "article": "DIE", "plural": "die Tomaten", "english": "tomato", "ipa": "[toˈmaːtə]", "partOfSpeech": "noun", "exampleGerman": "Die Tomaten sind rot.", "exampleEnglish": "The tomatoes are red." },
+    { "id": "v_kartoffel", "unitId": "unit_4", "german": "Kartoffel", "article": "DIE", "plural": "die Kartoffeln", "english": "potato", "ipa": "[kaʁˈtɔfl̩]", "partOfSpeech": "noun", "exampleGerman": "Ich kaufe ein Kilo Kartoffeln.", "exampleEnglish": "I am buying a kilo of potatoes." },
+    { "id": "v_markt", "unitId": "unit_4", "german": "Markt", "article": "DER", "plural": "die Märkte", "english": "market", "ipa": "[maʁkt]", "partOfSpeech": "noun", "exampleGerman": "Am Samstag ist Wochenmarkt.", "exampleEnglish": "On Saturday there is a weekly market." },
+    { "id": "v_kaufen", "unitId": "unit_4", "german": "kaufen", "article": "NONE", "english": "to buy", "ipa": "[ˈkaʊ̯fn̩]", "partOfSpeech": "verb", "exampleGerman": "Sie kauft Obst.", "exampleEnglish": "She is buying fruit." },
+    { "id": "v_brauchen", "unitId": "unit_4", "german": "brauchen", "article": "NONE", "english": "to need", "ipa": "[ˈbʁaʊ̯xn̩]", "partOfSpeech": "verb", "exampleGerman": "Ich brauche keine Tomaten.", "exampleEnglish": "I don't need any tomatoes." },
+    { "id": "v_kosten", "unitId": "unit_4", "german": "kosten", "article": "NONE", "english": "to cost", "ipa": "[ˈkɔstn̩]", "partOfSpeech": "verb", "exampleGerman": "Was kostet das Brot?", "exampleEnglish": "How much does the bread cost?" },
+    { "id": "v_machen", "unitId": "unit_4", "german": "machen", "article": "NONE", "english": "to do / make", "ipa": "[ˈmaxn̩]", "partOfSpeech": "verb", "exampleGerman": "Was machen Sie heute?", "exampleEnglish": "What are you doing today?" },
+    { "id": "v_kein", "unitId": "unit_4", "german": "kein / keine / keinen", "article": "NONE", "english": "no / not a / not any", "ipa": "[kaɪ̯n]", "partOfSpeech": "article (negative)", "exampleGerman": "Ich habe keinen Apfel.", "exampleEnglish": "I have no apple." },
+    { "id": "v_frisch", "unitId": "unit_4", "german": "frisch", "article": "NONE", "english": "fresh", "ipa": "[fʁɪʃ]", "partOfSpeech": "adjective", "exampleGerman": "Die Äpfel sind sehr frisch.", "exampleEnglish": "The apples are very fresh." },
+    { "id": "v_leider", "unitId": "unit_4", "german": "leider", "article": "NONE", "english": "unfortunately", "ipa": "[ˈlaɪ̯dɐ]", "partOfSpeech": "adverb", "exampleGerman": "Leider haben wir keine Bananen.", "exampleEnglish": "Unfortunately we have no bananas." },
+
+    { "id": "v_bahnhof", "unitId": "unit_5", "german": "Bahnhof", "article": "DER", "plural": "die Bahnhöfe", "english": "train station", "ipa": "[ˈbaːnhoːf]", "partOfSpeech": "noun", "exampleGerman": "Wo ist der Bahnhof?", "exampleEnglish": "Where is the train station?" },
+    { "id": "v_bus", "unitId": "unit_5", "german": "Bus", "article": "DER", "plural": "die Busse", "english": "bus", "ipa": "[bʊs]", "partOfSpeech": "noun", "exampleGerman": "Der Bus kommt gleich.", "exampleEnglish": "The bus is coming soon." },
+    { "id": "v_strasse", "unitId": "unit_5", "german": "Straße", "article": "DIE", "plural": "die Straßen", "english": "street", "ipa": "[ˈʃtʁaːsə]", "partOfSpeech": "noun", "exampleGerman": "Die zweite Straße links.", "exampleEnglish": "The second street on the left." },
+    { "id": "v_stadt", "unitId": "unit_5", "german": "Stadt", "article": "DIE", "plural": "die Städte", "english": "city", "ipa": "[ʃtat]", "partOfSpeech": "noun", "exampleGerman": "Hamburg ist eine schöne Stadt.", "exampleEnglish": "Hamburg is a beautiful city." },
+    { "id": "v_wetter", "unitId": "unit_5", "german": "Wetter", "article": "DAS", "english": "weather", "ipa": "[ˈvɛtɐ]", "partOfSpeech": "noun", "exampleGerman": "Wie ist das Wetter heute?", "exampleEnglish": "How is the weather today?" },
+    { "id": "v_sonne", "unitId": "unit_5", "german": "Sonne", "article": "DIE", "english": "sun", "ipa": "[ˈzɔnə]", "partOfSpeech": "noun", "exampleGerman": "Heute scheint die Sonne.", "exampleEnglish": "Today the sun is shining." },
+    { "id": "v_regen", "unitId": "unit_5", "german": "Regen", "article": "DER", "english": "rain", "ipa": "[ˈʁeːɡn̩]", "partOfSpeech": "noun", "exampleGerman": "Es regnet schon wieder.", "exampleEnglish": "It is raining again." },
+    { "id": "v_fahrrad", "unitId": "unit_5", "german": "Fahrrad", "article": "DAS", "plural": "die Fahrräder", "english": "bicycle", "ipa": "[ˈfaːɐ̯ˌʁaːt]", "partOfSpeech": "noun", "exampleGerman": "Ich fahre gern Fahrrad.", "exampleEnglish": "I like riding a bike." },
+    { "id": "v_geradeaus", "unitId": "unit_5", "german": "geradeaus", "article": "NONE", "english": "straight ahead", "ipa": "[ɡəˈʁaːdəˌaʊ̯s]", "partOfSpeech": "adverb", "exampleGerman": "Gehen Sie immer geradeaus.", "exampleEnglish": "Go straight ahead." },
+    { "id": "v_links", "unitId": "unit_5", "german": "links", "article": "NONE", "english": "left", "ipa": "[lɪŋks]", "partOfSpeech": "adverb", "exampleGerman": "Dann links abbiegen.", "exampleEnglish": "Then turn left." },
+    { "id": "v_rechts", "unitId": "unit_5", "german": "rechts", "article": "NONE", "english": "right", "ipa": "[ʁɛçts]", "partOfSpeech": "adverb", "exampleGerman": "Das Café ist rechts.", "exampleEnglish": "The café is on the right." },
+    { "id": "v_fahren", "unitId": "unit_5", "german": "fahren", "article": "NONE", "english": "to drive / go (by vehicle)", "ipa": "[ˈfaːʁən]", "partOfSpeech": "verb", "exampleGerman": "Fährst du nach Berlin?", "exampleEnglish": "Are you going to Berlin?" },
+    { "id": "v_sprechen", "unitId": "unit_5", "german": "sprechen", "article": "NONE", "english": "to speak", "ipa": "[ˈʃpʁɛçn̩]", "partOfSpeech": "verb", "exampleGerman": "Er spricht sehr gut Deutsch.", "exampleEnglish": "He speaks German very well." },
+    { "id": "v_lesen", "unitId": "unit_5", "german": "lesen", "article": "NONE", "english": "to read", "ipa": "[ˈleːzn̩]", "partOfSpeech": "verb", "exampleGerman": "Ich lese gern Bücher.", "exampleEnglish": "I like reading books." },
+    { "id": "v_gern", "unitId": "unit_5", "german": "gern", "article": "NONE", "english": "gladly / like to", "ipa": "[ɡɛʁn]", "partOfSpeech": "adverb", "exampleGerman": "Ich lerne gern Deutsch.", "exampleEnglish": "I enjoy learning German." },
+    { "id": "v_weit", "unitId": "unit_5", "german": "weit", "article": "NONE", "english": "far", "ipa": "[vaɪ̯t]", "partOfSpeech": "adjective", "exampleGerman": "Ist der Bahnhof weit?", "exampleEnglish": "Is the station far?" },
+    { "id": "v_platz", "unitId": "unit_5", "german": "Platz", "article": "DER", "plural": "die Plätze", "english": "square / seat / place", "ipa": "[plats]", "partOfSpeech": "noun", "exampleGerman": "Das Hotel ist am Platz.", "exampleEnglish": "The hotel is at the square." }
+  ],
+  "grammarGuides": [
+    {
+      "unitId": "unit_1",
+      "title": "Pronunciation, Sie vs. du & the Verb sein",
+      "objectives": [
+        "Pronounce German umlauts (ä, ö, ü), ß, ei vs ie, and both ch sounds.",
+        "Use formal Sie with strangers and informal du with friends.",
+        "Conjugate the high-frequency irregular verb 'sein' (to be)."
+      ],
+      "explanationBlocks": [
+        "German spelling is remarkably consistent once you learn a few key sounds: 'w' sounds like English 'v', 'v' usually sounds like 'f', 'z' sounds like 'ts', 'ei' sounds like 'eye', and 'ie' sounds like 'ee'.",
+        "Formality matters from day one: use capitalized 'Sie' (+ plural verb: Sind Sie...?) for adults you don't know well, and 'du' (+ -st: Bist du...?) for friends, family, and children.",
+        "Like English 'to be', German 'sein' is completely irregular — memorize the full table below."
+      ],
+      "tables": [
+        {
+          "title": "Present Tense Paradigm: sein (to be)",
+          "caption": "Notice that wir, sie (they), and formal Sie all share 'sind'.",
+          "headers": ["Pronoun", "English", "sein"],
+          "rows": [
+            ["ich", "I", "bin"],
+            ["du", "you (informal)", "bist"],
+            ["er / sie / es", "he / she / it", "ist"],
+            ["wir", "we", "sind"],
+            ["ihr", "you all (informal)", "seid"],
+            ["sie / Sie", "they / you (formal)", "sind"]
+          ]
+        },
+        {
+          "title": "Key German Pronunciation Rules",
+          "caption": "Master these early to sound natural from your very first greeting.",
+          "headers": ["Spelling", "Sound Hint", "Example"],
+          "rows": [
+            ["ei / ie", "'eye' vs. 'ee'", "heiße [eye], Wien [ee]"],
+            ["ä / ö / ü", "Rounded vowels", "Käse, zwölf, tschüss"],
+            ["ß", "Sharp voiceless 's'", "heiße, Straße"],
+            ["ch (soft / hard)", "ich [ç] vs. auch [x]", "ich, Licht / Buch, auch"],
+            ["w / v / z", "'v' / 'f' / 'ts'", "wir, Vater, zwei"]
+          ]
+        }
+      ],
+      "keyExamples": [
+        { "german": "Guten Tag, sind Sie neu hier?", "english": "Good day, are you new here? (formal)", "note": "Verb moves to position 1 in yes/no questions." },
+        { "german": "Ich heiße Anna und komme aus Amerika.", "english": "My name is Anna and I come from America." },
+        { "german": "Danke, mir geht es gut!", "english": "Thanks, I am doing well!" }
+      ]
+    },
+    {
+      "unitId": "unit_2",
+      "title": "Grammatical Gender, Plurals & haben",
+      "objectives": [
+        "Learn every noun together with der, die, or das and its plural.",
+        "Conjugate 'haben' (to have) across all pronouns.",
+        "Form German numbers 0–20 (watching 16 sechzehn and 17 siebzehn)."
+      ],
+      "explanationBlocks": [
+        "Every German noun has one of three grammatical genders: masculine (der), feminine (die), or neuter (das). Gender is a property of the WORD, not necessarily biology (e.g., das Kind, das Haus, die Milch). Always learn the article together with the noun!",
+        "Good news for plurals: in the nominative case, ALL plural nouns use 'die', regardless of their singular gender.",
+        "In the verb 'haben', the letter 'b' drops out for du (hast) and er/sie/es (hat)."
+      ],
+      "tables": [
+        {
+          "title": "Present Tense Paradigm: haben (to have)",
+          "caption": "Regular except for the dropped 'b' in du hast and er/sie/es hat.",
+          "headers": ["Pronoun", "English", "haben"],
+          "rows": [
+            ["ich", "I", "habe"],
+            ["du", "you (informal)", "hast"],
+            ["er / sie / es", "he / she / it", "hat"],
+            ["wir", "we", "haben"],
+            ["ihr", "you all", "habt"],
+            ["sie / Sie", "they / you (formal)", "haben"]
+          ]
+        },
+        {
+          "title": "Definite Articles (Nominative)",
+          "caption": "Every plural shares 'die'.",
+          "headers": ["Gender", "Article", "Example & Plural"],
+          "rows": [
+            ["Masculine", "der", "der Bruder → die Brüder"],
+            ["Feminine", "die", "die Schwester → die Schwestern"],
+            ["Neuter", "das", "das Buch → die Bücher"],
+            ["Plural (all)", "die", "die Kinder, die Fotos"]
+          ]
+        }
+      ],
+      "keyExamples": [
+        { "german": "Hast du einen Bruder?", "english": "Do you have a brother?", "note": "Note 'einen' — masculine direct object!" },
+        { "german": "Mein Sohn ist zwölf Jahre alt.", "english": "My son is twelve years old.", "note": "Age uses 'sein', never 'haben'." }
+      ]
+    },
+    {
+      "unitId": "unit_3",
+      "title": "Ordering with möchten & First Accusative",
+      "objectives": [
+        "Use 'möchten' politely to request drinks and food.",
+        "Switch masculine 'ein' to 'einen' as a direct object."
+      ],
+      "explanationBlocks": [
+        "'möchten' (would like) is the golden polite ordering verb in German cafés and bakeries. Say 'Ich möchte einen Kaffee, bitte' rather than blunt 'Ich will'.",
+        "Here is your first taste of German's case system: when a noun is the direct object of a verb like 'möchte', 'habe', or 'trinke', it sits in the ACCUSATIVE case. Only masculine nouns change! 'ein Kaffee' becomes 'einen Kaffee' — feminine 'eine Tasse' and neuter 'ein Wasser' stay unchanged."
+      ],
+      "tables": [
+        {
+          "title": "Paradigm: möchten (would like)",
+          "caption": "No '-t' ending on er/sie/es möchte!",
+          "headers": ["Pronoun", "Form", "Example"],
+          "rows": [
+            ["ich", "möchte", "Ich möchte einen Tee."],
+            ["du", "möchtest", "Möchtest du Milch?"],
+            ["er / sie / es", "möchte", "Er möchte ein Wasser."],
+            ["wir", "möchten", "Wir möchten zahlen."],
+            ["ihr", "möchtet", "Was möchtet ihr?"],
+            ["sie / Sie", "möchten", "Was möchten Sie trinken?"]
+          ]
+        }
+      ],
+      "keyExamples": [
+        { "german": "Ich möchte einen Kaffee und ein Stück Kuchen.", "english": "I would like a coffee and a piece of cake." },
+        { "german": "Die Rechnung, bitte! Zusammen.", "english": "The bill, please! Together." }
+      ]
+    },
+    {
+      "unitId": "unit_4",
+      "title": "Nominative vs. Accusative, kein & Regular Verbs",
+      "objectives": [
+        "Contrast Nominative (subject) and Accusative (direct object) across all genders.",
+        "Choose between 'kein' (for nouns) and 'nicht' (for verbs/adjectives).",
+        "Conjugate regular present-tense verbs using -e, -st, -t, -en, -t, -en."
+      ],
+      "explanationBlocks": [
+        "Memorize this rule: in the Accusative case, ONLY masculine articles change — der→den, ein→einen, kein→keinen. Feminine, neuter, and plural look identical to Nominative!",
+        "Never say 'Ich habe nicht ein Apfel'. Replace 'nicht ein' with 'kein': 'Ich habe keinen Apfel.' Use 'nicht' for adjectives ('nicht frisch'), verbs ('ich kaufe nicht'), or specific definite nouns ('nicht den Käse')."
+      ],
+      "tables": [
+        {
+          "title": "Case System: Nominative vs. Accusative",
+          "caption": "Bold rule: masculine is the only gender that changes in Accusative.",
+          "headers": ["Gender", "Nominative (Subject)", "Accusative (Direct Object)"],
+          "rows": [
+            ["Masculine", "der / ein / kein", "den / einen / keinen"],
+            ["Feminine", "die / eine / keine", "die / eine / keine"],
+            ["Neuter", "das / ein / kein", "das / ein / kein"],
+            ["Plural", "die / — / keine", "die / — / keine"]
+          ]
+        },
+        {
+          "title": "Regular Verb Conjugation: kaufen (to buy)",
+          "caption": "Stem 'kauf-' + personal endings (-e, -st, -t, -en, -t, -en).",
+          "headers": ["Pronoun", "Ending", "kaufen"],
+          "rows": [
+            ["ich", "-e", "kaufe"],
+            ["du", "-st", "kaufst"],
+            ["er / sie / es", "-t", "kauft"],
+            ["wir", "-en", "kaufen"],
+            ["ihr", "-t", "kauft"],
+            ["sie / Sie", "-en", "kaufen"]
+          ]
+        }
+      ],
+      "keyExamples": [
+        { "german": "Der Apfel ist frisch, aber ich kaufe keinen Apfel.", "english": "The apple is fresh, but I'm not buying an apple.", "note": "Subject 'Der Apfel' (Nom) vs. object 'keinen Apfel' (Acc)." },
+        { "german": "Wir brauchen keine Tomaten.", "english": "We don't need any tomatoes." }
+      ]
+    },
+    {
+      "unitId": "unit_5",
+      "title": "V2 Word Order, W-Questions & Stem-Changing Verbs",
+      "objectives": [
+        "Enforce the V2 rule (verb in position 2) in every German statement.",
+        "Build W-questions with wo, woher, wann, was, and wie.",
+        "Conjugate common vowel-changing verbs (fahren, sprechen, lesen)."
+      ],
+      "explanationBlocks": [
+        "The single most important German sentence rule is V2: in a normal statement, the conjugated verb is ALWAYS the second idea. If you put a time or place phrase first ('Heute...'), the subject slides right behind the verb: 'Heute fahre ich nach Berlin.'",
+        "Some strong verbs change their stem vowel ONLY in 'du' and 'er/sie/es': fahren (fährst/fährt), sprechen (sprichst/spricht), lesen (liest/liest), essen (isst/isst)."
+      ],
+      "tables": [
+        {
+          "title": "V2 Word Order & Inversion Chart",
+          "caption": "The conjugated verb stays glued to Column 2!",
+          "headers": ["Position 1", "Position 2 (VERB)", "Position 3 (Subject/Rest)"],
+          "rows": [
+            ["Ich", "fahre", "heute nach München."],
+            ["Heute", "fahre", "ich nach München."],
+            ["Am Samstag", "scheint", "die Sonne."],
+            ["Wo", "ist", "der Bahnhof?"]
+          ]
+        },
+        {
+          "title": "Common Vowel-Changing Verbs (Present)",
+          "caption": "Vowel shifts apply ONLY to du and er/sie/es.",
+          "headers": ["Infinitive", "ich", "du", "er/sie/es", "wir"],
+          "rows": [
+            ["fahren (a→ä)", "fahre", "fährst", "fährt", "fahren"],
+            ["sprechen (e→i)", "spreche", "sprichst", "spricht", "sprechen"],
+            ["lesen (e→ie)", "lese", "liest", "liest", "lesen"],
+            ["essen (e→i)", "esse", "isst", "isst", "essen"]
+          ]
+        }
+      ],
+      "keyExamples": [
+        { "german": "Heute scheint die Sonne.", "english": "Today the sun is shining.", "note": "V2 inversion: verb before subject." },
+        { "german": "Entschuldigung, wo ist der Bahnhof?", "english": "Excuse me, where is the train station?" }
+      ]
+    }
+  ],
+  "stories": [
+    {
+      "id": "story_u1",
+      "unitId": "unit_1",
+      "titleGerman": "Im Treppenhaus — Neue Nachbarn",
+      "titleEnglish": "In the Stairwell — New Neighbors",
+      "setting": "Moving day in a quiet apartment building in Hamburg",
+      "xpReward": 25,
+      "lines": [
+        { "speaker": "Lukas", "german": "Guten Tag! Sind Sie neu hier?", "english": "Good day! Are you new here?", "grammarNote": "Formal 'Sie' keeps the verb first in a yes/no question." },
+        { "speaker": "Maya", "german": "Ja, hallo! Ich heiße Maya. Ich komme aus Amerika.", "english": "Yes, hello! My name is Maya. I come from America." },
+        { "speaker": "Lukas", "german": "Freut mich! Ich bin Lukas. Wir können gern 'du' sagen.", "english": "Nice to meet you! I'm Lukas. We can gladly use informal 'du'.", "grammarNote": "Germans often offer 'per Du' explicitly when becoming friendly." },
+        { "speaker": "Maya", "german": "Oh, danke! Wie geht es dir, Lukas?", "english": "Oh, thanks! How are you, Lukas?" },
+        { "speaker": "Lukas", "german": "Mir geht es sehr gut! Tschüss und bis bald!", "english": "I'm doing very well! Bye and see you soon!" }
+      ],
+      "questions": [
+        {
+          "question": "Where does Maya come from?",
+          "options": ["America", "Switzerland", "Austria", "France"],
+          "correctIndex": 0,
+          "explanation": "Maya says: 'Ich komme aus Amerika.'"
+        },
+        {
+          "question": "Why does Maya switch from 'Sie' to 'dir'?",
+          "options": ["Lukas offered to use informal 'du'", "She forgot formal grammar", "They are siblings", "Lukas is a child"],
+          "correctIndex": 0,
+          "explanation": "Lukas said: \"Wir können gern 'du' sagen.\""
+        }
+      ]
+    },
+    {
+      "id": "story_u2",
+      "unitId": "unit_2",
+      "titleGerman": "Ein Foto aus München",
+      "titleEnglish": "A Photo from Munich",
+      "setting": "Looking through family photos over tea",
+      "xpReward": 25,
+      "lines": [
+        { "speaker": "Jonas", "german": "Das ist ein Foto von meiner Familie in München.", "english": "This is a photo of my family in Munich." },
+        { "speaker": "Hannah", "german": "Oh, schön! Hast du Geschwister?", "english": "Oh, lovely! Do you have siblings?" },
+        { "speaker": "Jonas", "german": "Ja, ich habe zwei Schwestern und einen Bruder.", "english": "Yes, I have two sisters and one brother.", "grammarNote": "'einen Bruder' is masculine accusative after 'habe'." },
+        { "speaker": "Hannah", "german": "Und wie alt ist dein Bruder?", "english": "And how old is your brother?" },
+        { "speaker": "Jonas", "german": "Er ist siebzehn Jahre alt. Meine Mutter und mein Vater wohnen noch dort.", "english": "He is seventeen years old. My mother and father still live there." }
+      ],
+      "questions": [
+        {
+          "question": "How many siblings does Jonas have in total?",
+          "options": ["Three (2 sisters, 1 brother)", "Two", "One", "Four"],
+          "correctIndex": 0,
+          "explanation": "'zwei Schwestern und einen Bruder' = 3 siblings."
+        }
+      ]
+    },
+    {
+      "id": "story_u3",
+      "unitId": "unit_3",
+      "titleGerman": "Einen Kaffee, bitte!",
+      "titleEnglish": "A Coffee, Please!",
+      "setting": "Ordering at a lively corner café on Sunday afternoon",
+      "xpReward": 25,
+      "lines": [
+        { "speaker": "Kellner", "german": "Guten Tag! Was möchten Sie trinken?", "english": "Good day! What would you like to drink?" },
+        { "speaker": "Sophia", "german": "Ich möchte einen Kaffee mit Milch, bitte.", "english": "I would like a coffee with milk, please.", "grammarNote": "Masculine 'der Kaffee' becomes 'einen Kaffee' after 'möchte'." },
+        { "speaker": "Kellner", "german": "Und für Sie?", "english": "And for you?" },
+        { "speaker": "Ben", "german": "Ein Wasser, bitte. Und haben Sie Apfelkuchen?", "english": "A water, please. And do you have apple cake?" },
+        { "speaker": "Kellner", "german": "Ja, unser Apfelkuchen ist heute sehr lecker! Kommt sofort.", "english": "Yes, our apple cake is very delicious today! Coming right up." },
+        { "speaker": "Sophia", "german": "Super! Vielen Dank!", "english": "Great! Many thanks!" }
+      ],
+      "questions": [
+        {
+          "question": "What does Ben order to drink?",
+          "options": ["Water", "Coffee with milk", "Hot tea", "Nothing"],
+          "correctIndex": 0,
+          "explanation": "Ben says: 'Ein Wasser, bitte.'"
+        }
+      ]
+    },
+    {
+      "id": "story_u4",
+      "unitId": "unit_4",
+      "titleGerman": "Am Samstag auf dem Wochenmarkt",
+      "titleEnglish": "On Saturday at the Weekly Market",
+      "setting": "Picking fresh vegetables and fruit in Munich",
+      "xpReward": 25,
+      "lines": [
+        { "speaker": "Verkäuferin", "german": "Guten Morgen! Die Äpfel und Tomaten sind heute ganz frisch!", "english": "Good morning! The apples and tomatoes are very fresh today!" },
+        { "speaker": "Tom", "german": "Ich kaufe vier Äpfel und ein Brot. Was kostet der Käse?", "english": "I'll buy four apples and a loaf of bread. How much is the cheese?" },
+        { "speaker": "Verkäuferin", "german": "Der Käse kostet vier Euro fünfzig. Brauchen Sie auch Bananen?", "english": "The cheese costs €4.50. Do you also need bananas?" },
+        { "speaker": "Tom", "german": "Nein danke, ich brauche heute keine Bananen.", "english": "No thanks, I don't need any bananas today.", "grammarNote": "'keine' negates plural nouns without an article." }
+      ],
+      "questions": [
+        {
+          "question": "How much does the cheese cost?",
+          "options": ["€4.50", "€2.50", "€5.40", "€6.00"],
+          "correctIndex": 0,
+          "explanation": "'Der Käse kostet vier Euro fünfzig.'"
+        }
+      ]
+    },
+    {
+      "id": "story_u5",
+      "unitId": "unit_5",
+      "titleGerman": "Wo ist der Bahnhof?",
+      "titleEnglish": "Where Is the Train Station?",
+      "setting": "Asking a local passerby after sightseeing",
+      "xpReward": 25,
+      "lines": [
+        { "speaker": "Elena", "german": "Entschuldigung, können Sie mir helfen? Wo ist der Bahnhof?", "english": "Excuse me, can you help me? Where is the train station?" },
+        { "speaker": "Passant", "german": "Kein Problem! Gehen Sie geradeaus und dann die zweite Straße links.", "english": "No problem! Go straight ahead and then the second street on the left." },
+        { "speaker": "Elena", "german": "Ist der Bahnhof weit von hier?", "english": "Is the train station far from here?" },
+        { "speaker": "Passant", "german": "Nein, nur fünf Minuten zu Fuß. Heute scheint die Sonne, da ist es sehr schön!", "english": "No, only five minutes on foot. Today the sun is shining, so it's very nice!", "grammarNote": "V2 inversion: 'Heute scheint die Sonne' keeps 'scheint' in position 2." }
+      ],
+      "questions": [
+        {
+          "question": "How long does it take to walk to the train station?",
+          "options": ["5 minutes", "15 minutes", "20 minutes", "2 minutes"],
+          "correctIndex": 0,
+          "explanation": "'nur fünf Minuten zu Fuß' means only five minutes on foot."
+        }
+      ]
+    }
+  ]
+}

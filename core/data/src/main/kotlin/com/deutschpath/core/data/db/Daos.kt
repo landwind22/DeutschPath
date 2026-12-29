@@ -1,0 +1,259 @@
+package com.deutschpath.core.data.db
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface CurriculumDao {
+    @Query("SELECT * FROM sections ORDER BY orderIndex ASC")
+    fun observeSections(): Flow<List<SectionEntity>>
+
+    @Query("SELECT * FROM units ORDER BY orderIndex ASC")
+    fun observeUnits(): Flow<List<UnitEntity>>
+
+    @Query("SELECT * FROM units WHERE id = :unitId")
+    fun observeUnit(unitId: String): Flow<UnitEntity?>
+
+    @Query("SELECT * FROM lessons ORDER BY orderIndex ASC")
+    fun observeAllLessons(): Flow<List<LessonEntity>>
+
+    @Query("SELECT * FROM lessons ORDER BY orderIndex ASC")
+    suspend fun getAllLessonsOnce(): List<LessonEntity>
+
+    @Query("SELECT * FROM lessons WHERE unitId = :unitId ORDER BY orderIndex ASC")
+    fun observeLessonsForUnit(unitId: String): Flow<List<LessonEntity>>
+
+    @Query("SELECT * FROM lessons WHERE id = :lessonId")
+    fun observeLesson(lessonId: String): Flow<LessonEntity?>
+
+    @Query("SELECT * FROM exercises WHERE lessonId = :lessonId ORDER BY orderIndex ASC")
+    fun observeExercisesForLesson(lessonId: String): Flow<List<ExerciseEntity>>
+
+    @Query("SELECT * FROM grammar_guides WHERE unitId = :unitId")
+    fun observeGrammarGuide(unitId: String): Flow<GrammarGuideEntity?>
+
+    @Query("SELECT * FROM stories ORDER BY id ASC")
+    fun observeStories(): Flow<List<StoryEntity>>
+
+    @Query("SELECT * FROM stories WHERE id = :storyId")
+    fun observeStory(storyId: String): Flow<StoryEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSections(items: List<SectionEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertUnits(items: List<UnitEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLessons(items: List<LessonEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertExercises(items: List<ExerciseEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGrammarGuides(items: List<GrammarGuideEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertStories(items: List<StoryEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertVocabulary(items: List<VocabEntity>)
+
+    @Query("DELETE FROM units WHERE packId = :packId")
+    suspend fun deleteUnitsByPack(packId: String)
+
+    @Query("DELETE FROM sections WHERE id NOT IN (SELECT DISTINCT sectionId FROM units)")
+    suspend fun deleteOrphanSections()
+
+    @Query("DELETE FROM lessons WHERE unitId NOT IN (SELECT id FROM units)")
+    suspend fun deleteOrphanLessons()
+
+    @Query("DELETE FROM exercises WHERE lessonId NOT IN (SELECT id FROM lessons)")
+    suspend fun deleteOrphanExercises()
+
+    @Query("DELETE FROM vocabulary WHERE unitId NOT IN (SELECT id FROM units)")
+    suspend fun deleteOrphanVocabulary()
+
+    @Query("DELETE FROM grammar_guides WHERE unitId NOT IN (SELECT id FROM units)")
+    suspend fun deleteOrphanGrammarGuides()
+
+    @Query("DELETE FROM stories WHERE unitId NOT IN (SELECT id FROM units)")
+    suspend fun deleteOrphanStories()
+
+    @Transaction
+    suspend fun replacePackContent(
+        packId: String,
+        sections: List<SectionEntity>,
+        units: List<UnitEntity>,
+        lessons: List<LessonEntity>,
+        exercises: List<ExerciseEntity>,
+        vocabulary: List<VocabEntity>,
+        grammarGuides: List<GrammarGuideEntity>,
+        stories: List<StoryEntity>,
+    ) {
+        removePackContent(packId)
+        upsertSections(sections)
+        upsertUnits(units)
+        upsertLessons(lessons)
+        upsertExercises(exercises)
+        upsertVocabulary(vocabulary)
+        upsertGrammarGuides(grammarGuides)
+        upsertStories(stories)
+    }
+
+    @Transaction
+    suspend fun removePackContent(packId: String) {
+        deleteUnitsByPack(packId)
+        deleteOrphanSections()
+        deleteOrphanLessons()
+        deleteOrphanExercises()
+        deleteOrphanVocabulary()
+        deleteOrphanGrammarGuides()
+        deleteOrphanStories()
+    }
+}
+
+@Dao
+interface VocabDao {
+    @Query("SELECT * FROM vocabulary WHERE unitId = :unitId ORDER BY german COLLATE NOCASE ASC")
+    fun observeForUnit(unitId: String): Flow<List<VocabEntity>>
+
+    @Query("SELECT * FROM vocabulary ORDER BY german COLLATE NOCASE ASC")
+    fun observeAll(): Flow<List<VocabEntity>>
+
+    @Query("SELECT COUNT(*) FROM vocabulary")
+    fun observeCount(): Flow<Int>
+}
+
+@Dao
+interface SrsDao {
+    @Query("SELECT * FROM srs_cards WHERE nextReviewEpochDay <= :todayEpochDay ORDER BY nextReviewEpochDay ASC, lapses DESC")
+    fun observeDueCards(todayEpochDay: Long): Flow<List<SrsCardEntity>>
+
+    @Query("SELECT * FROM srs_cards ORDER BY nextReviewEpochDay ASC")
+    fun observeAllCards(): Flow<List<SrsCardEntity>>
+
+    @Query("SELECT * FROM srs_cards")
+    suspend fun getAllCardsOnce(): List<SrsCardEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnoreAll(cards: List<SrsCardEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCard(card: SrsCardEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(cards: List<SrsCardEntity>)
+
+    @Query("DELETE FROM srs_cards")
+    suspend fun clearAll()
+}
+
+@Dao
+interface ProgressDao {
+    @Query("SELECT * FROM lesson_completions")
+    fun observeCompletions(): Flow<List<LessonCompletionEntity>>
+
+    @Query("SELECT * FROM lesson_completions")
+    suspend fun getCompletionsOnce(): List<LessonCompletionEntity>
+
+    @Query("SELECT * FROM lesson_completions WHERE lessonId = :lessonId")
+    suspend fun getCompletion(lessonId: String): LessonCompletionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCompletion(entity: LessonCompletionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCompletions(items: List<LessonCompletionEntity>)
+
+    @Query("DELETE FROM lesson_completions")
+    suspend fun clearCompletions()
+
+    @Query("SELECT * FROM daily_activity ORDER BY epochDay DESC")
+    fun observeDailyActivities(): Flow<List<DailyActivityEntity>>
+
+    @Query("SELECT * FROM daily_activity ORDER BY epochDay DESC")
+    suspend fun getDailyActivitiesOnce(): List<DailyActivityEntity>
+
+    @Query("SELECT * FROM daily_activity WHERE epochDay = :epochDay")
+    suspend fun getDailyActivity(epochDay: Long): DailyActivityEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDailyActivity(entity: DailyActivityEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDailyActivities(items: List<DailyActivityEntity>)
+
+    @Query("DELETE FROM daily_activity")
+    suspend fun clearDailyActivities()
+
+    @Query("SELECT * FROM achievements")
+    fun observeAchievements(): Flow<List<AchievementEntity>>
+
+    @Query("SELECT * FROM achievements")
+    suspend fun getAchievementsOnce(): List<AchievementEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAchievement(entity: AchievementEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAchievements(items: List<AchievementEntity>)
+
+    @Query("DELETE FROM achievements")
+    suspend fun clearAchievements()
+
+    @Query("SELECT * FROM user_stats WHERE id = 0")
+    fun observeUserStats(): Flow<UserStatsEntity?>
+
+    @Query("SELECT * FROM user_stats WHERE id = 0")
+    suspend fun getUserStatsOnce(): UserStatsEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertUserStats(entity: UserStatsEntity)
+
+    @Query("SELECT storyId FROM story_completions")
+    fun observeCompletedStoryIds(): Flow<List<String>>
+
+    @Query("SELECT * FROM story_completions")
+    suspend fun getStoryCompletionsOnce(): List<StoryCompletionEntity>
+
+    @Query("SELECT * FROM story_completions WHERE storyId = :storyId")
+    suspend fun getStoryCompletion(storyId: String): StoryCompletionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertStoryCompletion(entity: StoryCompletionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertStoryCompletions(items: List<StoryCompletionEntity>)
+
+    @Query("DELETE FROM story_completions")
+    suspend fun clearStoryCompletions()
+}
+
+@Dao
+interface PackDao {
+    @Query("SELECT * FROM content_packs ORDER BY isBundledCore DESC, id ASC")
+    fun observePacks(): Flow<List<ContentPackEntity>>
+
+    @Query("SELECT * FROM content_packs WHERE id = :packId")
+    suspend fun getPack(packId: String): ContentPackEntity?
+
+    @Query("SELECT * FROM content_packs")
+    suspend fun getAllPacksOnce(): List<ContentPackEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPack(pack: ContentPackEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnorePacks(packs: List<ContentPackEntity>)
+
+    @Query("UPDATE content_packs SET installState = :state, progressPercent = :progress, sha256 = COALESCE(:sha256, sha256) WHERE id = :packId")
+    suspend fun updatePackState(packId: String, state: String, progress: Int, sha256: String? = null)
+
+    @Query("UPDATE content_packs SET title = :title, description = :description, version = :version, sizeKb = :sizeKb WHERE id = :packId")
+    suspend fun updatePackMetadata(packId: String, title: String, description: String, version: Int, sizeKb: Int)
+}
