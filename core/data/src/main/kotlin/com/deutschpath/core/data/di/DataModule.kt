@@ -85,17 +85,20 @@ object DataProvidesModule {
         prettyPrint = true
     }
 
-    @Provides
-    @Singleton
-    fun provideDatabase(@ApplicationContext context: Context): DeutschPathDatabase =
+    fun createDatabase(context: Context, name: String = "deutschpath.db"): DeutschPathDatabase =
         Room.databaseBuilder(
             context,
             DeutschPathDatabase::class.java,
-            "deutschpath.db",
+            name,
         )
             // Single-file DB avoids omitting -wal/-shm sidecars during Android Auto Backup.
             .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
             .build()
+
+    @Provides
+    @Singleton
+    fun provideDatabase(@ApplicationContext context: Context): DeutschPathDatabase =
+        createDatabase(context)
 
     @Provides
     fun provideCurriculumDao(db: DeutschPathDatabase): CurriculumDao = db.curriculumDao()

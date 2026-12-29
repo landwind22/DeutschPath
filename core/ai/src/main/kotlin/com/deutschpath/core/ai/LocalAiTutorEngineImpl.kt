@@ -19,20 +19,26 @@ import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 interface OnDevicePromptProvider {
     suspend fun isAvailable(): Boolean
@@ -61,10 +67,10 @@ class MlKitGeminiNanoPromptAdapter : OnDevicePromptProvider {
 
     override suspend fun generate(prompt: String): String? = try {
         val client = getOrCreateClient()
-        if (client.checkStatus() != FeatureStatus.AVAILABLE) {
-            null
-        } else {
-            withTimeout(6_000L) {
+        withTimeoutOrNull(6_000L) {
+            if (client.checkStatus() != FeatureStatus.AVAILABLE) {
+                null
+            } else {
                 val response = client.generateContent(prompt)
                 response.candidates.firstOrNull()?.text?.trim()?.takeIf { it.isNotEmpty() }
             }
@@ -105,6 +111,8 @@ class LocalAiTutorEngineImpl internal constructor(
     private val promptProvider: OnDevicePromptProvider,
     private val liteRtAdapter: LiteRtLocalModelAdapter,
     private val preferencesRepository: UserPreferencesRepository,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + ioDispatcher),
 ) : LocalAiTutorEngine {
 
     @Inject
@@ -122,9 +130,9 @@ class LocalAiTutorEngineImpl internal constructor(
         preferencesRepository = preferencesRepository,
     )
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val ruleTutor = RuleBasedGermanTutor()
     private val inferenceMutex = Mutex()
+    private var handledUnloadEpoch: Long = 0L
 
     override val capabilities: StateFlow<DeviceAiCapabilities> = governor.capabilities
 
@@ -137,30 +145,103 @@ class LocalAiTutorEngineImpl internal constructor(
         governor.setUnloadCallback {
             scope.launch {
                 inferenceMutex.withLock {
-                    promptProvider.close()
-                    liteRtAdapter.unload()
+                    val currentEpoch = governor.unloadEpoch
+                    if (currentEpoch > handledUnloadEpoch) {
+                        closeAllProvidersLocked(currentEpoch)
+                        syncCatalogLocked()
+                    }
                 }
             }
         }
-        scope.launch { refreshCapabilities() }
+        scope.launch {
+            preferencesRepository.observePreferences()
+                .map { it.aiEnginePreference }
+                .distinctUntilChanged()
+                .retryWhen { cause, attempt ->
+                    if (cause is IOException) {
+                        inferenceMutex.withLock {
+                            refreshCapabilitiesLocked(AiEnginePreference.AUTO)
+                        }
+                        delay((attempt + 1).coerceAtMost(5) * 1_000L)
+                        true
+                    } else {
+                        false
+                    }
+                }
+                .collect { preference ->
+                    inferenceMutex.withLock {
+                        refreshCapabilitiesLocked(preference)
+                    }
+                }
+        }
     }
 
-    override suspend fun refreshCapabilities() = withContext(Dispatchers.IO) {
-        val aiCoreReady = promptProvider.isAvailable()
-        val backend = when {
-            aiCoreReady -> AiBackendType.MLKIT_GEMINI_NANO
-            governor.activeModelId != null -> AiBackendType.LITERT_LOCAL
-            else -> AiBackendType.OFFLINE_RULE_BASED
+    override suspend fun refreshCapabilities() = withContext(ioDispatcher) {
+        inferenceMutex.withLock {
+            val preference = preferencesRepository.currentOrDefault().aiEnginePreference
+            refreshCapabilitiesLocked(preference)
         }
-        governor.refresh(aiCoreAvailable = aiCoreReady, activeBackend = backend)
+    }
+
+    private suspend fun refreshCapabilitiesLocked(preference: AiEnginePreference) {
+        if (preference == AiEnginePreference.RULE_BASED) {
+            if (governor.activeModelId != null) {
+                governor.unloadActive("Switched to offline rule-based mode", notifyCallback = false)
+                closeAllProvidersLocked()
+            } else {
+                promptProvider.close()
+            }
+        }
+        val startEpoch = governor.unloadEpoch
+        val aiCoreReady = try {
+            promptProvider.isAvailable()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            false
+        }
+        val backend = when (preference) {
+            AiEnginePreference.RULE_BASED -> AiBackendType.OFFLINE_RULE_BASED
+            AiEnginePreference.MLKIT_GEMINI_NANO ->
+                if (aiCoreReady) AiBackendType.MLKIT_GEMINI_NANO else AiBackendType.OFFLINE_RULE_BASED
+            AiEnginePreference.LITERT_LOCAL ->
+                if (governor.activeModelId != null) AiBackendType.LITERT_LOCAL else AiBackendType.OFFLINE_RULE_BASED
+            AiEnginePreference.AUTO -> when {
+                aiCoreReady -> AiBackendType.MLKIT_GEMINI_NANO
+                governor.activeModelId != null -> AiBackendType.LITERT_LOCAL
+                else -> AiBackendType.OFFLINE_RULE_BASED
+            }
+        }
+        val activeModelId = when (backend) {
+            AiBackendType.MLKIT_GEMINI_NANO -> "gemini_nano_aicore"
+            AiBackendType.LITERT_LOCAL -> governor.activeModelId
+            AiBackendType.OFFLINE_RULE_BASED -> null
+        }
+        governor.refresh(
+            aiCoreAvailable = aiCoreReady,
+            activeBackend = backend,
+            activeModelId = activeModelId,
+            expectedUnloadEpoch = startEpoch,
+        )
+        syncCatalogLocked()
+    }
+
+    private fun closeAllProvidersLocked(epoch: Long = governor.unloadEpoch) {
+        promptProvider.close()
+        liteRtAdapter.unload()
+        handledUnloadEpoch = maxOf(handledUnloadEpoch, epoch)
+    }
+
+    private fun syncCatalogLocked() {
+        val caps = governor.capabilities.value
         _modelCatalog.value = ModelCatalog.defaultSpecs(
             modelsRoot = modelsRoot,
-            aiCoreAvailable = aiCoreReady,
-            activeModelId = if (aiCoreReady) "gemini_nano_aicore" else governor.activeModelId,
+            aiCoreAvailable = caps.aiCoreAvailable,
+            activeModelId = caps.activeModelId,
         )
     }
 
-    override suspend fun correctSentence(input: String): TutorCorrectionResult = withContext(Dispatchers.IO) {
+    override suspend fun correctSentence(input: String): TutorCorrectionResult = withContext(ioDispatcher) {
         val baseline = ruleTutor.correctSentence(input)
         val nanoReply = tryGenerate(
             prompt = """
@@ -180,7 +261,7 @@ class LocalAiTutorEngineImpl internal constructor(
         }
     }
 
-    override suspend fun generateExample(vocab: VocabEntry): String = withContext(Dispatchers.IO) {
+    override suspend fun generateExample(vocab: VocabEntry): String = withContext(ioDispatcher) {
         val nanoReply = tryGenerate(
             prompt = "Write ONE very simple German A1 example sentence using '${vocab.displayGerman}' (${vocab.english}) followed by its English translation in parentheses.",
         )
@@ -191,7 +272,7 @@ class LocalAiTutorEngineImpl internal constructor(
         scenario: RoleplayScenario,
         userMessage: String,
         history: List<RoleplayMessage>,
-    ): RoleplayMessage = withContext(Dispatchers.IO) {
+    ): RoleplayMessage = withContext(ioDispatcher) {
         val turnCount = history.count { it.isUser } + 1
         val correction = ruleTutor.correctSentence(userMessage)
         val generated = tryGenerate(
@@ -219,14 +300,9 @@ class LocalAiTutorEngineImpl internal constructor(
     override fun roleplayScenarios(): List<RoleplayScenario> = ruleTutor.roleplayScenarios()
 
     override suspend fun unloadActiveModel(reason: String) = inferenceMutex.withLock {
-        promptProvider.close()
-        liteRtAdapter.unload()
-        governor.unloadActive(reason)
-        _modelCatalog.value = ModelCatalog.defaultSpecs(
-            modelsRoot = modelsRoot,
-            aiCoreAvailable = governor.capabilities.value.aiCoreAvailable,
-            activeModelId = null,
-        )
+        governor.unloadActive(reason, notifyCallback = false)
+        closeAllProvidersLocked()
+        syncCatalogLocked()
     }
 
     private suspend fun tryGenerate(prompt: String): Pair<String, AiBackendType>? = inferenceMutex.withLock {
@@ -245,9 +321,26 @@ class LocalAiTutorEngineImpl internal constructor(
         if (!tryLiteRt) return@withLock null
         val localSpec = liteRtAdapter.findDownloadedModel(_modelCatalog.value) ?: return@withLock null
         if (governor.evaluateLoad(localSpec) is LoadDecision.Allowed) {
+            if (governor.activeModelId != null && governor.activeModelId != localSpec.id) {
+                governor.unloadActive("Switched local model", notifyCallback = false)
+                closeAllProvidersLocked()
+                syncCatalogLocked()
+            }
+            val startEpoch = governor.unloadEpoch
             val text = liteRtAdapter.generate(localSpec, prompt)
             if (text != null) {
-                governor.markModelLoaded(localSpec, AiBackendType.LITERT_LOCAL)
+                val loaded = governor.markModelLoaded(
+                    localSpec,
+                    AiBackendType.LITERT_LOCAL,
+                    notifyPreviousUnload = false,
+                    expectedUnloadEpoch = startEpoch,
+                )
+                if (!loaded) {
+                    closeAllProvidersLocked()
+                    syncCatalogLocked()
+                    return@withLock null
+                }
+                syncCatalogLocked()
                 return@withLock text to AiBackendType.LITERT_LOCAL
             }
         }

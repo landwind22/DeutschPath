@@ -17,10 +17,6 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -47,20 +43,6 @@ object AiProvidesModule {
 
     @Provides
     @Singleton
-    fun provideModelMemoryGovernor(
-        memoryProbe: DeviceMemoryProbe,
-        promptProvider: OnDevicePromptProvider,
-        liteRtAdapter: LiteRtLocalModelAdapter,
-    ): ModelMemoryGovernor {
-        val unloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        return ModelMemoryGovernor(
-            memoryProbe = memoryProbe,
-            onUnloadCallback = {
-                unloadScope.launch {
-                    promptProvider.close()
-                    liteRtAdapter.unload()
-                }
-            },
-        )
-    }
+    fun provideModelMemoryGovernor(memoryProbe: DeviceMemoryProbe): ModelMemoryGovernor =
+        ModelMemoryGovernor(memoryProbe = memoryProbe)
 }

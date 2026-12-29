@@ -82,12 +82,26 @@ class ModelMemoryGovernor(
     private var idleJob: Job? = null
     private var aiCoreAvailable: Boolean = false
     private var activeId: String? = null
+    private var unloadGeneration: Long = 0L
 
-    private val _capabilities = MutableStateFlow(buildCapabilities(AiBackendType.OFFLINE_RULE_BASED, null, null, false))
+    private var activeBackendState: AiBackendType = AiBackendType.OFFLINE_RULE_BASED
+    private var lastTrimReason: String? = null
+    private val _capabilities = MutableStateFlow(
+        buildCapabilities(
+            snap = memoryProbe.snapshot(),
+            backend = AiBackendType.OFFLINE_RULE_BASED,
+            modelId = null,
+            trimReason = null,
+            aiCore = false,
+        ),
+    )
     val capabilities: StateFlow<DeviceAiCapabilities> = _capabilities.asStateFlow()
 
     val activeModelId: String?
         get() = synchronized(stateLock) { activeId }
+
+    val unloadEpoch: Long
+        get() = synchronized(stateLock) { unloadGeneration }
 
     fun evaluateLoad(spec: AiModelSpec): LoadDecision {
         val snap = memoryProbe.snapshot()
@@ -108,27 +122,36 @@ class ModelMemoryGovernor(
         return LoadDecision.Allowed
     }
 
-    fun markModelLoaded(spec: AiModelSpec, backend: AiBackendType) {
-        val shouldUnloadPrevious = synchronized(stateLock) {
+    fun markModelLoaded(
+        spec: AiModelSpec,
+        backend: AiBackendType,
+        notifyPreviousUnload: Boolean = true,
+        expectedUnloadEpoch: Long? = null,
+    ): Boolean {
+        val snap = memoryProbe.snapshot()
+        var shouldUnloadPrevious = false
+        val applied = synchronized(stateLock) {
+            if (expectedUnloadEpoch != null && unloadGeneration != expectedUnloadEpoch) {
+                return@synchronized false
+            }
             val prev = activeId
-            if (prev != null && prev != spec.id) {
+            shouldUnloadPrevious = prev != null && prev != spec.id
+            if (shouldUnloadPrevious) {
                 idleJob?.cancel()
                 idleJob = null
-                activeId = spec.id
-                true
-            } else {
-                activeId = spec.id
-                false
             }
+            activeId = spec.id
+            activeBackendState = backend
+            lastTrimReason = null
+            _capabilities.value = buildCapabilities(snap, backend, spec.id, null, aiCoreAvailable)
+            true
         }
-        if (shouldUnloadPrevious) {
+        if (!applied) return false
+        if (notifyPreviousUnload && shouldUnloadPrevious) {
             onUnloadCallback()
         }
-        val snapshot = synchronized(stateLock) {
-            buildCapabilities(backend, spec.id, null, aiCoreAvailable)
-        }
-        _capabilities.value = snapshot
         scheduleIdleUnload()
+        return true
     }
 
     fun touchActivity() {
@@ -144,37 +167,78 @@ class ModelMemoryGovernor(
         }
     }
 
-    fun unloadActive(reason: String) {
-        val hadActive: Boolean
-        val nextCaps: DeviceAiCapabilities
-        synchronized(stateLock) {
+    fun unloadActive(reason: String, notifyCallback: Boolean = true) {
+        val snap = memoryProbe.snapshot()
+        val hadActive = synchronized(stateLock) {
             idleJob?.cancel()
             idleJob = null
-            hadActive = activeId != null
+            unloadGeneration++
+            val active = activeId != null || activeBackendState != AiBackendType.OFFLINE_RULE_BASED
             activeId = null
-            nextCaps = buildCapabilities(AiBackendType.OFFLINE_RULE_BASED, null, reason, aiCoreAvailable)
+            activeBackendState = AiBackendType.OFFLINE_RULE_BASED
+            lastTrimReason = reason
+            _capabilities.value = buildCapabilities(snap, AiBackendType.OFFLINE_RULE_BASED, null, reason, aiCoreAvailable)
+            active
         }
-        if (hadActive) {
+        if (notifyCallback && hadActive) {
             onUnloadCallback()
         }
-        _capabilities.value = nextCaps
     }
 
-    fun refresh(aiCoreAvailable: Boolean, activeBackend: AiBackendType) {
-        val nextCaps = synchronized(stateLock) {
+    fun refresh(
+        aiCoreAvailable: Boolean,
+        activeBackend: AiBackendType,
+        activeModelId: String? = null,
+        expectedUnloadEpoch: Long? = null,
+    ): Boolean {
+        val snap = memoryProbe.snapshot()
+        return synchronized(stateLock) {
             this.aiCoreAvailable = aiCoreAvailable
-            buildCapabilities(
+            if (expectedUnloadEpoch != null && unloadGeneration != expectedUnloadEpoch) {
+                val preservedModelId = when (activeBackendState) {
+                    AiBackendType.OFFLINE_RULE_BASED -> null
+                    AiBackendType.LITERT_LOCAL -> activeId
+                    AiBackendType.MLKIT_GEMINI_NANO -> _capabilities.value.activeModelId
+                }
+                _capabilities.value = buildCapabilities(
+                    snap = snap,
+                    backend = activeBackendState,
+                    modelId = preservedModelId,
+                    trimReason = lastTrimReason,
+                    aiCore = aiCoreAvailable,
+                )
+                return@synchronized false
+            }
+            this.activeBackendState = activeBackend
+            when (activeBackend) {
+                AiBackendType.OFFLINE_RULE_BASED, AiBackendType.MLKIT_GEMINI_NANO -> {
+                    idleJob?.cancel()
+                    idleJob = null
+                    activeId = null
+                }
+                AiBackendType.LITERT_LOCAL -> if (activeModelId != null) {
+                    activeId = activeModelId
+                }
+            }
+            val resolvedModelId = when (activeBackend) {
+                AiBackendType.OFFLINE_RULE_BASED -> null
+                AiBackendType.LITERT_LOCAL -> activeId
+                AiBackendType.MLKIT_GEMINI_NANO -> activeModelId
+            }
+            _capabilities.value = buildCapabilities(
+                snap = snap,
                 backend = activeBackend,
-                modelId = activeId,
-                trimReason = _capabilities.value.lastMemoryTrimReason,
+                modelId = resolvedModelId,
+                trimReason = lastTrimReason,
                 aiCore = aiCoreAvailable,
             )
+            true
         }
-        _capabilities.value = nextCaps
     }
 
     private fun scheduleIdleUnload() {
         synchronized(stateLock) {
+            if (activeId == null) return
             idleJob?.cancel()
             idleJob = scope.launch {
                 delay(idleUnloadMs)
@@ -184,24 +248,22 @@ class ModelMemoryGovernor(
     }
 
     private fun buildCapabilities(
+        snap: MemorySnapshot,
         backend: AiBackendType,
         modelId: String?,
         trimReason: String?,
         aiCore: Boolean,
-    ): DeviceAiCapabilities {
-        val snap = memoryProbe.snapshot()
-        return DeviceAiCapabilities(
-            totalRamMb = snap.totalRamMb,
-            availableRamMb = snap.availableRamMb,
-            safeModelBudgetMb = computeSafeBudgetMb(snap.totalRamMb, snap.isLowRamDevice, snap.previousOomDetected),
-            isLowRamDevice = snap.isLowRamDevice,
-            aiCoreAvailable = aiCore,
-            activeBackend = backend,
-            activeModelId = modelId,
-            lastMemoryTrimReason = trimReason,
-            previousOomDetected = snap.previousOomDetected,
-        )
-    }
+    ): DeviceAiCapabilities = DeviceAiCapabilities(
+        totalRamMb = snap.totalRamMb,
+        availableRamMb = snap.availableRamMb,
+        safeModelBudgetMb = computeSafeBudgetMb(snap.totalRamMb, snap.isLowRamDevice, snap.previousOomDetected),
+        isLowRamDevice = snap.isLowRamDevice,
+        aiCoreAvailable = aiCore,
+        activeBackend = backend,
+        activeModelId = modelId,
+        lastMemoryTrimReason = trimReason,
+        previousOomDetected = snap.previousOomDetected,
+    )
 
     private fun computeSafeBudgetMb(
         totalRamMb: Int,

@@ -6,11 +6,9 @@ import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
@@ -784,7 +781,6 @@ private fun ListeningExerciseView(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FillInBlankExerciseView(
     exercise: Exercise.FillInTheBlank,
@@ -844,7 +840,6 @@ private fun FillInBlankExerciseView(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SentenceBuildExerciseView(
     exercise: Exercise.SentenceBuild,
@@ -852,7 +847,7 @@ private fun SentenceBuildExerciseView(
     onSubmit: (List<String>) -> Unit,
 ) {
     val pool = remember(exercise.id) {
-        (exercise.targetGermanTokens + exercise.distractorTokens).shuffled()
+        (exercise.targetGermanTokens + exercise.distractorTokens).shuffled(Random(exercise.id.hashCode()))
     }
     val selectedIndices = remember(exercise.id) { mutableStateListOf<Int>() }
 
@@ -927,8 +922,12 @@ private fun WordMatchExerciseView(
     answered: Boolean,
     onComplete: () -> Unit,
 ) {
-    val germanWords = remember(exercise.id) { exercise.pairs.map { it.german }.shuffled() }
-    val englishWords = remember(exercise.id) { exercise.pairs.map { it.english }.shuffled() }
+    val germanWords = remember(exercise.id) {
+        exercise.pairs.map { it.german }.shuffled(Random("${exercise.id}_de".hashCode()))
+    }
+    val englishWords = remember(exercise.id) {
+        exercise.pairs.map { it.english }.shuffled(Random("${exercise.id}_en".hashCode()))
+    }
     val pairMap = remember(exercise.id) { exercise.pairs.associate { it.german to it.english } }
 
     var pickedGerman by remember(exercise.id) { mutableStateOf<String?>(null) }

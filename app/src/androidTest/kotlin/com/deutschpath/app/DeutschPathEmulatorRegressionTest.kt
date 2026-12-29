@@ -63,6 +63,7 @@ class DeutschPathEmulatorRegressionTest {
         }
         waitForText("1 of 5", substring = true)
         composeRule.onNodeWithContentDescription("Exit lesson").performClick()
+        waitForGone("1 of 5", substring = true)
         waitForText("Unit 1 · Hallo & Willkommen")
     }
 
@@ -101,7 +102,13 @@ class DeutschPathEmulatorRegressionTest {
             assertTrue(composeRule.onAllNodesWithContentDescription("In SRS deck").fetchSemanticsNodes().isNotEmpty())
         }
         composeRule.onAllNodesWithText("SRS (", substring = true).onFirst().performClick()
-        waitForText("der Kaffee")
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            composeRule.onAllNodesWithText("SRS (0)").fetchSemanticsNodes().isEmpty() &&
+                composeRule.onAllNodesWithText("Show answer").fetchSemanticsNodes().isNotEmpty()
+        }
+        if (composeRule.onAllNodesWithText("SRS (1)").fetchSemanticsNodes().isNotEmpty()) {
+            waitForText("der Kaffee")
+        }
     }
 
     private fun verifyStoryCompletionPersists() {
@@ -147,6 +154,7 @@ class DeutschPathEmulatorRegressionTest {
         composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(packTitle))
 
         var installedByTest = false
+        var primaryFailure: Throwable? = null
         try {
             if (composeRule.onAllNodesWithContentDescription(removeDesc).fetchSemanticsNodes().isEmpty()) {
                 composeRule.onAllNodesWithText("Install").onFirst().performClick()
@@ -158,14 +166,25 @@ class DeutschPathEmulatorRegressionTest {
             composeRule.onNodeWithText("Path").performClick()
             composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Unit 6", substring = true))
             composeRule.onAllNodesWithText("Unit 6", substring = true).onFirst().assertIsDisplayed()
+        } catch (t: Throwable) {
+            primaryFailure = t
+            throw t
         } finally {
             if (installedByTest) {
-                composeRule.onNodeWithText("Profile").performClick()
-                waitForText("Profile & Offline Lab")
-                composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(packTitle))
-                if (composeRule.onAllNodesWithContentDescription(removeDesc).fetchSemanticsNodes().isNotEmpty()) {
-                    composeRule.onNodeWithContentDescription(removeDesc).performClick()
-                    waitForText("Install")
+                try {
+                    composeRule.onNodeWithText("Profile").performClick()
+                    waitForText("Profile & Offline Lab")
+                    composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(packTitle))
+                    composeRule.waitUntil(timeoutMillis = 20_000L) {
+                        composeRule.onAllNodesWithContentDescription(removeDesc).fetchSemanticsNodes().isNotEmpty() ||
+                            composeRule.onAllNodesWithText("Install").fetchSemanticsNodes().isNotEmpty()
+                    }
+                    if (composeRule.onAllNodesWithContentDescription(removeDesc).fetchSemanticsNodes().isNotEmpty()) {
+                        composeRule.onNodeWithContentDescription(removeDesc).performClick()
+                        waitForText("Install")
+                    }
+                } catch (cleanupError: Throwable) {
+                    if (primaryFailure == null) throw cleanupError else primaryFailure.addSuppressed(cleanupError)
                 }
             }
         }

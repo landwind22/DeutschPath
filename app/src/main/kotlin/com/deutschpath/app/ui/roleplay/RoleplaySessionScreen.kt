@@ -7,7 +7,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -224,7 +223,7 @@ class RoleplayViewModel @Inject constructor(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RoleplaySessionRoute(
     scenarioId: String,
@@ -241,17 +240,28 @@ fun RoleplaySessionRoute(
     var micDeniedMessage by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val listState = rememberLazyListState()
+    var pendingScrollToBottom by rememberSaveable { mutableStateOf(false) }
     val isNearBottom by remember {
         derivedStateOf {
+            val total = listState.layoutInfo.totalItemsCount
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            listState.layoutInfo.totalItemsCount == 0 || lastVisible >= listState.layoutInfo.totalItemsCount - 3
+            total > 0 && lastVisible >= total - 3
         }
     }
     val lastMessage = state.messages.lastOrNull()
+    val sendUserMessage: (String) -> Unit = { raw ->
+        if (raw.isNotBlank() && !state.isThinking) {
+            pendingScrollToBottom = true
+            viewModel.sendMessage(raw)
+        }
+    }
 
     LaunchedEffect(lastMessage?.id) {
-        if (lastMessage != null && (lastMessage.isUser || isNearBottom)) {
+        if (lastMessage != null && (pendingScrollToBottom || lastMessage.isUser || isNearBottom)) {
             listState.animateScrollToItem(state.messages.size)
+            if (!lastMessage.isUser) {
+                pendingScrollToBottom = false
+            }
         }
     }
 
@@ -374,7 +384,7 @@ fun RoleplaySessionRoute(
                 ) {
                     suggestions.forEach { reply ->
                         AssistChip(
-                            onClick = { viewModel.sendMessage(reply) },
+                            onClick = { sendUserMessage(reply) },
                             enabled = !state.isThinking,
                             label = { Text(reply) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
@@ -430,7 +440,7 @@ fun RoleplaySessionRoute(
                 )
                 IconButton(
                     onClick = {
-                        viewModel.sendMessage(input)
+                        sendUserMessage(input)
                         input = ""
                     },
                     enabled = input.isNotBlank() && !state.isThinking,

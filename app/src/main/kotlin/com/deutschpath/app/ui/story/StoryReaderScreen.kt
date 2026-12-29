@@ -33,8 +33,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -138,7 +140,19 @@ fun StoryReaderRoute(
     val story by viewModel.story.collectAsStateWithLifecycle()
     val completed by viewModel.completed.collectAsStateWithLifecycle()
     var showTranslations by rememberSaveable(storyId) { mutableStateOf(true) }
-    val pickedAnswers = remember { mutableStateMapOf<Int, Int>() }
+    val pickedAnswers = rememberSaveable(
+        storyId,
+        saver = listSaver<SnapshotStateMap<Int, Int>, Int>(
+            save = { map -> map.entries.flatMap { (k, v) -> listOf(k, v) } },
+            restore = { saved ->
+                mutableStateMapOf<Int, Int>().apply {
+                    saved.chunked(2).forEach { pair ->
+                        if (pair.size == 2) put(pair[0], pair[1])
+                    }
+                }
+            },
+        ),
+    ) { mutableStateMapOf() }
     val semantic = LocalDeutschPathColors.current
 
     Scaffold(
