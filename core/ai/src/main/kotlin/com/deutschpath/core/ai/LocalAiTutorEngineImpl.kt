@@ -57,27 +57,41 @@ class MlKitGeminiNanoPromptAdapter : OnDevicePromptProvider {
     }
 
     override suspend fun isAvailable(): Boolean = try {
-        val client = getOrCreateClient()
-        client.checkStatus() == FeatureStatus.AVAILABLE
+        val available = withTimeoutOrNull(AICORE_TIMEOUT_MS) {
+            getOrCreateClient().checkStatus() == FeatureStatus.AVAILABLE
+        }
+        if (available == null) {
+            close()
+            false
+        } else {
+            available
+        }
     } catch (ce: CancellationException) {
         throw ce
-    } catch (_: Throwable) {
+    } catch (_: Exception) {
         false
     }
 
     override suspend fun generate(prompt: String): String? = try {
-        val client = getOrCreateClient()
-        withTimeoutOrNull(6_000L) {
-            if (client.checkStatus() != FeatureStatus.AVAILABLE) {
+        var timedOut = true
+        val result = withTimeoutOrNull(AICORE_TIMEOUT_MS) {
+            val client = getOrCreateClient()
+            val text = if (client.checkStatus() != FeatureStatus.AVAILABLE) {
                 null
             } else {
                 val response = client.generateContent(prompt)
                 response.candidates.firstOrNull()?.text?.trim()?.takeIf { it.isNotEmpty() }
             }
+            timedOut = false
+            text
         }
+        if (timedOut) {
+            close()
+        }
+        result
     } catch (ce: CancellationException) {
         throw ce
-    } catch (_: Throwable) {
+    } catch (_: Exception) {
         null
     }
 
@@ -85,7 +99,11 @@ class MlKitGeminiNanoPromptAdapter : OnDevicePromptProvider {
         val toClose = synchronized(clientLock) {
             model.also { model = null }
         }
-        runCatching { toClose?.close() }
+        toClose?.close()
+    }
+
+    private companion object {
+        const val AICORE_TIMEOUT_MS = 6_000L
     }
 }
 
@@ -145,11 +163,7 @@ class LocalAiTutorEngineImpl internal constructor(
         governor.setUnloadCallback {
             scope.launch {
                 inferenceMutex.withLock {
-                    val currentEpoch = governor.unloadEpoch
-                    if (currentEpoch > handledUnloadEpoch) {
-                        closeAllProvidersLocked(currentEpoch)
-                        syncCatalogLocked()
-                    }
+                    flushPendingUnloadLocked()
                 }
             }
         }
@@ -183,32 +197,42 @@ class LocalAiTutorEngineImpl internal constructor(
         }
     }
 
+    private suspend fun isPromptAvailableSafely(): Boolean = try {
+        promptProvider.isAvailable()
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: Exception) {
+        false
+    }
+
     private suspend fun refreshCapabilitiesLocked(preference: AiEnginePreference) {
-        if (preference == AiEnginePreference.RULE_BASED) {
-            if (governor.activeModelId != null) {
-                governor.unloadActive("Switched to offline rule-based mode", notifyCallback = false)
-                closeAllProvidersLocked()
-            } else {
-                promptProvider.close()
-            }
-        }
+        if (!flushPendingUnloadLocked()) return
         val startEpoch = governor.unloadEpoch
-        val aiCoreReady = try {
-            promptProvider.isAvailable()
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (_: Exception) {
-            false
-        }
+        val aiCoreReady = isPromptAvailableSafely()
+        val hadLiteRtModel = governor.activeModelId != null
         val backend = when (preference) {
-            AiEnginePreference.RULE_BASED -> AiBackendType.OFFLINE_RULE_BASED
+            AiEnginePreference.RULE_BASED -> {
+                val unloadEpoch = governor.unloadActive(
+                    reason = "Switched to offline rule-based mode",
+                    notifyCallback = false,
+                    onlyIfActive = true,
+                ) ?: governor.unloadEpoch
+                closeAllProvidersLocked(unloadEpoch)
+                governor.refresh(
+                    aiCoreAvailable = aiCoreReady,
+                    activeBackend = AiBackendType.OFFLINE_RULE_BASED,
+                    activeModelId = null,
+                )
+                syncCatalogLocked()
+                return
+            }
             AiEnginePreference.MLKIT_GEMINI_NANO ->
                 if (aiCoreReady) AiBackendType.MLKIT_GEMINI_NANO else AiBackendType.OFFLINE_RULE_BASED
             AiEnginePreference.LITERT_LOCAL ->
-                if (governor.activeModelId != null) AiBackendType.LITERT_LOCAL else AiBackendType.OFFLINE_RULE_BASED
+                if (hadLiteRtModel) AiBackendType.LITERT_LOCAL else AiBackendType.OFFLINE_RULE_BASED
             AiEnginePreference.AUTO -> when {
                 aiCoreReady -> AiBackendType.MLKIT_GEMINI_NANO
-                governor.activeModelId != null -> AiBackendType.LITERT_LOCAL
+                hadLiteRtModel -> AiBackendType.LITERT_LOCAL
                 else -> AiBackendType.OFFLINE_RULE_BASED
             }
         }
@@ -217,19 +241,64 @@ class LocalAiTutorEngineImpl internal constructor(
             AiBackendType.LITERT_LOCAL -> governor.activeModelId
             AiBackendType.OFFLINE_RULE_BASED -> null
         }
-        governor.refresh(
+        val applied = governor.refresh(
             aiCoreAvailable = aiCoreReady,
             activeBackend = backend,
             activeModelId = activeModelId,
             expectedUnloadEpoch = startEpoch,
         )
+        if (!applied) {
+            closeAllProvidersLocked()
+        } else {
+            if (backend != AiBackendType.MLKIT_GEMINI_NANO) {
+                closePromptProviderLocked()
+            }
+            if (hadLiteRtModel && backend != AiBackendType.LITERT_LOCAL) {
+                unloadLiteRtLocked()
+            }
+        }
         syncCatalogLocked()
     }
 
-    private fun closeAllProvidersLocked(epoch: Long = governor.unloadEpoch) {
+    private fun closePromptProviderLocked(): Boolean = try {
         promptProvider.close()
+        true
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun unloadLiteRtLocked(): Boolean = try {
         liteRtAdapter.unload()
-        handledUnloadEpoch = maxOf(handledUnloadEpoch, epoch)
+        true
+    } catch (ce: CancellationException) {
+        throw ce
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun closeAllProvidersLocked(epoch: Long = governor.unloadEpoch): Boolean {
+        var promptClosed = false
+        var liteRtUnloaded: Boolean
+        try {
+            promptClosed = closePromptProviderLocked()
+        } finally {
+            liteRtUnloaded = unloadLiteRtLocked()
+        }
+        val closed = promptClosed && liteRtUnloaded
+        if (closed) {
+            handledUnloadEpoch = maxOf(handledUnloadEpoch, epoch)
+        }
+        return closed
+    }
+
+    private fun flushPendingUnloadLocked(): Boolean {
+        val pendingEpoch = governor.unloadEpoch
+        if (pendingEpoch <= handledUnloadEpoch) return true
+        val closed = closeAllProvidersLocked(pendingEpoch)
+        syncCatalogLocked()
+        return closed && governor.unloadEpoch <= handledUnloadEpoch
     }
 
     private fun syncCatalogLocked() {
@@ -299,35 +368,68 @@ class LocalAiTutorEngineImpl internal constructor(
 
     override fun roleplayScenarios(): List<RoleplayScenario> = ruleTutor.roleplayScenarios()
 
-    override suspend fun unloadActiveModel(reason: String) = inferenceMutex.withLock {
-        governor.unloadActive(reason, notifyCallback = false)
+    override suspend fun unloadActiveModel(reason: String) = withContext(ioDispatcher) {
+        inferenceMutex.withLock {
+            val epoch = governor.unloadActive(reason, notifyCallback = false) ?: governor.unloadEpoch
+            closeAllProvidersLocked(epoch)
+            syncCatalogLocked()
+        }
+    }
+
+    private fun abortIfTrimmedLocked(expectedEpoch: Long): Boolean {
+        if (governor.unloadEpoch == expectedEpoch) return false
         closeAllProvidersLocked()
         syncCatalogLocked()
+        return true
     }
 
     private suspend fun tryGenerate(prompt: String): Pair<String, AiBackendType>? = inferenceMutex.withLock {
+        if (!flushPendingUnloadLocked()) return@withLock null
         val preference = preferencesRepository.currentOrDefault().aiEnginePreference
         if (preference == AiEnginePreference.RULE_BASED) return@withLock null
 
+        val entryEpoch = governor.unloadEpoch
         val tryNano = preference == AiEnginePreference.AUTO || preference == AiEnginePreference.MLKIT_GEMINI_NANO
-        if (tryNano && promptProvider.isAvailable()) {
-            val text = promptProvider.generate(prompt)
-            if (text != null) {
-                governor.touchActivity()
-                return@withLock text to AiBackendType.MLKIT_GEMINI_NANO
+        if (tryNano) {
+            val nanoAvailable = isPromptAvailableSafely()
+            if (abortIfTrimmedLocked(entryEpoch)) return@withLock null
+            if (nanoAvailable) {
+                val text = promptProvider.generate(prompt)
+                if (abortIfTrimmedLocked(entryEpoch)) return@withLock null
+                if (text != null) {
+                    return@withLock text to AiBackendType.MLKIT_GEMINI_NANO
+                }
             }
         }
         val tryLiteRt = preference == AiEnginePreference.AUTO || preference == AiEnginePreference.LITERT_LOCAL
         if (!tryLiteRt) return@withLock null
         val localSpec = liteRtAdapter.findDownloadedModel(_modelCatalog.value) ?: return@withLock null
         if (governor.evaluateLoad(localSpec) is LoadDecision.Allowed) {
-            if (governor.activeModelId != null && governor.activeModelId != localSpec.id) {
-                governor.unloadActive("Switched local model", notifyCallback = false)
-                closeAllProvidersLocked()
+            val currentActiveModelId = governor.activeModelId
+            if (abortIfTrimmedLocked(entryEpoch)) return@withLock null
+            val startEpoch = if (currentActiveModelId != null && currentActiveModelId != localSpec.id) {
+                val switchEpoch = governor.unloadActive(
+                    reason = "Switched local model",
+                    notifyCallback = false,
+                    expectedUnloadEpoch = entryEpoch,
+                )
+                if (switchEpoch == null) {
+                    closeAllProvidersLocked()
+                    syncCatalogLocked()
+                    return@withLock null
+                }
+                if (!closeAllProvidersLocked(switchEpoch)) {
+                    syncCatalogLocked()
+                    return@withLock null
+                }
                 syncCatalogLocked()
+                if (abortIfTrimmedLocked(switchEpoch)) return@withLock null
+                switchEpoch
+            } else {
+                entryEpoch
             }
-            val startEpoch = governor.unloadEpoch
             val text = liteRtAdapter.generate(localSpec, prompt)
+            if (abortIfTrimmedLocked(startEpoch)) return@withLock null
             if (text != null) {
                 val loaded = governor.markModelLoaded(
                     localSpec,

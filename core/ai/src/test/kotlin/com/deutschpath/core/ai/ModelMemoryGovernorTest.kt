@@ -93,7 +93,7 @@ class ModelMemoryGovernorTest {
     }
 
     @Test
-    fun `foreground low memory trim level 10 unloads active model`() {
+    fun `running low trim threshold level 10 unloads active model`() {
         var unloaded = 0
         val probe = object : DeviceMemoryProbe {
             override fun snapshot() = MemorySnapshot(totalRamMb = 6144, availableRamMb = 3000, isLowRamDevice = false)
@@ -102,10 +102,28 @@ class ModelMemoryGovernorTest {
         governor.markModelLoaded(spec("qwen_15b", 1420), AiBackendType.LITERT_LOCAL)
         assertEquals("qwen_15b", governor.activeModelId)
 
-        governor.onTrimMemory(ModelMemoryGovernor.TRIM_MEMORY_FOREGROUND_PRESSURE_LEVEL)
+        governor.onTrimMemory(ModelMemoryGovernor.TRIM_MEMORY_UNLOAD_THRESHOLD)
         assertNull(governor.activeModelId)
         assertEquals(1, unloaded)
         assertEquals(AiBackendType.OFFLINE_RULE_BASED, governor.capabilities.value.activeBackend)
+        assertEquals("System memory pressure (trim level 10)", governor.capabilities.value.lastMemoryTrimReason)
+    }
+
+    @Test
+    fun `trim level below threshold does not unload active model`() {
+        var unloaded = 0
+        val probe = object : DeviceMemoryProbe {
+            override fun snapshot() = MemorySnapshot(totalRamMb = 6144, availableRamMb = 3000, isLowRamDevice = false)
+        }
+        val governor = ModelMemoryGovernor(probe, onUnloadCallback = { unloaded++ })
+        governor.markModelLoaded(spec("qwen_15b", 1420), AiBackendType.LITERT_LOCAL)
+
+        governor.onTrimMemory(ModelMemoryGovernor.TRIM_MEMORY_UNLOAD_THRESHOLD - 1)
+        assertEquals("qwen_15b", governor.activeModelId)
+        assertEquals(0, unloaded)
+        assertEquals(0L, governor.unloadEpoch)
+        assertEquals(AiBackendType.LITERT_LOCAL, governor.capabilities.value.activeBackend)
+        assertNull(governor.capabilities.value.lastMemoryTrimReason)
     }
 
     @Test
@@ -125,6 +143,69 @@ class ModelMemoryGovernorTest {
         advanceTimeBy(61_000L)
         assertNull(governor.activeModelId)
         assertEquals(1, unloaded)
+    }
+
+    @Test
+    fun `racing idle timeout does not overwrite trim reason or double-unload`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var snapshotCalls = 0
+        var unloaded = 0
+        lateinit var governor: ModelMemoryGovernor
+        val probe = object : DeviceMemoryProbe {
+            override fun snapshot(): MemorySnapshot {
+                snapshotCalls++
+                if (snapshotCalls == 3) {
+                    governor.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+                }
+                return MemorySnapshot(totalRamMb = 6144, availableRamMb = 3000, isLowRamDevice = false)
+            }
+        }
+        governor = ModelMemoryGovernor(
+            memoryProbe = probe,
+            idleUnloadMs = 60_000L,
+            dispatcher = dispatcher,
+            onUnloadCallback = { unloaded++ },
+        )
+        governor.markModelLoaded(spec("qwen_15b", 1420), AiBackendType.LITERT_LOCAL)
+        advanceTimeBy(61_000L)
+        assertNull(governor.activeModelId)
+        assertEquals(1, unloaded)
+        assertEquals(1L, governor.unloadEpoch)
+        assertEquals("System memory pressure (trim level 20)", governor.capabilities.value.lastMemoryTrimReason)
+    }
+
+    @Test
+    fun `racing idle timeout does not unload model after touchActivity refreshes token`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var snapshotCalls = 0
+        var unloaded = 0
+        lateinit var governor: ModelMemoryGovernor
+        val probe = object : DeviceMemoryProbe {
+            override fun snapshot(): MemorySnapshot {
+                snapshotCalls++
+                if (snapshotCalls == 3) {
+                    governor.touchActivity()
+                }
+                return MemorySnapshot(totalRamMb = 6144, availableRamMb = 3000, isLowRamDevice = false)
+            }
+        }
+        governor = ModelMemoryGovernor(
+            memoryProbe = probe,
+            idleUnloadMs = 60_000L,
+            dispatcher = dispatcher,
+            onUnloadCallback = { unloaded++ },
+        )
+        governor.markModelLoaded(spec("qwen_15b", 1420), AiBackendType.LITERT_LOCAL)
+        advanceTimeBy(61_000L)
+        assertEquals("qwen_15b", governor.activeModelId)
+        assertEquals(0, unloaded)
+        assertEquals(0L, governor.unloadEpoch)
+
+        advanceTimeBy(61_000L)
+        assertNull(governor.activeModelId)
+        assertEquals(1, unloaded)
+        assertEquals(1L, governor.unloadEpoch)
+        assertEquals("Idle timeout auto-unload", governor.capabilities.value.lastMemoryTrimReason)
     }
 
     @Test

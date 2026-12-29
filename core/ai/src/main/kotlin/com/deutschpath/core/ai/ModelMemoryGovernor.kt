@@ -42,14 +42,16 @@ class AndroidDeviceMemoryProbe(
         val info = ActivityManager.MemoryInfo()
         activityManager.getMemoryInfo(info)
         val oomDetected = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            runCatching {
+            try {
                 activityManager
                     .getHistoricalProcessExitReasons(appContext.packageName, 0, 5)
                     .any { exit ->
                         exit.reason == ApplicationExitInfo.REASON_LOW_MEMORY ||
                             exit.reason == ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE
                     }
-            }.getOrDefault(false)
+            } catch (_: Exception) {
+                false
+            }
         } else {
             false
         }
@@ -67,7 +69,6 @@ sealed interface LoadDecision {
     data class Rejected(val reason: String) : LoadDecision
 }
 
-/** Enforces synchronized single-model RAM budgets, OOM-exit tightening, idle eviction, and trim unloading. */
 class ModelMemoryGovernor(
     private val memoryProbe: DeviceMemoryProbe,
     private val idleUnloadMs: Long = DEFAULT_IDLE_UNLOAD_MS,
@@ -83,6 +84,7 @@ class ModelMemoryGovernor(
     private var aiCoreAvailable: Boolean = false
     private var activeId: String? = null
     private var unloadGeneration: Long = 0L
+    private var idleScheduleToken: Long = 0L
 
     private var activeBackendState: AiBackendType = AiBackendType.OFFLINE_RULE_BASED
     private var lastTrimReason: String? = null
@@ -104,9 +106,9 @@ class ModelMemoryGovernor(
         get() = synchronized(stateLock) { unloadGeneration }
 
     fun evaluateLoad(spec: AiModelSpec): LoadDecision {
+        if (spec.isBuiltInSystemService) return LoadDecision.Allowed
         val snap = memoryProbe.snapshot()
         val safeBudgetMb = computeSafeBudgetMb(snap.totalRamMb, snap.isLowRamDevice, snap.previousOomDetected)
-        if (spec.isBuiltInSystemService) return LoadDecision.Allowed
         if (spec.estimatedPeakRamMb > safeBudgetMb) {
             val suffix = if (snap.previousOomDetected) " (tightened after recent low-memory exit)" else ""
             return LoadDecision.Rejected(
@@ -136,10 +138,9 @@ class ModelMemoryGovernor(
             }
             val prev = activeId
             shouldUnloadPrevious = prev != null && prev != spec.id
-            if (shouldUnloadPrevious) {
-                idleJob?.cancel()
-                idleJob = null
-            }
+            idleScheduleToken++
+            idleJob?.cancel()
+            idleJob = null
             activeId = spec.id
             activeBackendState = backend
             lastTrimReason = null
@@ -154,35 +155,49 @@ class ModelMemoryGovernor(
         return true
     }
 
-    fun touchActivity() {
-        val hasActive = synchronized(stateLock) { activeId != null }
-        if (hasActive) {
-            scheduleIdleUnload()
-        }
-    }
+    fun touchActivity() = scheduleIdleUnload()
 
     fun onTrimMemory(level: Int) {
-        if (level >= TRIM_MEMORY_FOREGROUND_PRESSURE_LEVEL) {
+        if (level >= TRIM_MEMORY_UNLOAD_THRESHOLD) {
             unloadActive("System memory pressure (trim level $level)")
         }
     }
 
-    fun unloadActive(reason: String, notifyCallback: Boolean = true) {
+    fun unloadActive(
+        reason: String,
+        notifyCallback: Boolean = true,
+        onlyIfActive: Boolean = false,
+        expectedUnloadEpoch: Long? = null,
+    ): Long? {
         val snap = memoryProbe.snapshot()
+        var epoch: Long? = null
         val hadActive = synchronized(stateLock) {
-            idleJob?.cancel()
-            idleJob = null
-            unloadGeneration++
-            val active = activeId != null || activeBackendState != AiBackendType.OFFLINE_RULE_BASED
-            activeId = null
-            activeBackendState = AiBackendType.OFFLINE_RULE_BASED
-            lastTrimReason = reason
-            _capabilities.value = buildCapabilities(snap, AiBackendType.OFFLINE_RULE_BASED, null, reason, aiCoreAvailable)
-            active
+            if (expectedUnloadEpoch != null && unloadGeneration != expectedUnloadEpoch) {
+                return@synchronized false
+            }
+            if (onlyIfActive && activeId == null && activeBackendState == AiBackendType.OFFLINE_RULE_BASED) {
+                epoch = unloadGeneration
+                return@synchronized false
+            }
+            applyUnloadLocked(snap, reason).also { epoch = unloadGeneration }
         }
         if (notifyCallback && hadActive) {
             onUnloadCallback()
         }
+        return epoch
+    }
+
+    private fun applyUnloadLocked(snap: MemorySnapshot, reason: String): Boolean {
+        idleScheduleToken++
+        idleJob?.cancel()
+        idleJob = null
+        unloadGeneration++
+        val active = activeId != null || activeBackendState != AiBackendType.OFFLINE_RULE_BASED
+        activeId = null
+        activeBackendState = AiBackendType.OFFLINE_RULE_BASED
+        lastTrimReason = reason
+        _capabilities.value = buildCapabilities(snap, AiBackendType.OFFLINE_RULE_BASED, null, reason, aiCoreAvailable)
+        return active
     }
 
     fun refresh(
@@ -210,8 +225,12 @@ class ModelMemoryGovernor(
                 return@synchronized false
             }
             this.activeBackendState = activeBackend
+            if (activeBackend != AiBackendType.OFFLINE_RULE_BASED) {
+                lastTrimReason = null
+            }
             when (activeBackend) {
                 AiBackendType.OFFLINE_RULE_BASED, AiBackendType.MLKIT_GEMINI_NANO -> {
+                    idleScheduleToken++
                     idleJob?.cancel()
                     idleJob = null
                     activeId = null
@@ -240,10 +259,24 @@ class ModelMemoryGovernor(
         synchronized(stateLock) {
             if (activeId == null) return
             idleJob?.cancel()
+            val token = ++idleScheduleToken
             idleJob = scope.launch {
                 delay(idleUnloadMs)
-                unloadActive("Idle timeout auto-unload")
+                unloadIfIdleTokenMatches(token)
             }
+        }
+    }
+
+    private fun unloadIfIdleTokenMatches(token: Long) {
+        val snap = memoryProbe.snapshot()
+        val hadActive = synchronized(stateLock) {
+            if (idleScheduleToken != token || activeId == null) {
+                return
+            }
+            applyUnloadLocked(snap, "Idle timeout auto-unload")
+        }
+        if (hadActive) {
+            onUnloadCallback()
         }
     }
 
@@ -283,8 +316,8 @@ class ModelMemoryGovernor(
         const val MAX_BUDGET_6GB_MB = 2048
         const val MIN_HEADROOM_MB = 512
         const val DEFAULT_IDLE_UNLOAD_MS = 120_000L
-        // Covers legacy API 26-33 RUNNING_LOW (10) / RUNNING_CRITICAL (15) plus API 34+ UI_HIDDEN (20)+.
-        const val TRIM_MEMORY_FOREGROUND_PRESSURE_LEVEL = 10
+        // Numeric literal avoids @Deprecated TRIM_MEMORY_RUNNING_LOW (10) in android.jar while catching 10/15 and UI_HIDDEN (20)+.
+        const val TRIM_MEMORY_UNLOAD_THRESHOLD = 10
     }
 }
 
