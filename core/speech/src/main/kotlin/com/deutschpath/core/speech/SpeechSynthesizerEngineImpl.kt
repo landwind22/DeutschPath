@@ -7,6 +7,7 @@ import android.media.AudioTrack
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
+import com.deutschpath.core.model.TtsEvent
 import com.deutschpath.core.model.TtsSpeed
 import com.deutschpath.core.model.TtsState
 import com.google.mlkit.genai.common.FeatureStatus
@@ -30,8 +31,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -69,6 +73,9 @@ class SpeechSynthesizerEngineImpl internal constructor(
     private val _state = MutableStateFlow<TtsState>(TtsState.Idle)
     override val state: StateFlow<TtsState> = _state.asStateFlow()
 
+    private val _events = MutableSharedFlow<TtsEvent>(extraBufferCapacity = 8)
+    override val events: SharedFlow<TtsEvent> = _events.asSharedFlow()
+
     private val _activeEngineName = MutableStateFlow("Android Offline TTS (de-DE)")
     override val activeEngineName: StateFlow<String> = _activeEngineName.asStateFlow()
 
@@ -98,6 +105,11 @@ class SpeechSynthesizerEngineImpl internal constructor(
         val emitState: (TtsState) -> Unit = { newState ->
             if (sessionSeq.get() == mySession) {
                 _state.value = newState
+                when (newState) {
+                    TtsState.Idle -> _events.tryEmit(TtsEvent.Completed(mySession))
+                    is TtsState.Error -> _events.tryEmit(TtsEvent.Failed(mySession, newState.message))
+                    is TtsState.Speaking -> Unit
+                }
             }
         }
         val job = scope.launch {

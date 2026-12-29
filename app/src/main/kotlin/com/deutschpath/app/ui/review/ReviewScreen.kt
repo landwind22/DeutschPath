@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -177,7 +176,6 @@ class ReviewViewModel @Inject constructor(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ReviewRoute(
     viewModel: ReviewViewModel = hiltViewModel(),
@@ -187,6 +185,7 @@ fun ReviewRoute(
     val haptics = LocalHapticFeedback.current
     var activeTab by rememberSaveable { mutableIntStateOf(0) }
     var revealedCardId by rememberSaveable { mutableStateOf<String?>(null) }
+    var englishFirst by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -254,6 +253,20 @@ fun ReviewRoute(
                     }
                 }
             } else {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !englishFirst,
+                        onClick = { englishFirst = false },
+                        label = { Text("DE → EN (Read)") },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    )
+                    FilterChip(
+                        selected = englishFirst,
+                        onClick = { englishFirst = true },
+                        label = { Text("EN → DE (Speak!)") },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    )
+                }
                 val isRevealed = revealedCardId == card.id
                 val intervals = viewModel.previewIntervals(card)
                 Surface(
@@ -272,30 +285,58 @@ fun ReviewRoute(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        GenderPill(card.article)
-                        Text(card.frontGerman, style = MaterialTheme.typography.headlineMedium)
-                        IconButton(
-                            onClick = { viewModel.speak(card.frontGerman) },
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.VolumeUp,
-                                contentDescription = "Listen to ${card.frontGerman}",
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        if (isRevealed) {
-                            Text(card.backEnglish, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                            Text(card.ipa, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (card.exampleGerman.isNotBlank()) {
-                                Text("\"${card.exampleGerman}\"", style = MaterialTheme.typography.bodyMedium)
+                        if (englishFirst) {
+                            Text(card.backEnglish, style = MaterialTheme.typography.headlineMedium)
+                            if (isRevealed) {
+                                GenderPill(card.article)
+                                Text(card.frontGerman, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                                IconButton(
+                                    onClick = { viewModel.speak(card.frontGerman) },
+                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                ) {
+                                    Icon(
+                                        Icons.AutoMirrored.Rounded.VolumeUp,
+                                        contentDescription = "Listen to ${card.frontGerman}",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                Text(card.ipa, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (card.exampleGerman.isNotBlank()) {
+                                    Text("\"${card.exampleGerman}\"", style = MaterialTheme.typography.bodyMedium)
+                                }
+                            } else {
+                                Text(
+                                    "Say the German + article aloud, then tap Show answer",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
                         } else {
-                            Text(
-                                "Tap card to reveal English, IPA & example",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            GenderPill(card.article)
+                            Text(card.frontGerman, style = MaterialTheme.typography.headlineMedium)
+                            IconButton(
+                                onClick = { viewModel.speak(card.frontGerman) },
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.VolumeUp,
+                                    contentDescription = "Listen to ${card.frontGerman}",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            if (isRevealed) {
+                                Text(card.backEnglish, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+                                Text(card.ipa, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (card.exampleGerman.isNotBlank()) {
+                                    Text("\"${card.exampleGerman}\"", style = MaterialTheme.typography.bodyMedium)
+                                }
+                            } else {
+                                Text(
+                                    "Tap card to reveal English, IPA & example",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }

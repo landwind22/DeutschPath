@@ -25,14 +25,19 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.deutschpath.app.ui.alphabet.AlphabetLabRoute
 import com.deutschpath.app.ui.guidebook.UnitGuidebookRoute
 import com.deutschpath.app.ui.lesson.LessonPlayerRoute
+import com.deutschpath.app.ui.mastery.MasteryLabRoute
+import com.deutschpath.app.ui.match.MatchBlitzRoute
 import com.deutschpath.app.ui.path.PathRoute
 import com.deutschpath.app.ui.practice.PracticeRoute
 import com.deutschpath.app.ui.profile.ProfileRoute
+import com.deutschpath.app.ui.radio.RadioEpisodeRoute
 import com.deutschpath.app.ui.review.ReviewRoute
 import com.deutschpath.app.ui.roleplay.RoleplaySessionRoute
 import com.deutschpath.app.ui.story.StoryReaderRoute
+import com.deutschpath.app.ui.video.VideoLessonRoute
 
 private enum class TopLevelTab(
     val route: AppRoute,
@@ -97,6 +102,21 @@ fun DeutschPathApp() {
                             onOpenStory = { storyId ->
                                 backStack.add(AppRoute.StoryReader(storyId))
                             },
+                            onOpenRoleplay = { scenarioId ->
+                                backStack.add(AppRoute.RoleplaySession(scenarioId))
+                            },
+                            onOpenRadio = { episodeId ->
+                                backStack.add(AppRoute.RadioEpisode(episodeId))
+                            },
+                            onOpenVideo = { videoId ->
+                                backStack.add(AppRoute.VideoLesson(videoId))
+                            },
+                            onOpenAlphabetLab = {
+                                backStack.add(AppRoute.AlphabetLab)
+                            },
+                            onOpenMasteryLab = {
+                                backStack.add(AppRoute.MasteryLab)
+                            },
                             onOpenProfile = {
                                 navigateTopLevel(backStack, AppRoute.Profile)
                             },
@@ -115,6 +135,21 @@ fun DeutschPathApp() {
                             onOpenRoleplay = { scenarioId ->
                                 backStack.add(AppRoute.RoleplaySession(scenarioId))
                             },
+                            onOpenVideo = { videoId ->
+                                backStack.add(AppRoute.VideoLesson(videoId))
+                            },
+                            onOpenRadio = { episodeId ->
+                                backStack.add(AppRoute.RadioEpisode(episodeId))
+                            },
+                            onOpenMatchBlitz = { unitId ->
+                                backStack.add(AppRoute.MatchBlitz(unitId))
+                            },
+                            onOpenAlphabetLab = {
+                                backStack.add(AppRoute.AlphabetLab)
+                            },
+                            onOpenMasteryLab = {
+                                backStack.add(AppRoute.MasteryLab)
+                            },
                         )
                     }
                 }
@@ -125,25 +160,53 @@ fun DeutschPathApp() {
                     LessonPlayerRoute(
                         unitId = key.unitId,
                         lessonId = key.lessonId,
-                        onExit = { backStack.removeLastOrNull() },
+                        onExit = { popIfTop(backStack, key) },
                     )
                 }
                 entry<AppRoute.UnitGuidebook> { key ->
                     UnitGuidebookRoute(
                         unitId = key.unitId,
-                        onBack = { backStack.removeLastOrNull() },
+                        onBack = { popIfTop(backStack, key) },
                     )
                 }
                 entry<AppRoute.StoryReader> { key ->
                     StoryReaderRoute(
                         storyId = key.storyId,
-                        onBack = { backStack.removeLastOrNull() },
+                        onBack = { popIfTop(backStack, key) },
                     )
                 }
                 entry<AppRoute.RoleplaySession> { key ->
                     RoleplaySessionRoute(
                         scenarioId = key.scenarioId,
-                        onBack = { backStack.removeLastOrNull() },
+                        onBack = { popIfTop(backStack, key) },
+                    )
+                }
+                entry<AppRoute.VideoLesson> { key ->
+                    VideoLessonRoute(
+                        videoId = key.videoId,
+                        onBack = { popIfTop(backStack, key) },
+                    )
+                }
+                entry<AppRoute.RadioEpisode> { key ->
+                    RadioEpisodeRoute(
+                        episodeId = key.episodeId,
+                        onBack = { popIfTop(backStack, key) },
+                    )
+                }
+                entry<AppRoute.MatchBlitz> { key ->
+                    MatchBlitzRoute(
+                        unitId = key.unitId,
+                        onBack = { popIfTop(backStack, key) },
+                    )
+                }
+                entry<AppRoute.AlphabetLab> { key ->
+                    AlphabetLabRoute(
+                        onBack = { popIfTop(backStack, key) },
+                    )
+                }
+                entry<AppRoute.MasteryLab> { key ->
+                    MasteryLabRoute(
+                        onBack = { popIfTop(backStack, key) },
                     )
                 }
             },
@@ -171,5 +234,11 @@ private fun navigateTopLevel(backStack: MutableList<NavKey>, target: AppRoute) {
     backStack.add(AppRoute.Path)
     if (target != AppRoute.Path) {
         backStack.add(target)
+    }
+}
+
+private fun popIfTop(backStack: MutableList<NavKey>, expected: AppRoute) {
+    if (backStack.size > 1 && backStack.lastOrNull() == expected) {
+        backStack.removeLastOrNull()
     }
 }

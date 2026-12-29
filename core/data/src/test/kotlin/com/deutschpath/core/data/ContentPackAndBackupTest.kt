@@ -24,24 +24,60 @@ class ContentPackAndBackupTest {
     }
 
     @Test
-    fun `both content packs deserialize cleanly with valid curriculum integrity`() {
-        val coreFile = File("src/main/assets/packs/pack_a1_core.json")
-        val bridgeFile = File("src/main/assets/packs/pack_a2_bridge.json")
-        val core = json.decodeFromString<ContentPackPayload>(coreFile.readText())
-        val bridge = json.decodeFromString<ContentPackPayload>(bridgeFile.readText())
+    fun `all seven content packs deserialize cleanly with valid curriculum integrity`() {
+        val packFiles = listOf(
+            "pack_a1_core.json",
+            "pack_a2_bridge.json",
+            "pack_a2_navigator.json",
+            "pack_b1_champion.json",
+            "pack_immersion_media.json",
+            "pack_b2_vanguard.json",
+            "pack_c1_master.json",
+        ).map { File("src/main/assets/packs/$it") }
+        val packs = packFiles.map { json.decodeFromString<ContentPackPayload>(it.readText()) }
+        val totalBytes = packFiles.sumOf { it.length() }
+        assertTrue("Expected total packs < 1 MB, got $totalBytes bytes", totalBytes < 1024 * 1024)
 
-        assertEquals(5, core.units.size)
-        assertEquals(1, bridge.units.size)
+        val core = packs.first { it.packId == "pack_a1_core" }
+        val bridge = packs.first { it.packId == "pack_a2_bridge" }
+        val navigator = packs.first { it.packId == "pack_a2_navigator" }
+        val champion = packs.first { it.packId == "pack_b1_champion" }
+        val vanguard = packs.first { it.packId == "pack_b2_vanguard" }
+        val master = packs.first { it.packId == "pack_c1_master" }
+        val immersion = packs.first { it.packId == "pack_immersion_media" }
 
-        val allVocab = core.vocabulary + bridge.vocabulary
-        assertTrue("Expected >= 100 vocab items, got ${allVocab.size}", allVocab.size >= 100)
+        assertEquals(8, core.units.size)
+        assertEquals(3, bridge.units.size)
+        assertEquals(4, navigator.units.size)
+        assertEquals(3, champion.units.size)
+        assertEquals(3, vanguard.units.size)
+        assertEquals(3, master.units.size)
+        assertEquals(0, immersion.units.size)
+
+        val allSections = packs.flatMap { it.sections }
+        val allUnits = packs.flatMap { it.units }
+        val allLessons = packs.flatMap { it.lessons }
+        val allExercises = packs.flatMap { it.exercises }
+        val allVocab = packs.flatMap { it.vocabulary }
+        val allGuides = packs.flatMap { it.grammarGuides }
+        val allStories = packs.flatMap { it.stories }
+        val allRadio = packs.flatMap { it.radioEpisodes }
+        val allVideos = packs.flatMap { it.videoLessons }
+
+        assertEquals(7, allSections.size)
+        assertEquals(24, allUnits.size)
+        assertEquals(72, allLessons.size)
+        assertTrue("Expected >= 360 exercises, got ${allExercises.size}", allExercises.size >= 360)
+        assertTrue("Expected >= 425 vocab items, got ${allVocab.size}", allVocab.size >= 425)
+        assertEquals(24, allGuides.size)
+        assertEquals(28, allStories.size)
+        assertEquals(21, allRadio.size)
+        assertEquals(16, allVideos.size)
+
         assertEquals(allVocab.size, allVocab.map { it.id }.toSet().size)
-
-        val allUnits = core.units + bridge.units
-        val allLessons = core.lessons + bridge.lessons
-        val allExercises = core.exercises + bridge.exercises
-        val allGuides = core.grammarGuides + bridge.grammarGuides
-        val allStories = core.stories + bridge.stories
+        assertEquals(allStories.size, allStories.map { it.id }.toSet().size)
+        assertEquals(allRadio.size, allRadio.map { it.id }.toSet().size)
+        assertEquals(allVideos.size, allVideos.map { it.id }.toSet().size)
 
         allUnits.forEach { unit ->
             assertTrue("Missing guide for ${unit.id}", allGuides.any { it.unitId == unit.id })
@@ -56,8 +92,14 @@ class ContentPackAndBackupTest {
 
         allExercises.forEach { ex ->
             when (ex) {
-                is Exercise.MultipleChoice -> assertTrue(ex.correctIndex in ex.options.indices)
-                is Exercise.ListeningComprehension -> assertTrue(ex.correctIndex in ex.options.indices)
+                is Exercise.MultipleChoice -> {
+                    assertTrue(ex.correctIndex in ex.options.indices)
+                    assertTrue("Placeholder option in ${ex.id}", ex.options.none { "__" in it })
+                }
+                is Exercise.ListeningComprehension -> {
+                    assertTrue(ex.correctIndex in ex.options.indices)
+                    assertTrue("Placeholder option in ${ex.id}", ex.options.none { "__" in it })
+                }
                 is Exercise.FillInTheBlank -> assertTrue(ex.blankAnswer.isNotBlank())
                 is Exercise.WordMatch -> assertTrue(ex.pairs.size >= 3)
                 is Exercise.SentenceBuild -> {
@@ -73,6 +115,93 @@ class ContentPackAndBackupTest {
             assertTrue("Noun ${noun.german} missing gender", noun.article != GrammaticalGender.NONE)
             assertTrue("Noun ${noun.german} missing IPA", noun.ipa.startsWith("["))
         }
+
+        val videosDir = File("../../app/src/main/assets/videos")
+        allVideos.forEach { video ->
+            assertTrue("Bad asset filename ${video.assetVideoFile}", Regex("^[a-z0-9_]+\\.mp4$").matches(video.assetVideoFile))
+            assertTrue("Missing video asset ${video.assetVideoFile}", File(videosDir, video.assetVideoFile).exists())
+            video.cues.forEach { cue ->
+                assertTrue("Bad cue range in ${video.id}", cue.startMs in 0 until cue.endMs)
+            }
+            video.checkpoints.forEach { cp ->
+                assertTrue("Bad checkpoint index in ${video.id}", cp.correctIndex in cp.options.indices)
+            }
+        }
+        allRadio.forEach { ep ->
+            assertTrue("Empty lines in ${ep.id}", ep.lines.isNotEmpty())
+            ep.checkpoints.forEach { cp ->
+                assertTrue("Bad checkpoint index in ${ep.id}", cp.correctIndex in cp.options.indices)
+            }
+        }
+    }
+
+    @Test
+    fun `backup v1 JSON imports cleanly into schema v2 with defaults`() {
+        val v1Json = """
+            {
+              "schemaVersion": 1,
+              "exportedAtEpochMs": 1767000000000,
+              "completedLessonIds": ["u1_l1"],
+              "completedStoryIds": ["story_u1"],
+              "lessonBestScores": {"u1_l1": 90},
+              "dailyActivities": [],
+              "srsCards": [],
+              "unlockedAchievements": [],
+              "installedPackIds": ["pack_a1_core"],
+              "preferences": {},
+              "bestSpeakingScore": 80,
+              "storiesCompleted": 1,
+              "heartsRemaining": 5
+            }
+        """.trimIndent()
+        val decoded = BackupSanitizer.sanitize(v1Json, json, setOf("pack_a1_core"))
+        assertEquals(1, decoded.schemaVersion)
+        assertEquals(emptyList<String>(), decoded.completedRadioIds)
+        assertEquals(emptyList<String>(), decoded.completedVideoIds)
+        assertEquals(emptyList<String>(), decoded.claimedQuestIds)
+        assertEquals(0, decoded.matchBlitzBestScore)
+    }
+
+    @Test
+    fun `backup v2 clamps matchBlitzBestScore and deduplicates media and quest ids`() {
+        val backup = DeutschPathBackup(
+            schemaVersion = DeutschPathBackup.CURRENT_SCHEMA_VERSION,
+            exportedAtEpochMs = 1L,
+            completedLessonIds = listOf("u1_l1"),
+            completedRadioIds = listOf("radio_u1", "radio_u1"),
+            completedVideoIds = listOf("video_berlin_greetings", "video_berlin_greetings"),
+            claimedQuestIds = listOf("quest_100_xp", "quest_100_xp", "foo_-999_bar", "quest_999999999_xp"),
+            lessonBestScores = emptyMap(),
+            dailyActivities = listOf(
+                com.deutschpath.core.model.DailyActivity(-5L, 10, 1, 0, 0),
+                com.deutschpath.core.model.DailyActivity(0L, 20, 1, 0, 0),
+            ),
+            srsCards = listOf(
+                SrsCard("c1", "v1", "u1", "der Test", "test", "[tɛst]", GrammaticalGender.DER, ""),
+                SrsCard("c2", "v1", "u1", "der Test dup", "test", "[tɛst]", GrammaticalGender.DER, ""),
+            ),
+            unlockedAchievements = listOf(
+                com.deutschpath.core.model.Achievement(com.deutschpath.core.model.AchievementId.FIRST_LESSON, -10L),
+                com.deutschpath.core.model.Achievement(com.deutschpath.core.model.AchievementId.FIRST_LESSON, 50L),
+            ),
+            installedPackIds = listOf("pack_a1_core", "pack_immersion_media"),
+            preferences = UserPreferences(),
+            matchBlitzBestScore = 999_999,
+        )
+        val sanitized = BackupSanitizer.sanitize(
+            json.encodeToString(backup),
+            json,
+            setOf("pack_a1_core", "pack_immersion_media"),
+        )
+        assertEquals(listOf("radio_u1"), sanitized.completedRadioIds)
+        assertEquals(listOf("video_berlin_greetings"), sanitized.completedVideoIds)
+        assertEquals(listOf("quest_100_xp"), sanitized.claimedQuestIds)
+        assertEquals(1, sanitized.dailyActivities.size)
+        assertEquals(0L, sanitized.dailyActivities.single().epochDay)
+        assertEquals(1, sanitized.srsCards.size)
+        assertEquals(1, sanitized.unlockedAchievements.size)
+        assertEquals(0L, sanitized.unlockedAchievements.single().unlockedAtEpochDay)
+        assertEquals(10_000, sanitized.matchBlitzBestScore)
     }
 
     @Test

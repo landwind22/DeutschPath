@@ -1,0 +1,2242 @@
+{
+  "packId": "pack_c1_master",
+  "version": 1,
+  "title": "Section 7: Master C1 (Units 22–24)",
+  "description": "Full passive voice, past Konjunktiv II & Konjunktiv I reported speech, word formation, N-declension & native idioms.",
+  "cefrLevel": "C1",
+  "sections": [
+    {
+      "id": "sec_7",
+      "title": "Section 7: Master",
+      "subtitle": "C1 Fluency · Passive, Konjunktiv I/II, word formation & idioms",
+      "cefrLevel": "C1",
+      "orderIndex": 7
+    }
+  ],
+  "units": [
+    {
+      "id": "unit_22",
+      "sectionId": "sec_7",
+      "packId": "pack_c1_master",
+      "title": "Passive Voice & Formal Style",
+      "titleGerman": "Passiv & Fachsprache",
+      "description": "Master Vorgangs- vs. Zustandspassiv, Perfekt/Plusquamperfekt passive with worden, future/modal passive, and um...zu / ohne...zu / lassen.",
+      "cefrLevel": "C1",
+      "orderIndex": 22,
+      "iconKey": "work",
+      "objectives": [
+        "Contrast process passive (werden) with state passive (sein)",
+        "Form Perfekt passive (ist ... worden) and modal/future passive chains",
+        "Use um...zu, ohne...zu, impersonal 'man', and 'lassen' smoothly"
+      ],
+      "hasGuidebook": true,
+      "storyId": "story_u22",
+      "radioId": "radio_u22",
+      "videoId": "video_c1_passive",
+      "roleplayId": "policy_debate"
+    },
+    {
+      "id": "unit_23",
+      "sectionId": "sec_7",
+      "packId": "pack_c1_master",
+      "title": "Konjunktiv I & Past Konjunktiv II",
+      "titleGerman": "Konjunktiv I & II",
+      "description": "Report press statements objectively with Konjunktiv I (sei, habe, komme) and express past regrets with hätten/wären + double infinitive.",
+      "cefrLevel": "C1",
+      "orderIndex": 23,
+      "iconKey": "trophy",
+      "objectives": [
+        "Use Konjunktiv II in the past (hätte gewusst / wäre gegangen) and double infinitive (hätte gehen sollen)",
+        "Distinguish Konjunktiv I reported speech (er sei, sie habe, es werde) in news & journalism",
+        "Switch cleanly to Konjunktiv II when Konjunktiv I matches the indicative"
+      ],
+      "hasGuidebook": true,
+      "storyId": "story_u23",
+      "radioId": "radio_u23",
+      "videoId": "video_c1_konjunktiv",
+      "roleplayId": "press_conference"
+    },
+    {
+      "id": "unit_24",
+      "sectionId": "sec_7",
+      "packId": "pack_c1_master",
+      "title": "Word Formation, N-Declension & Idioms",
+      "titleGerman": "Wortbildung & Redewendungen",
+      "description": "Decode unfamiliar German words via prefixes/suffixes, master weak masculine N-declension, and speak naturally with modal particles and idioms.",
+      "cefrLevel": "C1",
+      "orderIndex": 24,
+      "iconKey": "trophy",
+      "objectives": [
+        "Predict meaning and gender from prefixes (ver-, zer-, ent-, be-) and suffixes (-heit/-keit/-ung/-bar/-los)",
+        "Apply N-declension endings (-n/-en) to weak masculine nouns (den Kunden, des Menschen)",
+        "Use native fillers and idioms (doch, egal, naja, tja, ach so, Die Daumen drücken, Stimmt so)"
+      ],
+      "hasGuidebook": true,
+      "storyId": "story_u24",
+      "radioId": "radio_u24",
+      "videoId": null,
+      "roleplayId": null
+    }
+  ],
+  "lessons": [
+    {
+      "id": "u22_l1",
+      "unitId": "unit_22",
+      "title": "Formal Verbs & Infinitive Clauses",
+      "type": "VOCABULARY",
+      "orderIndex": 1,
+      "xpReward": 30,
+      "estimatedMinutes": 6
+    },
+    {
+      "id": "u22_l2",
+      "unitId": "unit_22",
+      "title": "Process vs. State Passive",
+      "type": "GRAMMAR",
+      "orderIndex": 2,
+      "xpReward": 35,
+      "estimatedMinutes": 7
+    },
+    {
+      "id": "u22_l3",
+      "unitId": "unit_22",
+      "title": "Perfekt & Modal Passive Chains",
+      "type": "LISTENING_SPEAKING",
+      "orderIndex": 3,
+      "xpReward": 35,
+      "estimatedMinutes": 7
+    },
+    {
+      "id": "u23_l1",
+      "unitId": "unit_23",
+      "title": "Journalism & Reported Speech",
+      "type": "VOCABULARY",
+      "orderIndex": 1,
+      "xpReward": 30,
+      "estimatedMinutes": 6
+    },
+    {
+      "id": "u23_l2",
+      "unitId": "unit_23",
+      "title": "Konjunktiv I Forms (sei / habe)",
+      "type": "GRAMMAR",
+      "orderIndex": 2,
+      "xpReward": 35,
+      "estimatedMinutes": 7
+    },
+    {
+      "id": "u23_l3",
+      "unitId": "unit_23",
+      "title": "Past Unreal & Double Infinitive",
+      "type": "LISTENING_SPEAKING",
+      "orderIndex": 3,
+      "xpReward": 35,
+      "estimatedMinutes": 7
+    },
+    {
+      "id": "u24_l1",
+      "unitId": "unit_24",
+      "title": "Prefixes & Derivational Suffixes",
+      "type": "VOCABULARY",
+      "orderIndex": 1,
+      "xpReward": 30,
+      "estimatedMinutes": 6
+    },
+    {
+      "id": "u24_l2",
+      "unitId": "unit_24",
+      "title": "Weak Masculine N-Declension",
+      "type": "GRAMMAR",
+      "orderIndex": 2,
+      "xpReward": 35,
+      "estimatedMinutes": 7
+    },
+    {
+      "id": "u24_l3",
+      "unitId": "unit_24",
+      "title": "Particles, False Friends & Idioms",
+      "type": "LISTENING_SPEAKING",
+      "orderIndex": 3,
+      "xpReward": 35,
+      "estimatedMinutes": 7
+    }
+  ],
+  "exercises": [
+    {
+      "type": "word_match",
+      "id": "u22_e1",
+      "lessonId": "u22_l1",
+      "prompt": "Match C1 formal verbs",
+      "grammarHint": "Notice inseparable prefixes ver-, be-, über- (no ge- in participle!).",
+      "relatedVocabIds": [
+        "v22_klaeren",
+        "v22_verhindern",
+        "v22_betonen",
+        "v22_bestaetigen"
+      ],
+      "pairs": [
+        {
+          "german": "klären",
+          "english": "resolve"
+        },
+        {
+          "german": "verhindern",
+          "english": "prevent"
+        },
+        {
+          "german": "betonen",
+          "english": "emphasize"
+        },
+        {
+          "german": "bestätigen",
+          "english": "confirm"
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u22_e2",
+      "lessonId": "u22_l1",
+      "prompt": "Choose the right 'without doing' clause.",
+      "grammarHint": "Inseparable verbs keep 'zu' before the verb: ohne mich zu unterbrechen.",
+      "relatedVocabIds": [
+        "v22_ohne_zu"
+      ],
+      "options": [
+        "Er hörte zu, ohne mich zu unterbrechen.",
+        "Er hörte zu, ohne mich unterbrechen.",
+        "Er hörte zu, ohne zu unterbrechen mich.",
+        "Er hörte zu, damit mich unterbrechen."
+      ],
+      "correctIndex": 0,
+      "germanAudioText": "ohne mich zu unterbrechen"
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u22_e3",
+      "lessonId": "u22_l1",
+      "prompt": "Fill in the verb meaning 'let / allow'.",
+      "grammarHint": "Imperative of lassen: Lass!",
+      "relatedVocabIds": [
+        "v22_lassen"
+      ],
+      "sentenceTemplate": "___ mich bitte ausreden!",
+      "blankAnswer": "Lass",
+      "acceptedAnswers": [
+        "lass"
+      ],
+      "wordHints": [
+        "imperative of lassen"
+      ],
+      "translation": "Please let me finish speaking!"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u22_e4",
+      "lessonId": "u22_l1",
+      "prompt": "What is 'das Ergebnis'?",
+      "grammarHint": "Neuter noun, plural: die Ergebnisse.",
+      "relatedVocabIds": [
+        "v22_ergebnis"
+      ],
+      "options": [
+        "excuse",
+        "result",
+        "measure",
+        "dispute"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "das Ergebnis"
+    },
+    {
+      "type": "speaking",
+      "id": "u22_e5",
+      "lessonId": "u22_l1",
+      "prompt": "Deliver the executive update.",
+      "grammarHint": "Clean 'st' (=sht) in bestätigt and crisp 'ch' in Bericht.",
+      "relatedVocabIds": [
+        "v22_bestaetigen"
+      ],
+      "targetGerman": "Der Bericht wird heute noch bestätigt.",
+      "englishMeaning": "The report will still be confirmed today.",
+      "ipaHint": "[deːɐ̯ bəˈʁɪçt vɪʁt ˈhɔɪ̯tə nɔx bəˈʃtɛːtɪçt]",
+      "phoneticFocus": "Passive werden + participle"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u22_e6",
+      "lessonId": "u22_l2",
+      "prompt": "Contrast 'wird gemacht' vs. 'ist gemacht'.",
+      "grammarHint": "werden = action in progress; sein = completed resulting state.",
+      "relatedVocabIds": [],
+      "options": [
+        "Both mean 'was made'",
+        "'wird gemacht' is action; 'ist gemacht' is resulting state",
+        "'ist gemacht' is future",
+        "'wird gemacht' is past"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Der Kaffee wird gemacht."
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u22_e7",
+      "lessonId": "u22_l2",
+      "prompt": "Complete the Perfekt passive with 'been'.",
+      "grammarHint": "Use 'worden' (never 'geworden' in passive).",
+      "relatedVocabIds": [
+        "v22_worden"
+      ],
+      "sentenceTemplate": "Das Problem ist geklärt ___.",
+      "blankAnswer": "worden",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "passive participle of werden"
+      ],
+      "translation": "The problem has been resolved."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u22_e8",
+      "lessonId": "u22_l2",
+      "prompt": "Build: 'The decision has been made.'",
+      "grammarHint": "sein + participle + worden.",
+      "relatedVocabIds": [
+        "v22_entscheidung",
+        "v22_worden"
+      ],
+      "englishPrompt": "The decision has been made.",
+      "targetGermanTokens": [
+        "Die",
+        "Entscheidung",
+        "ist",
+        "getroffen",
+        "worden."
+      ],
+      "distractorTokens": [
+        "hat",
+        "geworden",
+        "wird"
+      ],
+      "acceptedSentences": [
+        "Die Entscheidung ist getroffen worden"
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u22_e9",
+      "lessonId": "u22_l2",
+      "prompt": "Pick the correct Plusquamperfekt passive.",
+      "grammarHint": "Use 'war' + participle + 'worden'.",
+      "relatedVocabIds": [],
+      "options": [
+        "Die Idee hat unterstützt worden.",
+        "Die Idee war unterstützt worden.",
+        "Die Idee ist unterstützt geworden.",
+        "Die Idee wurde unterstützt sein."
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Die Idee war unterstützt worden."
+    },
+    {
+      "type": "word_match",
+      "id": "u22_e10",
+      "lessonId": "u22_l2",
+      "prompt": "Match passive tense forms",
+      "grammarHint": "Notice German reverses English auxiliary order at clause end.",
+      "relatedVocabIds": [],
+      "pairs": [
+        {
+          "german": "wird geprüft",
+          "english": "is being checked"
+        },
+        {
+          "german": "wurde geprüft",
+          "english": "was being checked"
+        },
+        {
+          "german": "ist geprüft worden",
+          "english": "has been checked"
+        },
+        {
+          "german": "ist geprüft",
+          "english": "is checked (state)"
+        }
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u22_e11",
+      "lessonId": "u22_l3",
+      "prompt": "Listen to the modal passive chain.",
+      "grammarHint": "Catch the reversed verb ending: 1-4-3-2.",
+      "relatedVocabIds": [],
+      "audioGerman": "Das Gesetz wird noch einmal geprüft werden müssen.",
+      "englishQuestion": "What is required for the law?",
+      "options": [
+        "It must be cancelled",
+        "It will have to be reviewed again",
+        "It was signed yesterday",
+        "It cannot be read"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u22_e12",
+      "lessonId": "u22_l3",
+      "prompt": "Choose the right modal passive translation for 'It must be done'.",
+      "grammarHint": "Modal in pos 2, participle + werden at end.",
+      "relatedVocabIds": [],
+      "options": [
+        "Es muss gemacht sein.",
+        "Es muss gemacht werden.",
+        "Es wird gemacht muss.",
+        "Es hat gemacht werden."
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Es muss gemacht werden."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u22_e13",
+      "lessonId": "u22_l3",
+      "prompt": "Build: 'The room is occupied (state).'",
+      "grammarHint": "Zustandspassiv uses 'ist', not 'wird'.",
+      "relatedVocabIds": [],
+      "englishPrompt": "The room is occupied.",
+      "targetGermanTokens": [
+        "Das",
+        "Zimmer",
+        "ist",
+        "besetzt."
+      ],
+      "distractorTokens": [
+        "wird",
+        "worden",
+        "hat"
+      ],
+      "acceptedSentences": [
+        "Das Zimmer ist besetzt"
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u22_e14",
+      "lessonId": "u22_l3",
+      "prompt": "Listen for who performed the action.",
+      "grammarHint": "German passive uses 'von' for agents.",
+      "relatedVocabIds": [
+        "v22_massnahme",
+        "v22_unterstuetzen"
+      ],
+      "audioGerman": "Die Maßnahme wurde von beiden Parteien unterstützt.",
+      "englishQuestion": "Who supported the measure?",
+      "options": [
+        "No one",
+        "Both parties",
+        "Only the press",
+        "The lawyer"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "speaking",
+      "id": "u22_e15",
+      "lessonId": "u22_l3",
+      "prompt": "Practice the reversed C1 verb cluster.",
+      "grammarHint": "Keep steady rhythm through 'bestätigt werden müssen'.",
+      "relatedVocabIds": [
+        "v22_bestaetigen"
+      ],
+      "targetGerman": "Der Vertrag wird pünktlich bestätigt werden müssen.",
+      "englishMeaning": "The contract will have to be confirmed on time.",
+      "ipaHint": "[vɪʁt ˈpʏŋktlɪç bəˈʃtɛːtɪçt ˈveːɐ̯dn̩ ˈmʏsn̩]",
+      "phoneticFocus": "1-4-3-2 cluster"
+    },
+    {
+      "type": "word_match",
+      "id": "u23_e1",
+      "lessonId": "u23_l1",
+      "prompt": "Match C1 journalism terms",
+      "grammarHint": "Essential for reading Tagesschau & Zeit articles.",
+      "relatedVocabIds": [
+        "v23_meldung",
+        "v23_wahrheit",
+        "v23_beweis",
+        "v23_aussage"
+      ],
+      "pairs": [
+        {
+          "german": "die Meldung",
+          "english": "report/bulletin"
+        },
+        {
+          "german": "die Wahrheit",
+          "english": "truth"
+        },
+        {
+          "german": "der Beweis",
+          "english": "evidence"
+        },
+        {
+          "german": "die Aussage",
+          "english": "statement"
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u23_e2",
+      "lessonId": "u23_l1",
+      "prompt": "What is the Konjunktiv I form of 'sein' for 'er/sie/es'?",
+      "grammarHint": "Used universally in German news reporting.",
+      "relatedVocabIds": [
+        "v23_sei"
+      ],
+      "options": [
+        "wäre",
+        "sei",
+        "ist",
+        "war"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Er sagte, er sei fertig."
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u23_e3",
+      "lessonId": "u23_l1",
+      "prompt": "Complete the reported speech: 'She said she has no idea.'",
+      "grammarHint": "Konjunktiv I of haben (3rd sg.) = habe.",
+      "relatedVocabIds": [
+        "v23_habe",
+        "v23_ahnung"
+      ],
+      "sentenceTemplate": "Sie sagte, sie ___ keine Ahnung.",
+      "blankAnswer": "habe",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "Konj. I of haben"
+      ],
+      "translation": "She said she had no idea."
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u23_e4",
+      "lessonId": "u23_l1",
+      "prompt": "What does 'nicht unbedingt' mean?",
+      "grammarHint": "Very frequent hedging expression in debates.",
+      "relatedVocabIds": [
+        "v23_unbedingt"
+      ],
+      "options": [
+        "definitely yes",
+        "not necessarily",
+        "by chance",
+        "completely"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "nicht unbedingt"
+    },
+    {
+      "type": "speaking",
+      "id": "u23_e5",
+      "lessonId": "u23_l1",
+      "prompt": "Read the news quote cleanly.",
+      "grammarHint": "Notice open 'ei' in sei and crisp 'ch' in noch nicht.",
+      "relatedVocabIds": [
+        "v23_sei"
+      ],
+      "targetGerman": "Die Ministerin sagte, sie sei noch nicht zufrieden.",
+      "englishMeaning": "The minister said she was not yet satisfied.",
+      "ipaHint": "[ziː zaɪ̯ nɔx nɪçt tsuˈfʁiːdn̩]",
+      "phoneticFocus": "Konjunktiv I cadence"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u23_e6",
+      "lessonId": "u23_l2",
+      "prompt": "Why do Germans use Konjunktiv I in news reports?",
+      "grammarHint": "Grammar explicitly distances speaker from reported claim.",
+      "relatedVocabIds": [],
+      "options": [
+        "To sound angry",
+        "To signal the statement is quoted/reported, not the speaker's claim",
+        "To talk about future weather",
+        "To give commands"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Er sagte, er komme morgen."
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u23_e7",
+      "lessonId": "u23_l2",
+      "prompt": "Complete the past Konjunktiv II: 'If I had gone...'",
+      "grammarHint": "Movement verb 'gehen' uses wäre + gegangen.",
+      "relatedVocabIds": [],
+      "sentenceTemplate": "Wenn ich gegangen ___, wäre es anders.",
+      "blankAnswer": "wäre",
+      "acceptedAnswers": [
+        "waere"
+      ],
+      "wordHints": [
+        "Konj. II of sein"
+      ],
+      "translation": "If I had gone, it would be different."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u23_e8",
+      "lessonId": "u23_l2",
+      "prompt": "Build: 'They said they had just arrived.'",
+      "grammarHint": "Plural Konj. I of sein = seien.",
+      "relatedVocabIds": [],
+      "englishPrompt": "They said they had just arrived.",
+      "targetGermanTokens": [
+        "Sie",
+        "sagten,",
+        "sie",
+        "seien",
+        "gerade",
+        "angekommen."
+      ],
+      "distractorTokens": [
+        "sind",
+        "waren",
+        "haben"
+      ],
+      "acceptedSentences": [
+        "Sie sagten sie seien gerade angekommen"
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u23_e9",
+      "lessonId": "u23_l2",
+      "prompt": "Distinguish 'konnte' vs. 'könnte'.",
+      "grammarHint": "Umlaut marks hypothetical Konjunktiv II.",
+      "relatedVocabIds": [],
+      "options": [
+        "Both are past tense",
+        "'konnte' = was able to (past); 'könnte' = could/would be able to",
+        "'könnte' = past tense",
+        "They are regional synonyms"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Ich konnte gestern / Ich könnte morgen"
+    },
+    {
+      "type": "word_match",
+      "id": "u23_e10",
+      "lessonId": "u23_l2",
+      "prompt": "Match Konj. I vs. Konj. II cues",
+      "grammarHint": "Note: sollte and wollte never take an umlaut.",
+      "relatedVocabIds": [],
+      "pairs": [
+        {
+          "german": "er sei",
+          "english": "reported: he is"
+        },
+        {
+          "german": "er wäre",
+          "english": "unreal: he would be"
+        },
+        {
+          "german": "er habe",
+          "english": "reported: he has"
+        },
+        {
+          "german": "er hätte",
+          "english": "unreal: he would have"
+        }
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u23_e11",
+      "lessonId": "u23_l3",
+      "prompt": "Listen to the regret sentence.",
+      "grammarHint": "Catch the double infinitive: hätte + main inf + modal inf.",
+      "relatedVocabIds": [
+        "v23_bemerken"
+      ],
+      "audioGerman": "Ich hätte es wirklich früher bemerken sollen.",
+      "englishQuestion": "What does the speaker regret?",
+      "options": [
+        "They noticed too early",
+        "They should have noticed it earlier",
+        "They forgot to call",
+        "They left without paying"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u23_e12",
+      "lessonId": "u23_l3",
+      "prompt": "Pick the correct 'could have eaten everything'.",
+      "grammarHint": "hätte + infinitive + modal infinitive.",
+      "relatedVocabIds": [],
+      "options": [
+        "Er könnte alles essen gehabt.",
+        "Er hätte alles essen können.",
+        "Er hätte alles gegessen können.",
+        "Er hatte alles essen können."
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Er hätte alles essen können."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u23_e13",
+      "lessonId": "u23_l3",
+      "prompt": "Build: 'I should have bought it.'",
+      "grammarHint": "hätte + es + kaufen + sollen.",
+      "relatedVocabIds": [],
+      "englishPrompt": "I should have bought it.",
+      "targetGermanTokens": [
+        "Ich",
+        "hätte",
+        "es",
+        "kaufen",
+        "sollen."
+      ],
+      "distractorTokens": [
+        "gekauft",
+        "müssen",
+        "hatte"
+      ],
+      "acceptedSentences": [
+        "Ich hätte es kaufen sollen"
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u23_e14",
+      "lessonId": "u23_l3",
+      "prompt": "Listen for the nuance of 'sollte'.",
+      "grammarHint": "sollen in Konj. II translates to 'ought to / should'.",
+      "relatedVocabIds": [
+        "v23_beweis"
+      ],
+      "audioGerman": "Sie hätte den Beweis früher zeigen müssen.",
+      "englishQuestion": "What modal obligation was missed?",
+      "options": [
+        "Should have asked",
+        "Would have had to show the proof earlier",
+        "Might have left",
+        "Wanted to buy"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "speaking",
+      "id": "u23_e15",
+      "lessonId": "u23_l3",
+      "prompt": "Say the double-infinitive regret aloud.",
+      "grammarHint": "Emphasize rounded 'ä' in hätte and clean 'ö' in sollen.",
+      "relatedVocabIds": [],
+      "targetGerman": "Ich hätte mich früher darauf vorbereiten sollen.",
+      "englishMeaning": "I should have prepared for it earlier.",
+      "ipaHint": "[ɪç ˈhɛtə mɪç ˈfʁyːɐ̯ ˈdaːʁaʊ̯f ˈfoːɐ̯bəʁaɪ̯tn̩ ˈzɔlən]",
+      "phoneticFocus": "Double infinitive rhythm"
+    },
+    {
+      "type": "word_match",
+      "id": "u24_e1",
+      "lessonId": "u24_l1",
+      "prompt": "Match derivational suffixes",
+      "grammarHint": "Suffixes reveal both meaning and grammatical gender.",
+      "relatedVocabIds": [
+        "v24_erkennbar",
+        "v24_hilflos",
+        "v24_einsamkeit",
+        "v24_freundschaft"
+      ],
+      "pairs": [
+        {
+          "german": "-bar",
+          "english": "-able (erkennbar)"
+        },
+        {
+          "german": "-los",
+          "english": "-less (hilflos)"
+        },
+        {
+          "german": "-heit / -keit",
+          "english": "-ness (fem. noun)"
+        },
+        {
+          "german": "-schaft",
+          "english": "-ship (fem. noun)"
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u24_e2",
+      "lessonId": "u24_l1",
+      "prompt": "What core sense does the prefix 'zer-' carry?",
+      "grammarHint": "Inseparable prefix seen in zerbrechen, zerlegen.",
+      "relatedVocabIds": [
+        "v24_zerlegen"
+      ],
+      "options": [
+        "together",
+        "back again",
+        "shatter / break apart",
+        "upward"
+      ],
+      "correctIndex": 2,
+      "germanAudioText": "zerlegen"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u24_e3",
+      "lessonId": "u24_l1",
+      "prompt": "What gender is EVERY noun ending in -heit, -keit, -ung, or -schaft?",
+      "grammarHint": "One of German's most reliable rules.",
+      "relatedVocabIds": [
+        "v24_freundschaft",
+        "v24_einsamkeit"
+      ],
+      "options": [
+        "Masculine (der)",
+        "Feminine (die)",
+        "Neuter (das)",
+        "Varies"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "die Freundschaft"
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u24_e4",
+      "lessonId": "u24_l1",
+      "prompt": "Fill in the suffix for 'recognizable'.",
+      "grammarHint": "erkenn + -bar.",
+      "relatedVocabIds": [
+        "v24_erkennbar"
+      ],
+      "sentenceTemplate": "Der Fortschritt ist klar erkenn___.",
+      "blankAnswer": "bar",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "-able suffix"
+      ],
+      "translation": "Progress is clearly recognizable."
+    },
+    {
+      "type": "speaking",
+      "id": "u24_e5",
+      "lessonId": "u24_l1",
+      "prompt": "Tackle the famous compound noun smoothly.",
+      "grammarHint": "Break it: Sehens · würdig · keit.",
+      "relatedVocabIds": [
+        "v24_sehenswuerdigkeit"
+      ],
+      "targetGerman": "Wien hat viele Sehenswürdigkeiten.",
+      "englishMeaning": "Vienna has many landmarks.",
+      "ipaHint": "[viːn hat ˈfiːlə ˈzeːənsvʏʁdɪçkaɪ̯tn̩]",
+      "phoneticFocus": "Compound stress"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u24_e6",
+      "lessonId": "u24_l2",
+      "prompt": "Choose the right N-declension accusative form.",
+      "grammarHint": "Weak masculine nouns add -(e)n outside nominative singular.",
+      "relatedVocabIds": [],
+      "options": [
+        "Ich sehe den Bär.",
+        "Ich sehe den Bären.",
+        "Ich sehe dem Bär.",
+        "Ich sehe das Bären."
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Ich sehe den Bären."
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u24_e7",
+      "lessonId": "u24_l2",
+      "prompt": "Complete the weak noun after 'mit einem'.",
+      "grammarHint": "der Kunde → dem/einem Kunden.",
+      "relatedVocabIds": [
+        "v24_kunde"
+      ],
+      "sentenceTemplate": "Er spricht mit einem ___.",
+      "blankAnswer": "Kunden",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "add -n"
+      ],
+      "translation": "He is speaking with a customer."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u24_e8",
+      "lessonId": "u24_l2",
+      "prompt": "Build: 'Every story needs a hero.'",
+      "grammarHint": "der Held → einen Helden (acc. weak noun).",
+      "relatedVocabIds": [
+        "v24_held"
+      ],
+      "englishPrompt": "Every story needs a hero.",
+      "targetGermanTokens": [
+        "Jede",
+        "Geschichte",
+        "braucht",
+        "einen",
+        "Helden."
+      ],
+      "distractorTokens": [
+        "Held",
+        "einem",
+        "ein"
+      ],
+      "acceptedSentences": [
+        "Jede Geschichte braucht einen Helden"
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u24_e9",
+      "lessonId": "u24_l2",
+      "prompt": "Which sentence declines 'der Herr' correctly in Dative?",
+      "grammarHint": "Singular 'Herr' takes -n (plural takes -en).",
+      "relatedVocabIds": [
+        "v24_herr"
+      ],
+      "options": [
+        "Ich gebe dem Herr das Buch.",
+        "Ich gebe dem Herrn das Buch.",
+        "Ich gebe den Herr das Buch.",
+        "Ich gebe der Herrn das Buch."
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Ich gebe dem Herrn das Buch."
+    },
+    {
+      "type": "word_match",
+      "id": "u24_e10",
+      "lessonId": "u24_l2",
+      "prompt": "Match weak masculine nouns",
+      "grammarHint": "Most end in -e or name male beings/professions.",
+      "relatedVocabIds": [
+        "v24_mensch",
+        "v24_kunde",
+        "v24_loewe"
+      ],
+      "pairs": [
+        {
+          "german": "den Menschen",
+          "english": "human (acc.)"
+        },
+        {
+          "german": "dem Kunden",
+          "english": "customer (dat.)"
+        },
+        {
+          "german": "des Namens",
+          "english": "of the name (gen.)"
+        },
+        {
+          "german": "einen Löwen",
+          "english": "lion (acc.)"
+        }
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u24_e11",
+      "lessonId": "u24_l3",
+      "prompt": "Listen to the native reply.",
+      "grammarHint": "Notice how 'doch' reverses a negative assumption.",
+      "relatedVocabIds": [
+        "v24_doch"
+      ],
+      "audioGerman": "Du sprichst noch kein Deutsch? — Doch, schon ziemlich gut!",
+      "englishQuestion": "What does 'Doch' communicate here?",
+      "options": [
+        "I agree, I don't",
+        "Yes, actually I do!",
+        "Maybe tomorrow",
+        "Oh well"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u24_e12",
+      "lessonId": "u24_l3",
+      "prompt": "What does 'Ich drücke dir die Daumen!' mean?",
+      "grammarHint": "Classic German idiom.",
+      "relatedVocabIds": [],
+      "options": [
+        "I'm angry with you",
+        "Keep your fingers crossed / Good luck!",
+        "It's far away",
+        "You're joking"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Ich drücke dir die Daumen!"
+    },
+    {
+      "type": "sentence_build",
+      "id": "u24_e13",
+      "lessonId": "u24_l3",
+      "prompt": "Build: 'I don't care about that at all.'",
+      "grammarHint": "Dative pronoun + ist + egal.",
+      "relatedVocabIds": [
+        "v24_egal"
+      ],
+      "englishPrompt": "I don't care about that at all.",
+      "targetGermanTokens": [
+        "Das",
+        "ist",
+        "mir",
+        "völlig",
+        "egal."
+      ],
+      "distractorTokens": [
+        "mich",
+        "bin",
+        "hat"
+      ],
+      "acceptedSentences": [
+        "Das ist mir völlig egal"
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u24_e14",
+      "lessonId": "u24_l3",
+      "prompt": "Listen to the distance idiom.",
+      "grammarHint": "Literal: a cat's jump.",
+      "relatedVocabIds": [
+        "v24_katzensprung"
+      ],
+      "audioGerman": "Bis zum Dom ist es nur ein Katzensprung.",
+      "englishQuestion": "How far is the cathedral?",
+      "options": [
+        "Very far away",
+        "A stone's throw / very close",
+        "Closed today",
+        "Two hours by train"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "speaking",
+      "id": "u24_e15",
+      "lessonId": "u24_l3",
+      "prompt": "Practice sounding effortlessly native.",
+      "grammarHint": "Natural falling tone on Ach so and bright stress on großartig.",
+      "relatedVocabIds": [
+        "v24_ach_so",
+        "v24_grossartig"
+      ],
+      "targetGerman": "Ach so! Das klingt großartig — stimmt's?",
+      "englishMeaning": "Oh I see! That sounds brilliant — right?",
+      "ipaHint": "[ax zoː das klɪŋt ˈɡʁoːsʔaːɐ̯tɪç ʃtɪmts]",
+      "phoneticFocus": "Natural particle intonation"
+    }
+  ],
+  "vocabulary": [
+    {
+      "id": "v22_worden",
+      "unitId": "unit_22",
+      "german": "worden",
+      "article": "NONE",
+      "english": "been (passive participle)",
+      "ipa": "[ˈvɔʁdn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Das Problem ist gelöst worden.",
+      "exampleEnglish": "The problem has been solved."
+    },
+    {
+      "id": "v22_klaeren",
+      "unitId": "unit_22",
+      "german": "klären",
+      "article": "NONE",
+      "english": "to clarify / resolve",
+      "ipa": "[ˈklɛːʁən]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Der Streit wurde schnell geklärt.",
+      "exampleEnglish": "The dispute was quickly resolved."
+    },
+    {
+      "id": "v22_verbessern",
+      "unitId": "unit_22",
+      "german": "verbessern",
+      "article": "NONE",
+      "english": "to improve",
+      "ipa": "[fɛɐ̯ˈbɛsɐn]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Die Qualität wird ständig verbessert.",
+      "exampleEnglish": "Quality is constantly being improved."
+    },
+    {
+      "id": "v22_verhindern",
+      "unitId": "unit_22",
+      "german": "verhindern",
+      "article": "NONE",
+      "english": "to prevent",
+      "ipa": "[fɛɐ̯ˈhɪndɐn]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Der Fehler ist verhindert worden.",
+      "exampleEnglish": "The mistake has been prevented."
+    },
+    {
+      "id": "v22_uebernehmen",
+      "unitId": "unit_22",
+      "german": "übernehmen",
+      "article": "NONE",
+      "english": "to take over / adopt",
+      "ipa": "[yːbɐˈneːmən]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Die Verantwortung wird übernommen.",
+      "exampleEnglish": "Responsibility is taken over."
+    },
+    {
+      "id": "v22_betonen",
+      "unitId": "unit_22",
+      "german": "betonen",
+      "article": "NONE",
+      "english": "to emphasize",
+      "ipa": "[bəˈtoːnən]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Dieser Punkt wurde klar betont.",
+      "exampleEnglish": "This point was clearly emphasized."
+    },
+    {
+      "id": "v22_unterstuetzen",
+      "unitId": "unit_22",
+      "german": "unterstützen",
+      "article": "NONE",
+      "english": "to support / assist",
+      "ipa": "[ˌʊntɐˈʃtʏtsn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Das Projekt wird breit unterstützt.",
+      "exampleEnglish": "The project is broadly supported."
+    },
+    {
+      "id": "v22_bestaetigen",
+      "unitId": "unit_22",
+      "german": "bestätigen",
+      "article": "NONE",
+      "english": "to confirm",
+      "ipa": "[bəˈʃtɛːtɪɡn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Der Bericht wird bestätigt werden müssen.",
+      "exampleEnglish": "The report will have to be confirmed."
+    },
+    {
+      "id": "v22_herstellen",
+      "unitId": "unit_22",
+      "german": "herstellen",
+      "article": "NONE",
+      "english": "to manufacture / produce",
+      "ipa": "[ˈheːɐ̯ˌʃtɛlən]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Hier werden Fahrräder hergestellt.",
+      "exampleEnglish": "Bicycles are produced here."
+    },
+    {
+      "id": "v22_ueberzeugen",
+      "unitId": "unit_22",
+      "german": "überzeugen",
+      "article": "NONE",
+      "english": "to convince",
+      "ipa": "[yːbɐˈtsɔɪ̯ɡn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Die Jury wurde leicht überzeugt.",
+      "exampleEnglish": "The jury was easily convinced."
+    },
+    {
+      "id": "v22_ergebnis",
+      "unitId": "unit_22",
+      "german": "Ergebnis",
+      "article": "DAS",
+      "english": "result / outcome",
+      "ipa": "[ɛɐ̯ˈɡeːpnɪs]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das Ergebnis war erwartet worden.",
+      "exampleEnglish": "The result had been expected.",
+      "plural": "die Ergebnisse"
+    },
+    {
+      "id": "v22_massnahme",
+      "unitId": "unit_22",
+      "german": "Maßnahme",
+      "article": "DIE",
+      "english": "measure / step",
+      "ipa": "[ˈmaːsˌnaːmə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Eine neue Maßnahme wird geprüft.",
+      "exampleEnglish": "A new measure is being examined.",
+      "plural": "die Maßnahmen"
+    },
+    {
+      "id": "v22_beschluss",
+      "unitId": "unit_22",
+      "german": "Beschluss",
+      "article": "DER",
+      "english": "resolution / decision",
+      "ipa": "[bəˈʃlʊs]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Beschluss ist bereits gefasst.",
+      "exampleEnglish": "The resolution has already been passed.",
+      "plural": "die Beschlüsse"
+    },
+    {
+      "id": "v22_sitzung",
+      "unitId": "unit_22",
+      "german": "Sitzung",
+      "article": "DIE",
+      "english": "session / meeting",
+      "ipa": "[ˈzɪtsʊŋ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die Sitzung wurde unterbrochen.",
+      "exampleEnglish": "The meeting was interrupted.",
+      "plural": "die Sitzungen"
+    },
+    {
+      "id": "v22_ausrede",
+      "unitId": "unit_22",
+      "german": "Ausrede",
+      "article": "DIE",
+      "english": "excuse",
+      "ipa": "[ˈaʊ̯sʁeːdə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das ist keine gute Ausrede.",
+      "exampleEnglish": "That is not a good excuse.",
+      "plural": "die Ausreden"
+    },
+    {
+      "id": "v22_lassen",
+      "unitId": "unit_22",
+      "german": "lassen",
+      "article": "NONE",
+      "english": "to let / allow / have done",
+      "ipa": "[ˈlasn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Lass mich bitte ausreden!",
+      "exampleEnglish": "Please let me finish speaking!"
+    },
+    {
+      "id": "v22_ohne_zu",
+      "unitId": "unit_22",
+      "german": "ohne ... zu",
+      "article": "NONE",
+      "english": "without doing",
+      "ipa": "[ˈoːnə tsuː]",
+      "partOfSpeech": "phrase",
+      "exampleGerman": "Er ging, ohne ein Wort zu sagen.",
+      "exampleEnglish": "He left without saying a word."
+    },
+    {
+      "id": "v22_entscheidung",
+      "unitId": "unit_22",
+      "german": "Entscheidung",
+      "article": "DIE",
+      "english": "decision",
+      "ipa": "[ɛntˈʃaɪ̯dʊŋ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die Entscheidung wurde getroffen.",
+      "exampleEnglish": "The decision was made.",
+      "plural": "die Entscheidungen"
+    },
+    {
+      "id": "v23_sei",
+      "unitId": "unit_23",
+      "german": "sei",
+      "article": "NONE",
+      "english": "is (reported speech, Konj. I)",
+      "ipa": "[zaɪ̯]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Er sagte, er sei noch nicht fertig.",
+      "exampleEnglish": "He said he was not ready yet."
+    },
+    {
+      "id": "v23_habe",
+      "unitId": "unit_23",
+      "german": "habe",
+      "article": "NONE",
+      "english": "has (reported speech, Konj. I)",
+      "ipa": "[ˈhaːbə]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Sie sagte, sie habe keine Ahnung.",
+      "exampleEnglish": "She said she had no idea."
+    },
+    {
+      "id": "v23_presse",
+      "unitId": "unit_23",
+      "german": "Presse",
+      "article": "DIE",
+      "english": "press / media",
+      "ipa": "[ˈpʁɛsə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die Presse berichtete ausführlich darüber.",
+      "exampleEnglish": "The press reported extensively on it."
+    },
+    {
+      "id": "v23_meldung",
+      "unitId": "unit_23",
+      "german": "Meldung",
+      "article": "DIE",
+      "english": "news report / bulletin",
+      "ipa": "[ˈmɛldʊŋ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Laut der Meldung komme der Zug später.",
+      "exampleEnglish": "According to the report the train comes later.",
+      "plural": "die Meldungen"
+    },
+    {
+      "id": "v23_wahrheit",
+      "unitId": "unit_23",
+      "german": "Wahrheit",
+      "article": "DIE",
+      "english": "truth",
+      "ipa": "[ˈvaːɐ̯haɪ̯t]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die Wahrheit wurde schließlich bekannt.",
+      "exampleEnglish": "The truth eventually became known.",
+      "plural": "die Wahrheiten"
+    },
+    {
+      "id": "v23_beweis",
+      "unitId": "unit_23",
+      "german": "Beweis",
+      "article": "DER",
+      "english": "proof / evidence",
+      "ipa": "[bəˈvaɪ̯s]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Es gibt einen klaren Beweis.",
+      "exampleEnglish": "There is clear evidence.",
+      "plural": "die Beweise"
+    },
+    {
+      "id": "v23_zufaellig",
+      "unitId": "unit_23",
+      "german": "zufällig",
+      "article": "NONE",
+      "english": "by chance / randomly",
+      "ipa": "[ˈtsuːˌfɛlɪç]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Er sagte, es passiere zufällig.",
+      "exampleEnglish": "He said it happens by chance."
+    },
+    {
+      "id": "v23_uebrigens",
+      "unitId": "unit_23",
+      "german": "übrigens",
+      "article": "NONE",
+      "english": "by the way / incidentally",
+      "ipa": "[ˈyːbʁɪɡn̩s]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Übrigens hat sie gefragt, ob du kommst.",
+      "exampleEnglish": "By the way she asked if you are coming."
+    },
+    {
+      "id": "v23_voellig",
+      "unitId": "unit_23",
+      "german": "völlig",
+      "article": "NONE",
+      "english": "completely / totally",
+      "ipa": "[ˈfœlɪç]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Das sei völlig anders gewesen.",
+      "exampleEnglish": "That had allegedly been completely different."
+    },
+    {
+      "id": "v23_ziemlich",
+      "unitId": "unit_23",
+      "german": "ziemlich",
+      "article": "NONE",
+      "english": "rather / quite",
+      "ipa": "[ˈtsiːmlɪç]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Er meinte, es klinge ziemlich gut.",
+      "exampleEnglish": "He thought it sounded quite good."
+    },
+    {
+      "id": "v23_unbedingt",
+      "unitId": "unit_23",
+      "german": "unbedingt",
+      "article": "NONE",
+      "english": "absolutely / necessarily",
+      "ipa": "[ˈʊnbədɪŋt]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Das ist nicht unbedingt wahr.",
+      "exampleEnglish": "That is not necessarily true."
+    },
+    {
+      "id": "v23_ahnung",
+      "unitId": "unit_23",
+      "german": "Ahnung",
+      "article": "DIE",
+      "english": "idea / clue",
+      "ipa": "[ˈaːnʊŋ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Sie habe keine Ahnung gehabt.",
+      "exampleEnglish": "She allegedly had no idea.",
+      "plural": "die Ahnungen"
+    },
+    {
+      "id": "v23_bezweifeln",
+      "unitId": "unit_23",
+      "german": "bezweifeln",
+      "article": "NONE",
+      "english": "to doubt",
+      "ipa": "[bəˈtsvaɪ̯fl̩n]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Experten bezweifeln diese Aussage.",
+      "exampleEnglish": "Experts doubt this statement."
+    },
+    {
+      "id": "v23_beweisen",
+      "unitId": "unit_23",
+      "german": "beweisen",
+      "article": "NONE",
+      "english": "to prove",
+      "ipa": "[bəˈvaɪ̯zn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Sie hätten es beweisen sollen.",
+      "exampleEnglish": "They should have proved it."
+    },
+    {
+      "id": "v23_aussage",
+      "unitId": "unit_23",
+      "german": "Aussage",
+      "article": "DIE",
+      "english": "statement / testimony",
+      "ipa": "[ˈaʊ̯sˌzaːɡə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ihre Aussage sei eindeutig.",
+      "exampleEnglish": "Her statement is reportedly clear.",
+      "plural": "die Aussagen"
+    },
+    {
+      "id": "v23_berichten",
+      "unitId": "unit_23",
+      "german": "berichten",
+      "article": "NONE",
+      "english": "to report",
+      "ipa": "[bəˈʁɪçtn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Die Zeitung berichtet über das Urteil.",
+      "exampleEnglish": "The newspaper reports on the verdict."
+    },
+    {
+      "id": "v23_bemerken",
+      "unitId": "unit_23",
+      "german": "bemerken",
+      "article": "NONE",
+      "english": "to notice",
+      "ipa": "[bəˈmɛʁkn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Das hätte ich bemerken sollen!",
+      "exampleEnglish": "I should have noticed that!"
+    },
+    {
+      "id": "v23_vermissen",
+      "unitId": "unit_23",
+      "german": "vermissen",
+      "article": "NONE",
+      "english": "to miss (someone/thing)",
+      "ipa": "[fɛɐ̯ˈmɪsn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Er sagte, er vermisse seine Heimat.",
+      "exampleEnglish": "He said he misses his homeland."
+    },
+    {
+      "id": "v24_kunde",
+      "unitId": "unit_24",
+      "german": "Kunde",
+      "article": "DER",
+      "english": "customer (weak noun)",
+      "ipa": "[ˈkʊndə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ich bediene jeden Tag den Kunden.",
+      "exampleEnglish": "I serve the customer every day.",
+      "plural": "die Kunden",
+      "notes": "N-declension: adds -n outside Nom. sg."
+    },
+    {
+      "id": "v24_mensch",
+      "unitId": "unit_24",
+      "german": "Mensch",
+      "article": "DER",
+      "english": "human being (weak noun)",
+      "ipa": "[mɛnʃ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das Vertrauen des Menschen zählt.",
+      "exampleEnglish": "Human trust counts.",
+      "plural": "die Menschen",
+      "notes": "N-declension: -en outside Nom. sg."
+    },
+    {
+      "id": "v24_herr",
+      "unitId": "unit_24",
+      "german": "Herr",
+      "article": "DER",
+      "english": "gentleman / Mr. (weak noun)",
+      "ipa": "[hɛʁ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ich gab dem Herrn den Schlüssel.",
+      "exampleEnglish": "I gave the gentleman the key.",
+      "plural": "die Herren",
+      "notes": "Singular adds -n; plural adds -en."
+    },
+    {
+      "id": "v24_held",
+      "unitId": "unit_24",
+      "german": "Held",
+      "article": "DER",
+      "english": "hero (weak noun)",
+      "ipa": "[hɛlt]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Jeder Film braucht einen Helden.",
+      "exampleEnglish": "Every movie needs a hero.",
+      "plural": "die Helden"
+    },
+    {
+      "id": "v24_loewe",
+      "unitId": "unit_24",
+      "german": "Löwe",
+      "article": "DER",
+      "english": "lion (weak noun)",
+      "ipa": "[ˈløːvə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Zoo füttert den Löwen.",
+      "exampleEnglish": "The zoo feeds the lion.",
+      "plural": "die Löwen"
+    },
+    {
+      "id": "v24_freundschaft",
+      "unitId": "unit_24",
+      "german": "Freundschaft",
+      "article": "DIE",
+      "english": "friendship",
+      "ipa": "[ˈfʁɔɪ̯ntʃaft]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Freundschaft ist mir sehr wichtig.",
+      "exampleEnglish": "Friendship is very important to me.",
+      "plural": "die Freundschaften"
+    },
+    {
+      "id": "v24_einsamkeit",
+      "unitId": "unit_24",
+      "german": "Einsamkeit",
+      "article": "DIE",
+      "english": "loneliness",
+      "ipa": "[ˈaɪ̯nzaːmkaɪ̯t]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Musik hilft gegen Einsamkeit.",
+      "exampleEnglish": "Music helps against loneliness."
+    },
+    {
+      "id": "v24_sehenswuerdigkeit",
+      "unitId": "unit_24",
+      "german": "Sehenswürdigkeit",
+      "article": "DIE",
+      "english": "landmark / sight",
+      "ipa": "[ˈzeːənsvʏʁdɪçkaɪ̯t]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Wien hat unzählige Sehenswürdigkeiten.",
+      "exampleEnglish": "Vienna has countless landmarks.",
+      "plural": "die Sehenswürdigkeiten"
+    },
+    {
+      "id": "v24_erkennbar",
+      "unitId": "unit_24",
+      "german": "erkennbar",
+      "article": "NONE",
+      "english": "recognizable / visible",
+      "ipa": "[ɛɐ̯ˈkɛnbaːɐ̯]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Der Fortschritt ist klar erkennbar.",
+      "exampleEnglish": "The progress is clearly recognizable."
+    },
+    {
+      "id": "v24_glaubwuerdig",
+      "unitId": "unit_24",
+      "german": "glaubwürdig",
+      "article": "NONE",
+      "english": "credible",
+      "ipa": "[ˈɡlaʊ̯pvʏʁdɪç]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Seine Geschichte klingt glaubwürdig.",
+      "exampleEnglish": "His story sounds credible."
+    },
+    {
+      "id": "v24_grossartig",
+      "unitId": "unit_24",
+      "german": "großartig",
+      "article": "NONE",
+      "english": "brilliant / magnificent",
+      "ipa": "[ˈɡʁoːsʔaːɐ̯tɪç]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Das Konzert war einfach großartig!",
+      "exampleEnglish": "The concert was simply brilliant!"
+    },
+    {
+      "id": "v24_hilflos",
+      "unitId": "unit_24",
+      "german": "hilflos",
+      "article": "NONE",
+      "english": "helpless",
+      "ipa": "[ˈhɪlfloːs]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Ohne Karte fühlte er sich hilflos.",
+      "exampleEnglish": "Without a map he felt helpless."
+    },
+    {
+      "id": "v24_egal",
+      "unitId": "unit_24",
+      "german": "egal",
+      "article": "NONE",
+      "english": "doesn't matter (Dat. + egal)",
+      "ipa": "[eˈɡaːl]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Das ist mir völlig egal.",
+      "exampleEnglish": "I don't care about that at all."
+    },
+    {
+      "id": "v24_ach_so",
+      "unitId": "unit_24",
+      "german": "ach so",
+      "article": "NONE",
+      "english": "oh I see",
+      "ipa": "[ax zoː]",
+      "partOfSpeech": "phrase",
+      "exampleGerman": "Ach so, jetzt verstehe ich das!",
+      "exampleEnglish": "Oh I see, now I understand that!"
+    },
+    {
+      "id": "v24_naja",
+      "unitId": "unit_24",
+      "german": "naja",
+      "article": "NONE",
+      "english": "well / oh well",
+      "ipa": "[naˈja]",
+      "partOfSpeech": "interjection",
+      "exampleGerman": "Naja, beim nächsten Mal klappt es!",
+      "exampleEnglish": "Oh well, next time it'll work!"
+    },
+    {
+      "id": "v24_doch",
+      "unitId": "unit_24",
+      "german": "doch",
+      "article": "NONE",
+      "english": "yes indeed (contradicts neg.)",
+      "ipa": "[dɔx]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Du lernst nicht gern? — Doch!",
+      "exampleEnglish": "You don't like studying? — Yes I do!"
+    },
+    {
+      "id": "v24_zerlegen",
+      "unitId": "unit_24",
+      "german": "zerlegen",
+      "article": "NONE",
+      "english": "to disassemble / break apart",
+      "ipa": "[tsɛɐ̯ˈleːɡn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Wir zerlegen das Problem in Schritte.",
+      "exampleEnglish": "We break the problem into steps."
+    },
+    {
+      "id": "v24_katzensprung",
+      "unitId": "unit_24",
+      "german": "Katzensprung",
+      "article": "DER",
+      "english": "stone's throw (idiom)",
+      "ipa": "[ˈkatsn̩ʃpʁʊŋ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Bis zum Bahnhof ist es ein Katzensprung.",
+      "exampleEnglish": "It's a stone's throw to the station.",
+      "plural": "die Katzensprünge"
+    }
+  ],
+  "grammarGuides": [
+    {
+      "unitId": "unit_22",
+      "title": "Passiv & Fachsprache — Guidebook",
+      "objectives": [
+        "Contrast process passive (werden) with state passive (sein)",
+        "Form Perfekt passive (ist ... worden) and modal/future passive chains",
+        "Use um...zu, ohne...zu, impersonal 'man', and 'lassen' smoothly"
+      ],
+      "explanationBlocks": [
+        "German Vorgangspassiv (process passive) uses 'werden + Past Participle' (Der Kaffee wird gemacht = is being made). Zustandspassiv (state passive) uses 'sein + Past Participle' (Der Kaffee ist gemacht = is already made / ready).",
+        "In Perfekt and Plusquamperfekt passive, always drop 'ge-' from geworden → 'worden' and use 'sein': 'Das Problem ist geklärt worden.' In modal/future passive stacks, German reverses English order at the end: 'wird bestätigt werden müssen' (will have to be confirmed)."
+      ],
+      "tables": [
+        {
+          "title": "Complete German Passive Matrix",
+          "caption": "Never substitute 'hat' or 'geworden' in passive perfect constructions.",
+          "headers": [
+            "Tense / Mood",
+            "German Pattern",
+            "Example"
+          ],
+          "rows": [
+            [
+              "Present Process",
+              "wird + P.II",
+              "Der Text wird übersetzt."
+            ],
+            [
+              "Simple Past",
+              "wurde + P.II",
+              "Die Sitzung wurde unterbrochen."
+            ],
+            [
+              "Perfekt Passive",
+              "ist + P.II + worden",
+              "Der Fehler ist verhindert worden."
+            ],
+            [
+              "Pluperfect Passive",
+              "war + P.II + worden",
+              "Das Ergebnis war erwartet worden."
+            ],
+            [
+              "State Passive",
+              "ist + P.II",
+              "Das Badezimmer ist besetzt."
+            ],
+            [
+              "Future + Modal",
+              "wird + P.II + werden + Modal",
+              "Es wird geprüft werden müssen."
+            ]
+          ]
+        }
+      ],
+      "keyExamples": [
+        {
+          "german": "Lass mich ausreden, ohne mich zu unterbrechen!",
+          "english": "Let me finish speaking without interrupting me!",
+          "note": "lassen + ohne ... zu."
+        },
+        {
+          "german": "Die Ware wird in München hergestellt.",
+          "english": "The goods are manufactured in Munich.",
+          "note": "Separable participle: hergestellt."
+        }
+      ]
+    },
+    {
+      "unitId": "unit_23",
+      "title": "Konjunktiv I & II — Guidebook",
+      "objectives": [
+        "Use Konjunktiv II in the past (hätte gewusst / wäre gegangen) and double infinitive (hätte gehen sollen)",
+        "Distinguish Konjunktiv I reported speech (er sei, sie habe, es werde) in news & journalism",
+        "Switch cleanly to Konjunktiv II when Konjunktiv I matches the indicative"
+      ],
+      "explanationBlocks": [
+        "Konjunktiv I is the hallmark of C1 journalism and objective reporting: drop -en from the stem and add -e, -est, -e, -en, -et, -en (sein: ich sei, du seist, er sei, wir seien). If Konjunktiv I looks identical to the indicative (e.g., 'sie kommen'), substitute Konjunktiv II ('sie kämen' / 'würden kommen').",
+        "For unreal past regrets, use 'hätte/wäre + Past Participle' (Wenn ich das gewusst hätte...). With modal verbs, use the double infinitive: 'hätte + Infinitive + Modal Infinitive' (Ich hätte es wissen sollen — I should have known it)."
+      ],
+      "tables": [
+        {
+          "title": "Konjunktiv I vs. Konjunktiv II Reference",
+          "caption": "Know whether you are reporting someone else's claim or imagining an unreal past.",
+          "headers": [
+            "Mood",
+            "Primary Use",
+            "Example"
+          ],
+          "rows": [
+            [
+              "Konjunktiv I (sei/habe)",
+              "Reported speech (press)",
+              "Er sagte, er sei noch nicht da."
+            ],
+            [
+              "Konj. II Present",
+              "Polite / unreal present",
+              "Wenn ich Zeit hätte, ginge ich mit."
+            ],
+            [
+              "Konj. II Past",
+              "Unreal past regrets",
+              "Wenn ich das gewusst hätte, wäre ich geblieben."
+            ],
+            [
+              "Konj. II Double Inf.",
+              "Should/could have done",
+              "Ich hätte den Vertrag lesen sollen."
+            ]
+          ]
+        }
+      ],
+      "keyExamples": [
+        {
+          "german": "Sie meinte, das Ergebnis sei völlig eindeutig.",
+          "english": "She remarked that the result was allegedly completely clear.",
+          "note": "Classic newsroom Konjunktiv I."
+        },
+        {
+          "german": "Er hätte es beweisen können.",
+          "english": "He could have proved it.",
+          "note": "Modal double infinitive."
+        }
+      ]
+    },
+    {
+      "unitId": "unit_24",
+      "title": "Wortbildung & Redewendungen — Guidebook",
+      "objectives": [
+        "Predict meaning and gender from prefixes (ver-, zer-, ent-, be-) and suffixes (-heit/-keit/-ung/-bar/-los)",
+        "Apply N-declension endings (-n/-en) to weak masculine nouns (den Kunden, des Menschen)",
+        "Use native fillers and idioms (doch, egal, naja, tja, ach so, Die Daumen drücken, Stimmt so)"
+      ],
+      "explanationBlocks": [
+        "German builds thousands of words transparently. Learn core suffixes (-heit/-keit/-ung/-schaft → always feminine die; -bar/-los/-lich/-ig → adjectives) and prefixes (zer- = shatter, ent- = away/remove, be- = make transitive, ver- = change/go wrong).",
+        "Weak masculine nouns (N-declension: der Mensch, Kunde, Bär, Held, Löwe, Herr) add -(e)n in Accusative, Dative, and Genitive singular as well as plural (exception: der Name → des Namens). Finally, native fluency shines through particles like doch, egal, naja, tja, and ach so plus idioms like 'ein Katzensprung' and 'Die Daumen drücken'."
+      ],
+      "tables": [
+        {
+          "title": "N-Declension Weak Masculine Noun Pattern",
+          "caption": "Add -(e)n everywhere except Nominative singular.",
+          "headers": [
+            "Case",
+            "der Mensch",
+            "der Kunde",
+            "der Herr"
+          ],
+          "rows": [
+            [
+              "Nominative Sg.",
+              "der Mensch",
+              "der Kunde",
+              "der Herr"
+            ],
+            [
+              "Accusative Sg.",
+              "den Menschen",
+              "den Kunden",
+              "den Herrn"
+            ],
+            [
+              "Dative Sg.",
+              "dem Menschen",
+              "dem Kunden",
+              "dem Herrn"
+            ],
+            [
+              "Genitive Sg.",
+              "des Menschen",
+              "des Kunden",
+              "des Herrn"
+            ]
+          ]
+        }
+      ],
+      "keyExamples": [
+        {
+          "german": "Das ist mir völlig egal.",
+          "english": "I don't care about that at all.",
+          "note": "Dative pronoun + egal."
+        },
+        {
+          "german": "Stimmt so — schönen Tag noch!",
+          "english": "Keep the change — have a great day!",
+          "note": "Essential German tipping phrase."
+        }
+      ]
+    }
+  ],
+  "stories": [
+    {
+      "id": "story_u22",
+      "titleGerman": "Der Beschluss im Stadtrat",
+      "titleEnglish": "The City Council Resolution",
+      "setting": "Press briefing inside Munich's historic Rathaus after a transport vote",
+      "xpReward": 45,
+      "lines": [
+        {
+          "speaker": "Sprecherin",
+          "german": "Nach langer Debatte ist der neue Fahrradplan endlich beschlossen worden.",
+          "english": "After a long debate the new cycling plan has finally been passed.",
+          "grammarNote": "Perfekt passive: ist ... beschlossen worden."
+        },
+        {
+          "speaker": "Reporter",
+          "german": "Wann wird die erste Maßnahme umgesetzt werden können?",
+          "english": "When will the first measure be able to be implemented?",
+          "grammarNote": "Future modal passive cluster."
+        },
+        {
+          "speaker": "Sprecherin",
+          "german": "Alle Details werden morgen veröffentlicht, ohne den Verkehr zu blockieren.",
+          "english": "All details will be published tomorrow without blocking traffic."
+        }
+      ],
+      "questions": [
+        {
+          "question": "What happened to the new cycling plan?",
+          "options": [
+            "It was rejected",
+            "It was passed",
+            "It was forgotten"
+          ],
+          "correctIndex": 1,
+          "explanation": "'ist ... endlich beschlossen worden'."
+        },
+        {
+          "question": "Which passive marker corresponds to English 'has been'?",
+          "options": [
+            "geworden",
+            "worden",
+            "gemacht"
+          ],
+          "correctIndex": 1,
+          "explanation": "Always use 'worden' (without ge-) in passive."
+        }
+      ],
+      "unitId": "unit_22",
+      "packId": "pack_c1_master"
+    },
+    {
+      "id": "story_u23",
+      "titleGerman": "Nach der Pressekonferenz",
+      "titleEnglish": "After the Press Conference",
+      "setting": "A newsroom editor double-checking quotes before deadline in Berlin",
+      "xpReward": 45,
+      "lines": [
+        {
+          "speaker": "Redakteur",
+          "german": "Was hat der Sprecher über die Verspätung gesagt?",
+          "english": "What did the spokesperson say about the delay?"
+        },
+        {
+          "speaker": "Journalistin",
+          "german": "Er betonte, man habe den Fehler schon gefunden und die Lage sei stabil.",
+          "english": "He emphasized that they had already found the error and the situation was stable.",
+          "grammarNote": "Both habe and sei mark reported speech."
+        },
+        {
+          "speaker": "Redakteur",
+          "german": "Wir hätten die Frage trotzdem früher stellen sollen!",
+          "english": "We should have asked the question earlier anyway!",
+          "grammarNote": "Double infinitive: hätten ... stellen sollen."
+        }
+      ],
+      "questions": [
+        {
+          "question": "What did the spokesperson claim about the situation?",
+          "options": [
+            "It is critical",
+            "It is stable",
+            "No one knows"
+          ],
+          "correctIndex": 1,
+          "explanation": "'die Lage sei stabil'."
+        },
+        {
+          "question": "What does the editor regret?",
+          "options": [
+            "Not asking earlier",
+            "Publishing too late",
+            "Missing the train"
+          ],
+          "correctIndex": 0,
+          "explanation": "'hätten die Frage trotzdem früher stellen sollen'."
+        }
+      ],
+      "unitId": "unit_23",
+      "packId": "pack_c1_master"
+    },
+    {
+      "id": "story_u24",
+      "titleGerman": "Meisterstück in Wien",
+      "titleEnglish": "Masterpiece in Vienna",
+      "setting": "Celebrating reaching C1 fluency with a friend over Sachertorte",
+      "xpReward": 50,
+      "lines": [
+        {
+          "speaker": "Nadia",
+          "german": "Nicht zu fassen! Du hast die C1-Prüfung bestanden — das ist großartig!",
+          "english": "Unbelievable! You passed the C1 exam — that is brilliant!"
+        },
+        {
+          "speaker": "Sam",
+          "german": "Naja, ohne deine Hilfe wäre ich manchmal hilflos gewesen.",
+          "english": "Well, without your help I would sometimes have been helpless.",
+          "grammarNote": "Suffix -los + past Konjunktiv II."
+        },
+        {
+          "speaker": "Nadia",
+          "german": "Ach so, stell dein Licht nicht unter den Scheffel! Jetzt ist es nur noch ein Katzensprung bis zur Muttersprachler-Routine.",
+          "english": "Oh come on, don't be so modest! Now it's just a stone's throw to native-level flow."
+        }
+      ],
+      "questions": [
+        {
+          "question": "What milestone did Sam just reach?",
+          "options": [
+            "A1 test",
+            "C1 exam",
+            "Driver's license"
+          ],
+          "correctIndex": 1,
+          "explanation": "Nadia congratulates him on passing the C1 exam."
+        },
+        {
+          "question": "What does 'ein Katzensprung' signify?",
+          "options": [
+            "A mistake",
+            "A short distance / easy last step",
+            "A loud noise"
+          ],
+          "correctIndex": 1,
+          "explanation": "It means 'a stone's throw away'."
+        }
+      ],
+      "unitId": "unit_24",
+      "packId": "pack_c1_master"
+    }
+  ],
+  "radioEpisodes": [
+    {
+      "id": "radio_u22",
+      "unitId": "unit_22",
+      "packId": "pack_c1_master",
+      "titleGerman": "Klar & sachlich im Passiv",
+      "titleEnglish": "Clear & Objective in Passive",
+      "hostName": "Tobias",
+      "topic": "Passive & Formal Style",
+      "cefrLevel": "C1",
+      "durationMinutes": 5,
+      "xpReward": 45,
+      "lines": [
+        {
+          "speaker": "Tobias",
+          "isHost": true,
+          "german": "In Nachrichten und Verträgen hört man ständig Passivformen mit werden und worden.",
+          "english": "In news and contracts you constantly hear passive forms with werden and worden.",
+          "grammarNote": null
+        },
+        {
+          "speaker": "Expertin",
+          "isHost": false,
+          "german": "Genau — dadurch steht die Handlung im Mittelpunkt und nicht die Person.",
+          "english": "Exactly — that puts the action center stage instead of the person.",
+          "grammarNote": null
+        }
+      ],
+      "checkpoints": [
+        {
+          "question": "Why is passive voice favored in news and contracts?",
+          "options": [
+            "It focuses on the action rather than the actor",
+            "It avoids verbs",
+            "It replaces adjectives"
+          ],
+          "correctIndex": 0,
+          "explanation": "The expert says 'steht die Handlung im Mittelpunkt'."
+        }
+      ]
+    },
+    {
+      "id": "radio_u23",
+      "unitId": "unit_23",
+      "packId": "pack_c1_master",
+      "titleGerman": "Zwischen Fakt & Zitat",
+      "titleEnglish": "Between Fact & Quote",
+      "hostName": "Mila",
+      "topic": "Konjunktiv I & II",
+      "cefrLevel": "C1",
+      "durationMinutes": 5,
+      "xpReward": 45,
+      "lines": [
+        {
+          "speaker": "Mila",
+          "isHost": true,
+          "german": "Sobald jemand in den Nachrichten sagt 'er sei gekommen', wissen Sie: Das ist ein Zitat!",
+          "english": "As soon as someone on the news says 'er sei gekommen', you know: it's a quote!",
+          "grammarNote": "Konjunktiv I marks indirect speech."
+        },
+        {
+          "speaker": "Lukas",
+          "isHost": false,
+          "german": "Und wenn wir etwas bereuen, nutzen wir den Doppelinfinitiv: Ich hätte es wissen sollen!",
+          "english": "And when we regret something, we use the double infinitive: I should have known!",
+          "grammarNote": null
+        }
+      ],
+      "checkpoints": [
+        {
+          "question": "What does 'er sei gekommen' signal?",
+          "options": [
+            "Speaker's own eyewitness claim",
+            "Indirect/reported speech",
+            "Imperative"
+          ],
+          "correctIndex": 1,
+          "explanation": "Konjunktiv I marks reported speech."
+        }
+      ]
+    },
+    {
+      "id": "radio_u24",
+      "unitId": "unit_24",
+      "packId": "pack_c1_master",
+      "titleGerman": "Wie Muttersprachler klingen",
+      "titleEnglish": "Sounding Like a Native",
+      "hostName": "Tobias",
+      "topic": "Particles & Idioms",
+      "cefrLevel": "C1",
+      "durationMinutes": 5,
+      "xpReward": 45,
+      "lines": [
+        {
+          "speaker": "Tobias",
+          "isHost": true,
+          "german": "Mit kurzen Wörtern wie doch, naja, tja und ach so wirkt Deutsch sofort lebendig.",
+          "english": "With short words like doch, naja, tja and ach so German immediately sounds alive.",
+          "grammarNote": null
+        },
+        {
+          "speaker": "Mila",
+          "isHost": false,
+          "german": "Und mein Lieblingsausdruck für Trinkgeld? Ganz schlicht: Stimmt so!",
+          "english": "And my favorite expression for tipping? Quite simply: Keep the change!",
+          "grammarNote": null
+        }
+      ],
+      "checkpoints": [
+        {
+          "question": "What does 'Stimmt so!' mean when paying?",
+          "options": [
+            "Wrong bill",
+            "Keep the change",
+            "Card please"
+          ],
+          "correctIndex": 1,
+          "explanation": "Mila calls it her favorite tipping phrase."
+        }
+      ]
+    }
+  ],
+  "videoLessons": [
+    {
+      "id": "video_c1_passive",
+      "unitId": "unit_22",
+      "packId": "pack_c1_master",
+      "titleGerman": "Nachhaltige Entscheidungen",
+      "titleEnglish": "Sustainable Decisions",
+      "city": "Berlin",
+      "cefrLevel": "C1",
+      "durationSeconds": 12,
+      "assetVideoFile": "vid_career_interview.mp4",
+      "accentColorKey": "plum",
+      "xpReward": 45,
+      "cues": [
+        {
+          "startMs": 0,
+          "endMs": 4000,
+          "speaker": "Sprecher",
+          "german": "Viele Maßnahmen sind bereits erfolgreich umgesetzt worden.",
+          "english": "Many measures have already been successfully implemented.",
+          "ipa": "[zɪnt bəˈʁaɪ̯ts ˈʊmɡəzɛtst ˈvɔʁdn̩]",
+          "keyVocabNote": "Perfekt passive"
+        },
+        {
+          "startMs": 4000,
+          "endMs": 8000,
+          "speaker": "Sprecherin",
+          "german": "Dennoch muss die Infrastruktur weiter verbessert werden.",
+          "english": "Nevertheless the infrastructure must be improved further.",
+          "ipa": "[mʊs ˈvaɪ̯tɐ fɛɐ̯ˈbɛsɐt ˈveːɐ̯dn̩]",
+          "keyVocabNote": "Modal passive"
+        },
+        {
+          "startMs": 8000,
+          "endMs": 12000,
+          "speaker": "Sprecher",
+          "german": "Die Zukunft wird heute gestaltet — ohne Zeit zu verlieren.",
+          "english": "The future is shaped today — without losing time.",
+          "ipa": "[ˈoːnə tsaɪ̯t tsuː fɛɐ̯ˈliːʁən]",
+          "keyVocabNote": "ohne ... zu"
+        }
+      ],
+      "checkpoints": [
+        {
+          "triggerMs": 8000,
+          "question": "Which word completes 'sind umgesetzt ___'?",
+          "options": [
+            "geworden",
+            "worden",
+            "wird"
+          ],
+          "correctIndex": 1,
+          "explanation": "Passive Perfekt always uses 'worden'."
+        }
+      ]
+    },
+    {
+      "id": "video_c1_konjunktiv",
+      "unitId": "unit_23",
+      "packId": "pack_c1_master",
+      "titleGerman": "Stimmen der Forschung",
+      "titleEnglish": "Voices of Research",
+      "city": "Heidelberg",
+      "cefrLevel": "C1",
+      "durationSeconds": 12,
+      "assetVideoFile": "vid_konjunktiv_debate.mp4",
+      "accentColorKey": "plum",
+      "xpReward": 45,
+      "cues": [
+        {
+          "startMs": 0,
+          "endMs": 4000,
+          "speaker": "Sprecherin",
+          "german": "Die Studie betonte, die Methode sei deutlich schneller.",
+          "english": "The study emphasized the method was allegedly much faster.",
+          "ipa": "[diː meˈtoːdə zaɪ̯]",
+          "keyVocabNote": "Konjunktiv I"
+        },
+        {
+          "startMs": 4000,
+          "endMs": 8000,
+          "speaker": "Sprecher",
+          "german": "Ohne internationale Hilfe hätte man das nie erreichen können.",
+          "english": "Without international help one could never have achieved that.",
+          "ipa": "[ˈhɛtə man das niː]",
+          "keyVocabNote": "Double infinitive"
+        },
+        {
+          "startMs": 8000,
+          "endMs": 12000,
+          "speaker": "Sprecherin",
+          "german": "Das wäre ein großer Schritt für die Wissenschaft!",
+          "english": "That would be a major step for science!",
+          "ipa": "[das ˈvɛːʁə aɪ̯n ˈɡʁoːsɐ ʃʁɪt]",
+          "keyVocabNote": "Konjunktiv II"
+        }
+      ],
+      "checkpoints": [
+        {
+          "triggerMs": 8000,
+          "question": "Which verb marks Konjunktiv I reported speech?",
+          "options": [
+            "ist",
+            "sei",
+            "wäre"
+          ],
+          "correctIndex": 1,
+          "explanation": "'sei' is the classic 3rd-person singular Konjunktiv I."
+        }
+      ]
+    }
+  ]
+}

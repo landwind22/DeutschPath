@@ -1,0 +1,548 @@
+package com.deutschpath.app.ui.radio
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Radio
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.deutschpath.core.domain.repository.CurriculumRepository
+import com.deutschpath.core.domain.repository.ProgressRepository
+import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
+import com.deutschpath.core.model.RadioEpisode
+import com.deutschpath.core.model.TtsEvent
+import com.deutschpath.core.model.TtsSpeed
+import com.deutschpath.core.ui.components.ExpressiveProgressBar
+import com.deutschpath.core.ui.theme.LocalDeutschPathColors
+import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
+import javax.inject.Inject
+import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class RadioEpisodeUiState(
+    val episode: RadioEpisode? = null,
+    val isCompleted: Boolean = false,
+    val activeLineIndex: Int = 0,
+    val isAutoPlaying: Boolean = false,
+    val speed: TtsSpeed = TtsSpeed.NORMAL,
+    val showTranslations: Boolean = true,
+    val audioError: String? = null,
+)
+
+@HiltViewModel
+class RadioEpisodeViewModel @Inject constructor(
+    private val curriculumRepository: CurriculumRepository,
+    private val progressRepository: ProgressRepository,
+    private val ttsEngine: SpeechSynthesizerEngine,
+) : ViewModel() {
+
+    private val _uiState = MutableStateFlow(RadioEpisodeUiState())
+    val uiState: StateFlow<RadioEpisodeUiState> = _uiState.asStateFlow()
+
+    private var loadJob: Job? = null
+    private var autoAdvanceJob: Job? = null
+    private var loadedEpisodeId: String? = null
+    private var expectingCompletion = false
+    private var isCompleting = false
+
+    init {
+        viewModelScope.launch {
+            ttsEngine.events.collect { event ->
+                when (event) {
+                    is TtsEvent.Completed -> if (expectingCompletion && _uiState.value.isAutoPlaying) {
+                        expectingCompletion = false
+                        scheduleNextAutoLine()
+                    }
+                    is TtsEvent.Failed -> {
+                        expectingCompletion = false
+                        autoAdvanceJob?.cancel()
+                        _uiState.update { it.copy(isAutoPlaying = false, audioError = event.message) }
+                    }
+                }
+            }
+        }
+    }
+
+    fun load(episodeId: String) {
+        if (loadedEpisodeId != episodeId) {
+            loadedEpisodeId = episodeId
+            stopAudio()
+            _uiState.update { it.copy(activeLineIndex = 0, audioError = null) }
+        }
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            combine(
+                curriculumRepository.observeRadioEpisode(episodeId),
+                progressRepository.observeCompletedRadioIds(),
+            ) { ep, doneIds ->
+                ep to (episodeId in doneIds)
+            }.collect { (ep, done) ->
+                _uiState.update { it.copy(episode = ep, isCompleted = done) }
+            }
+        }
+    }
+
+    private fun scheduleNextAutoLine() {
+        autoAdvanceJob?.cancel()
+        autoAdvanceJob = viewModelScope.launch {
+            delay(350L)
+            val state = _uiState.value
+            val episode = state.episode ?: return@launch
+            if (!state.isAutoPlaying) return@launch
+            val nextIdx = state.activeLineIndex + 1
+            if (nextIdx < episode.lines.size) {
+                expectingCompletion = true
+                _uiState.update { it.copy(activeLineIndex = nextIdx, audioError = null) }
+                ttsEngine.speak(episode.lines[nextIdx].german, state.speed)
+            } else {
+                expectingCompletion = false
+                _uiState.update { it.copy(isAutoPlaying = false) }
+            }
+        }
+    }
+
+    fun toggleAutoPlay() {
+        val state = _uiState.value
+        val episode = state.episode ?: return
+        if (state.isAutoPlaying) {
+            stopAudio()
+        } else {
+            autoAdvanceJob?.cancel()
+            val startIdx = if (state.activeLineIndex in episode.lines.indices) state.activeLineIndex else 0
+            expectingCompletion = true
+            _uiState.update { it.copy(isAutoPlaying = true, activeLineIndex = startIdx, audioError = null) }
+            ttsEngine.speak(episode.lines[startIdx].german, state.speed)
+        }
+    }
+
+    fun playLine(index: Int) {
+        val state = _uiState.value
+        val episode = state.episode ?: return
+        if (index !in episode.lines.indices) return
+        autoAdvanceJob?.cancel()
+        expectingCompletion = false
+        _uiState.update { it.copy(activeLineIndex = index, isAutoPlaying = false, audioError = null) }
+        ttsEngine.speak(episode.lines[index].german, state.speed)
+    }
+
+    fun stepLine(delta: Int) {
+        val state = _uiState.value
+        val episode = state.episode ?: return
+        if (episode.lines.isEmpty()) return
+        val next = (state.activeLineIndex + delta).coerceIn(0, episode.lines.lastIndex)
+        playLine(next)
+    }
+
+    fun setSpeed(speed: TtsSpeed) {
+        _uiState.update { it.copy(speed = speed) }
+    }
+
+    fun toggleTranslations() {
+        _uiState.update { it.copy(showTranslations = !it.showTranslations) }
+    }
+
+    fun stopAudio() {
+        autoAdvanceJob?.cancel()
+        expectingCompletion = false
+        _uiState.update { it.copy(isAutoPlaying = false) }
+        ttsEngine.stop()
+    }
+
+    override fun onCleared() {
+        stopAudio()
+    }
+
+    fun completeEpisode(onDone: () -> Unit) {
+        val current = _uiState.value.episode ?: return
+        if (isCompleting) return
+        isCompleting = true
+        stopAudio()
+        viewModelScope.launch {
+            try {
+                progressRepository.recordRadioCompletion(
+                    episodeId = current.id,
+                    xpEarned = current.xpReward,
+                    epochDay = LocalDate.now().toEpochDay(),
+                )
+                onDone()
+            } catch (ce: CancellationException) {
+                isCompleting = false
+                throw ce
+            } catch (e: Exception) {
+                isCompleting = false
+                _uiState.update { it.copy(audioError = e.message ?: "Could not save completion.") }
+            }
+        }
+    }
+}
+
+@Composable
+fun RadioEpisodeRoute(
+    episodeId: String,
+    onBack: () -> Unit,
+    viewModel: RadioEpisodeViewModel = hiltViewModel(),
+) {
+    LaunchedEffect(episodeId) { viewModel.load(episodeId) }
+    DisposableEffect(Unit) {
+        onDispose { viewModel.stopAudio() }
+    }
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    RadioEpisodeScreen(
+        state = state,
+        onBack = onBack,
+        onTogglePlay = viewModel::toggleAutoPlay,
+        onPrevLine = { viewModel.stepLine(-1) },
+        onNextLine = { viewModel.stepLine(1) },
+        onTapLine = viewModel::playLine,
+        onSelectSpeed = viewModel::setSpeed,
+        onToggleTranslations = viewModel::toggleTranslations,
+        onComplete = { viewModel.completeEpisode(onBack) },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RadioEpisodeScreen(
+    state: RadioEpisodeUiState,
+    onBack: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onPrevLine: () -> Unit,
+    onNextLine: () -> Unit,
+    onTapLine: (Int) -> Unit,
+    onSelectSpeed: (TtsSpeed) -> Unit,
+    onToggleTranslations: () -> Unit,
+    onComplete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val episode = state.episode
+    val semantic = LocalDeutschPathColors.current
+    val pickedAnswers = rememberSaveable(
+        episode?.id,
+        saver = listSaver<SnapshotStateMap<Int, Int>, Int>(
+            save = { map -> map.entries.flatMap { (k, v) -> listOf(k, v) } },
+            restore = { saved ->
+                mutableStateMapOf<Int, Int>().apply {
+                    saved.chunked(2).forEach { pair ->
+                        if (pair.size == 2) put(pair[0], pair[1])
+                    }
+                }
+            },
+        ),
+    ) { mutableStateMapOf() }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(episode?.titleGerman ?: "DeutschRadio", style = MaterialTheme.typography.titleMedium)
+                        episode?.let {
+                            Text(
+                                "Host: ${it.hostName} · ${it.cefrLevel.code}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                },
+                navigationIcon = {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    IconButton(
+                        onClick = onToggleTranslations,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Translate,
+                            contentDescription = if (state.showTranslations) "Hide translations" else "Show translations",
+                        )
+                    }
+                },
+            )
+        },
+        modifier = modifier,
+    ) { padding ->
+        if (episode == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Loading DeutschRadio episode...", style = MaterialTheme.typography.bodyMedium)
+            }
+            return@Scaffold
+        }
+
+        val totalLines = episode.lines.size.coerceAtLeast(1)
+        val progress = ((state.activeLineIndex + 1).toFloat() / totalLines).coerceIn(0f, 1f)
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(Icons.Rounded.Radio, contentDescription = null, modifier = Modifier.size(28.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(episode.titleEnglish, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "${episode.topic} · ~${episode.estimatedMinutes} min",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                        ExpressiveProgressBar(progress = progress, modifier = Modifier.fillMaxWidth())
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(
+                                onClick = onPrevLine,
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            ) {
+                                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous line")
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            FilledTonalButton(
+                                onClick = onTogglePlay,
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) {
+                                Icon(if (state.isAutoPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text(if (state.isAutoPlaying) "Pause Show" else "Play Show")
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            IconButton(
+                                onClick = onNextLine,
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            ) {
+                                Icon(Icons.Rounded.SkipNext, contentDescription = "Next line")
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TtsSpeed.entries.forEach { spd ->
+                                FilterChip(
+                                    selected = state.speed == spd,
+                                    onClick = { onSelectSpeed(spd) },
+                                    label = { Text(spd.label) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            state.audioError?.let { err ->
+                item {
+                    Surface(
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(err, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
+                    }
+                }
+            }
+
+            itemsIndexed(episode.lines, key = { idx, _ -> "line_$idx" }) { idx, line ->
+                val isActive = idx == state.activeLineIndex
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = when {
+                        isActive -> MaterialTheme.colorScheme.secondaryContainer
+                        line.isHost -> MaterialTheme.colorScheme.surfaceContainerHigh
+                        else -> MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                    border = BorderStroke(
+                        width = if (isActive) 2.dp else 1.dp,
+                        color = if (isActive) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outlineVariant,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onTapLine(idx) },
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (line.isHost) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = if (line.isHost) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            ) {
+                                Text(
+                                    if (line.isHost) "${line.speaker} (Host)" else line.speaker,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
+                            Icon(
+                                Icons.AutoMirrored.Rounded.VolumeUp,
+                                contentDescription = "Play ${line.speaker}",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Text(line.german, style = MaterialTheme.typography.bodyLarge, fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal)
+                        if (state.showTranslations) {
+                            Text(line.english, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        line.focusNote?.let { note ->
+                            Text("Focus: $note", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                        }
+                    }
+                }
+            }
+
+            if (episode.checkpoints.isNotEmpty()) {
+                item {
+                    Text("Listening Check", style = MaterialTheme.typography.titleLarge)
+                }
+                episode.checkpoints.forEachIndexed { qIdx, q ->
+                    item(key = "radio_q_$qIdx") {
+                        val optionOrder = remember(episode.id, qIdx) {
+                            q.options.indices.shuffled(Random("${episode.id}_$qIdx".hashCode()))
+                        }
+                        Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(q.question, style = MaterialTheme.typography.titleSmall)
+                                optionOrder.forEach { optIdx ->
+                                    val opt = q.options[optIdx]
+                                    val isSelected = pickedAnswers[qIdx] == optIdx
+                                    OutlinedButton(
+                                        onClick = { pickedAnswers[qIdx] = optIdx },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .defaultMinSize(minHeight = 48.dp),
+                                    ) {
+                                        Text(
+                                            text = opt,
+                                            color = when {
+                                                isSelected && optIdx == q.correctIndex -> semantic.success
+                                                isSelected -> MaterialTheme.colorScheme.error
+                                                else -> MaterialTheme.colorScheme.onSurface
+                                            },
+                                        )
+                                    }
+                                }
+                                if (pickedAnswers[qIdx] != null) {
+                                    Text(q.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Button(
+                    onClick = onComplete,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 52.dp),
+                ) {
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (state.isCompleted) {
+                            "Re-listen complete (+${ProgressRepository.REPLAY_MEDIA_XP} XP)"
+                        } else {
+                            "Complete Episode (+${episode.xpReward} XP)"
+                        },
+                    )
+                }
+            }
+        }
+    }
+}

@@ -1,5 +1,6 @@
 package com.deutschpath.core.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -30,6 +31,9 @@ data class UnitEntity(
     val objectivesJson: String,
     val hasGuidebook: Boolean,
     val storyId: String?,
+    val radioId: String? = null,
+    val videoId: String? = null,
+    val roleplayId: String? = null,
 )
 
 @Entity(
@@ -83,11 +87,35 @@ data class GrammarGuideEntity(
 
 @Entity(
     tableName = "stories",
-    indices = [Index("unitId")],
+    indices = [Index("unitId"), Index("packId")],
 )
 data class StoryEntity(
     @PrimaryKey val id: String,
     val unitId: String,
+    @ColumnInfo(defaultValue = "'pack_a1_core'")
+    val packId: String = "pack_a1_core",
+    val payloadJson: String,
+)
+
+@Entity(
+    tableName = "radio_episodes",
+    indices = [Index("unitId"), Index("packId")],
+)
+data class RadioEpisodeEntity(
+    @PrimaryKey val id: String,
+    val unitId: String,
+    val packId: String,
+    val payloadJson: String,
+)
+
+@Entity(
+    tableName = "video_lessons",
+    indices = [Index("unitId"), Index("packId")],
+)
+data class VideoLessonEntity(
+    @PrimaryKey val id: String,
+    val unitId: String,
+    val packId: String,
     val payloadJson: String,
 )
 
@@ -145,6 +173,8 @@ data class UserStatsEntity(
     val heartsRemaining: Int = 5,
     val bestSpeakingScore: Int = 0,
     val storiesCompleted: Int = 0,
+    @ColumnInfo(defaultValue = "0")
+    val matchBlitzBestScore: Int = 0,
 )
 
 @Entity(tableName = "story_completions")
@@ -152,6 +182,30 @@ data class StoryCompletionEntity(
     @PrimaryKey val storyId: String,
     val completedCount: Int,
     val lastCompletedEpochDay: Long,
+)
+
+@Entity(tableName = "radio_completions")
+data class RadioCompletionEntity(
+    @PrimaryKey val episodeId: String,
+    val completedCount: Int,
+    val lastCompletedEpochDay: Long,
+)
+
+@Entity(tableName = "video_completions")
+data class VideoCompletionEntity(
+    @PrimaryKey val videoId: String,
+    val completedCount: Int,
+    val lastCompletedEpochDay: Long,
+)
+
+@Entity(
+    tableName = "quest_claims",
+    indices = [Index("epochDay")],
+)
+data class QuestClaimEntity(
+    @PrimaryKey val questId: String,
+    val epochDay: Long,
+    val rewardXp: Int,
 )
 
 @Entity(tableName = "content_packs")

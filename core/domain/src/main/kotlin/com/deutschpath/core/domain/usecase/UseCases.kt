@@ -11,10 +11,13 @@ import com.deutschpath.core.domain.speech.GermanPronunciationScorer
 import com.deutschpath.core.domain.srs.Sm2Scheduler
 import com.deutschpath.core.model.AchievementId
 import com.deutschpath.core.model.CefrEstimate
+import com.deutschpath.core.model.DailyActivity
+import com.deutschpath.core.model.DailyQuest
 import com.deutschpath.core.model.DeutschPathBackup
 import com.deutschpath.core.model.Exercise
 import com.deutschpath.core.model.GrammaticalGender
 import com.deutschpath.core.model.PronunciationResult
+import com.deutschpath.core.model.QuestKind
 import com.deutschpath.core.model.ReviewRating
 import com.deutschpath.core.model.SrsCard
 import com.deutschpath.core.model.VocabEntry
@@ -62,6 +65,10 @@ class EvaluateAchievementsUseCase {
         storiesCompleted: Int,
         completedUnitIds: Set<String>,
         installedOptionalPacks: Int,
+        radioCompletedCount: Int = 0,
+        videoCompletedCount: Int = 0,
+        matchBlitzBestScore: Int = 0,
+        completedSectionIds: Set<String> = emptySet(),
     ): List<AchievementId> {
         val candidates = mutableListOf<AchievementId>()
         if (lessonsCompleted >= 1) candidates += AchievementId.FIRST_LESSON
@@ -71,11 +78,21 @@ class EvaluateAchievementsUseCase {
         if (srsCardsCount >= 50) candidates += AchievementId.VOCAB_50
         if (bestSpeakingScore >= 90) candidates += AchievementId.FIRST_SPEAKING_90
         if (storiesCompleted >= 1) candidates += AchievementId.FIRST_STORY
+        if (radioCompletedCount >= 1) candidates += AchievementId.FIRST_RADIO
+        if (videoCompletedCount >= 1) candidates += AchievementId.FIRST_VIDEO
+        if (matchBlitzBestScore >= 10) candidates += AchievementId.MATCH_BLITZ_ACE
         if (completedUnitIds.isNotEmpty()) candidates += AchievementId.UNIT_MASTER
-        if (setOf("unit_1", "unit_2", "unit_3").all { it in completedUnitIds }) {
+        if ("sec_1" in completedSectionIds || (completedSectionIds.isEmpty() && setOf("unit_1", "unit_2", "unit_3", "unit_4_home").all { it in completedUnitIds })) {
             candidates += AchievementId.SECTION_1_COMPLETE
         }
+        if ("sec_2" in completedSectionIds) candidates += AchievementId.SECTION_2_COMPLETE
+        if ("sec_3" in completedSectionIds) candidates += AchievementId.SECTION_3_COMPLETE
+        if ("sec_4" in completedSectionIds) candidates += AchievementId.A2_NAVIGATOR
+        if ("sec_5" in completedSectionIds) candidates += AchievementId.B1_CHAMPION
+        if ("sec_6" in completedSectionIds) candidates += AchievementId.B2_VANGUARD
+        if ("sec_7" in completedSectionIds) candidates += AchievementId.C1_MASTER
         if (installedOptionalPacks >= 1) candidates += AchievementId.PACK_EXPLORER
+        if (installedOptionalPacks >= 3) candidates += AchievementId.POLYGLOT_PACKS
         return candidates.filterNot { it in alreadyUnlocked }
     }
 }
@@ -118,6 +135,13 @@ class CompleteLessonUseCase(
             .filter { unit -> unit.lessons.isNotEmpty() && unit.lessons.all { it.isCompleted } }
             .map { it.id }
             .toSet()
+        val completedSectionIds = roadmap.sections
+            .filter { section ->
+                val secUnits = roadmap.units.filter { it.sectionId == section.id }
+                secUnits.isNotEmpty() && secUnits.all { it.id in completedUnitIds }
+            }
+            .map { it.id }
+            .toSet()
         val optionalPacks = roadmap.packs.count { !it.isBundledCore && it.installState == com.deutschpath.core.model.PackInstallState.INSTALLED }
 
         val newlyUnlocked = evaluateAchievementsUseCase.findNewlyUnlocked(
@@ -129,6 +153,10 @@ class CompleteLessonUseCase(
             storiesCompleted = progress.storiesCompleted,
             completedUnitIds = completedUnitIds,
             installedOptionalPacks = optionalPacks,
+            radioCompletedCount = progress.radioCompleted,
+            videoCompletedCount = progress.videosCompleted,
+            matchBlitzBestScore = progress.matchBlitzBestScore,
+            completedSectionIds = completedSectionIds,
         )
         newlyUnlocked.forEach { achievement ->
             progressRepository.unlockAchievement(achievement, todayEpochDay)
@@ -227,4 +255,56 @@ class GetReviewAdviceUseCase(
     private val tutor: RuleBasedGermanTutor = RuleBasedGermanTutor(),
 ) {
     operator fun invoke(dueCards: List<SrsCard>): String = tutor.suggestReviewAdvice(dueCards)
+}
+
+class ComputeDailyQuestsUseCase {
+    operator fun invoke(
+        epochDay: Long,
+        dailyActivity: DailyActivity?,
+        dailyXpGoal: Int,
+        claimedQuestIds: Set<String>,
+    ): List<DailyQuest> {
+        val xp = dailyActivity?.xpEarned ?: 0
+        val lessons = dailyActivity?.lessonsCompleted ?: 0
+        val practice = (dailyActivity?.reviewsCompleted ?: 0) + (dailyActivity?.speakingAttempts ?: 0)
+        val xpTarget = dailyXpGoal.coerceIn(10, 500)
+        val xpQuestId = "quest_${epochDay}_xp"
+        val lessonQuestId = "quest_${epochDay}_lessons"
+        val practiceQuestId = "quest_${epochDay}_practice"
+        return listOf(
+            DailyQuest(
+                id = xpQuestId,
+                epochDay = epochDay,
+                kind = QuestKind.EARN_XP,
+                title = "Earn $xpTarget XP",
+                subtitle = "Keep your daily German rhythm alive",
+                current = xp,
+                target = xpTarget,
+                rewardXp = 15,
+                isClaimed = xpQuestId in claimedQuestIds,
+            ),
+            DailyQuest(
+                id = lessonQuestId,
+                epochDay = epochDay,
+                kind = QuestKind.COMPLETE_LESSONS,
+                title = "Complete 2 lessons",
+                subtitle = "Move two stepping stones down your path",
+                current = lessons,
+                target = 2,
+                rewardXp = 20,
+                isClaimed = lessonQuestId in claimedQuestIds,
+            ),
+            DailyQuest(
+                id = practiceQuestId,
+                epochDay = epochDay,
+                kind = QuestKind.IMMERSION_ACTIVITY,
+                title = "3 reviews or drills",
+                subtitle = "Strengthen SRS memory, Radio, Video, or Speaking",
+                current = practice,
+                target = 3,
+                rewardXp = 15,
+                isClaimed = practiceQuestId in claimedQuestIds,
+            ),
+        )
+    }
 }

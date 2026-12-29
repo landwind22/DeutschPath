@@ -17,19 +17,32 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.CallEnd
+import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -47,6 +60,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -61,6 +76,7 @@ import com.deutschpath.core.model.RoleplayScenario
 import com.deutschpath.core.model.SttState
 import com.deutschpath.core.model.TtsSpeed
 import com.deutschpath.core.ui.components.GermanUmlautToolbar
+import com.deutschpath.core.ui.components.LiveWaveformMeter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -91,6 +107,8 @@ class RoleplayViewModel @Inject constructor(
 
     private val _transcriptInput = MutableStateFlow("")
     val transcriptInput: StateFlow<String> = _transcriptInput.asStateFlow()
+
+    val sttState: StateFlow<SttState> = sttEngine.state
 
     private val messageSeq = AtomicLong(0L)
     private var awaitingSttResult = false
@@ -212,6 +230,7 @@ class RoleplayViewModel @Inject constructor(
     }
 
     fun startMic() {
+        ttsEngine.stop()
         awaitingSttResult = true
         sttEngine.startListening()
     }
@@ -236,7 +255,11 @@ fun RoleplaySessionRoute(
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val dictated by viewModel.transcriptInput.collectAsStateWithLifecycle()
+    val sttState by viewModel.sttState.collectAsStateWithLifecycle()
     var input by rememberSaveable { mutableStateOf("") }
+    var isVoiceCallMode by rememberSaveable(scenarioId) { mutableStateOf(false) }
+    var showCallTranslation by rememberSaveable(scenarioId) { mutableStateOf(true) }
+    var lastSpokenReplyId by rememberSaveable(scenarioId) { mutableStateOf<String?>(null) }
     var micDeniedMessage by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
     val listState = rememberLazyListState()
@@ -256,18 +279,29 @@ fun RoleplaySessionRoute(
         }
     }
 
-    LaunchedEffect(lastMessage?.id) {
-        if (lastMessage != null && (pendingScrollToBottom || lastMessage.isUser || isNearBottom)) {
-            listState.animateScrollToItem(state.messages.size)
-            if (!lastMessage.isUser) {
-                pendingScrollToBottom = false
+    LaunchedEffect(lastMessage?.id, isVoiceCallMode) {
+        if (lastMessage != null) {
+            if (isVoiceCallMode && !lastMessage.isUser && lastMessage.id != lastSpokenReplyId) {
+                lastSpokenReplyId = lastMessage.id
+                viewModel.speak(lastMessage.text)
+            }
+            if (!isVoiceCallMode && (pendingScrollToBottom || lastMessage.isUser || isNearBottom)) {
+                listState.animateScrollToItem(state.messages.size)
+                if (!lastMessage.isUser) {
+                    pendingScrollToBottom = false
+                }
             }
         }
     }
 
-    LaunchedEffect(dictated) {
+    LaunchedEffect(dictated, isVoiceCallMode) {
         if (dictated.isNotBlank()) {
-            input = viewModel.consumeTranscript()
+            val text = viewModel.consumeTranscript()
+            if (isVoiceCallMode) {
+                sendUserMessage(text)
+            } else {
+                input = text
+            }
         }
     }
 
@@ -279,6 +313,23 @@ fun RoleplaySessionRoute(
             viewModel.startMic()
         } else {
             micDeniedMessage = "Microphone permission denied. Type your message instead or enable it in App Settings."
+        }
+    }
+
+    val triggerMic = {
+        if (sttState is SttState.Listening) {
+            viewModel.stopAudio()
+        } else {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                micDeniedMessage = null
+                viewModel.startMic()
+            } else {
+                micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
         }
     }
 
@@ -306,10 +357,207 @@ fun RoleplaySessionRoute(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                     }
                 },
+                actions = {
+                    if (!state.isFreeTutor) {
+                        IconButton(
+                            onClick = {
+                                viewModel.stopAudio()
+                                isVoiceCallMode = !isVoiceCallMode
+                            },
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
+                            Icon(
+                                if (isVoiceCallMode) Icons.Rounded.ChatBubbleOutline else Icons.Rounded.Call,
+                                contentDescription = if (isVoiceCallMode) "Switch to chat" else "Switch to voice call",
+                            )
+                        }
+                    }
+                },
             )
         },
         modifier = Modifier.imePadding(),
     ) { padding ->
+        if (isVoiceCallMode && !state.isFreeTutor) {
+            val latestPartnerMsg = state.messages.lastOrNull { !it.isUser }
+            val turns = state.messages.count { it.isUser }
+            val currentStt = sttState
+            val isListening = currentStt is SttState.Listening
+            val rms = if (currentStt is SttState.Listening) {
+                (currentStt.rmsDb / 10f).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(64.dp),
+                    ) {
+                        androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(30.dp))
+                        }
+                    }
+                    Text(
+                        state.scenario?.titleGerman ?: "Voice Call",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        "${state.scenario?.setting ?: ""} · Turn $turns",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+
+                    latestPartnerMsg?.let { partner ->
+                        val partnerTranslation = partner.englishTranslation?.takeIf { it.isNotBlank() }
+                        Surface(
+                            onClick = { viewModel.speak(partner.text) },
+                            shape = MaterialTheme.shapes.extraLarge,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    partner.text,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    textAlign = TextAlign.Center,
+                                )
+                                if (showCallTranslation && partnerTranslation != null) {
+                                    Text(
+                                        partnerTranslation,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AssistChip(
+                                        onClick = { viewModel.speak(partner.text) },
+                                        label = { Text("Replay") },
+                                        leadingIcon = {
+                                            Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        },
+                                    )
+                                    AssistChip(
+                                        onClick = { showCallTranslation = !showCallTranslation },
+                                        label = { Text(if (showCallTranslation) "Hide EN" else "Show EN") },
+                                        leadingIcon = {
+                                            Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    LiveWaveformMeter(rmsLevel = rms, isRecording = isListening)
+
+                    if (currentStt is SttState.Error) {
+                        Text(
+                            currentStt.message,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    micDeniedMessage?.let { msg ->
+                        Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                    }
+
+                    FilledTonalIconButton(
+                        onClick = triggerMic,
+                        enabled = !state.isThinking,
+                        modifier = Modifier.size(68.dp),
+                    ) {
+                        Icon(
+                            if (isListening) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                            contentDescription = if (isListening) "Stop listening" else "Speak reply",
+                            modifier = Modifier.size(32.dp),
+                        )
+                    }
+                    Text(
+                        when {
+                            state.isThinking -> "Partner is responding..."
+                            isListening -> "Listening in German..."
+                            else -> "Tap mic to speak or pick a reply below"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    state.scenario?.suggestedReplies?.let { suggestions ->
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            suggestions.forEach { reply ->
+                                AssistChip(
+                                    onClick = { sendUserMessage(reply) },
+                                    enabled = !state.isThinking,
+                                    label = { Text(reply) },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.stopAudio()
+                            isVoiceCallMode = false
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Icon(Icons.Rounded.ChatBubbleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Switch to Chat")
+                    }
+                    Button(
+                        onClick = {
+                            viewModel.stopAudio()
+                            onBack()
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Icon(Icons.Rounded.CallEnd, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("End Call")
+                    }
+                }
+            }
+            return@Scaffold
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -393,6 +641,15 @@ fun RoleplaySessionRoute(
                 }
             }
 
+            val chatSttError = sttState as? SttState.Error
+            chatSttError?.let { err ->
+                Text(
+                    text = err.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                )
+            }
             micDeniedMessage?.let { msg ->
                 Text(
                     text = msg,
@@ -415,21 +672,13 @@ fun RoleplaySessionRoute(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 IconButton(
-                    onClick = {
-                        val granted = ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.RECORD_AUDIO,
-                        ) == PackageManager.PERMISSION_GRANTED
-                        if (granted) {
-                            micDeniedMessage = null
-                            viewModel.startMic()
-                        } else {
-                            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        }
-                    },
+                    onClick = triggerMic,
                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
-                    Icon(Icons.Rounded.Mic, contentDescription = "Dictate German message")
+                    Icon(
+                        if (sttState is SttState.Listening) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                        contentDescription = if (sttState is SttState.Listening) "Stop listening" else "Dictate German message",
+                    )
                 }
                 OutlinedTextField(
                     value = input,

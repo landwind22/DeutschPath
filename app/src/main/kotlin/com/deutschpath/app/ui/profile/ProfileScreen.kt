@@ -49,11 +49,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.core.data.packs.DatabaseSeeder
 import com.deutschpath.core.domain.repository.ContentPackRepository
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.LocalAiTutorEngine
@@ -308,17 +311,41 @@ fun ProfileRoute(
         }
 
         item {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatTile("Level", "${state.progress.level}", Modifier.weight(1f))
-                StatTile("Total XP", "${state.progress.totalXp}", Modifier.weight(1f))
-                StatTile("Streak", "${state.progress.currentStreakDays}d", Modifier.weight(1f))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StatTile("Level", "${state.progress.level}", Modifier.weight(1f))
+                    StatTile("Total XP", "${state.progress.totalXp}", Modifier.weight(1f))
+                    StatTile("Streak", "${state.progress.currentStreakDays}d", Modifier.weight(1f))
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StatTile("Radio", "${state.progress.radioCompleted}", Modifier.weight(1f))
+                    StatTile("Videos", "${state.progress.videosCompleted}", Modifier.weight(1f))
+                    StatTile("Match Best", "${state.progress.matchBlitzBestScore}", Modifier.weight(1f))
+                }
             }
         }
 
         item {
-            Text("Offline Content Packs", style = MaterialTheme.typography.titleLarge)
+            val installedCount = state.packs.count { it.installState == PackInstallState.INSTALLED }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Offline Content Packs", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "$installedCount / ${state.packs.size} installed",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
         items(state.packs, key = { it.id }) { pack ->
+            val packBadge = when {
+                pack.isBundledCore -> "Core"
+                pack.id == DatabaseSeeder.IMMERSION_PACK_ID -> "Immersion Media"
+                else -> "Expansion"
+            }
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -333,7 +360,11 @@ fun ProfileRoute(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(pack.title, style = MaterialTheme.typography.titleSmall)
-                            Text("${pack.sizeKb} KB · ${pack.cefrLevel.code}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                            Text(
+                                "$packBadge · ${pack.sizeKb} KB · ${pack.cefrLevel.code}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
                         }
                         when (pack.installState) {
                             PackInstallState.INSTALLED -> if (pack.isBundledCore) {
@@ -349,11 +380,13 @@ fun ProfileRoute(
                             PackInstallState.DOWNLOADING -> Text("${pack.progressPercent}%", style = MaterialTheme.typography.labelLarge)
                             else -> Button(
                                 onClick = { viewModel.installPack(pack.id) },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .semantics { contentDescription = "Install ${pack.title}" },
                             ) {
                                 Icon(Icons.Rounded.Download, contentDescription = null)
                                 Spacer(Modifier.width(4.dp))
-                                Text("Install")
+                                Text(if (pack.installState == PackInstallState.FAILED) "Retry" else "Install")
                             }
                         }
                     }
@@ -426,9 +459,24 @@ fun ProfileRoute(
         }
 
         item {
-            Text("Achievements", style = MaterialTheme.typography.titleLarge)
+            val unlockedCount = state.achievements.count { it.isUnlocked }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Achievements", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "$unlockedCount / ${state.achievements.size}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
-        items(state.achievements.chunked(2)) { row ->
+        items(
+            items = state.achievements.chunked(2),
+            key = { row -> row.first().id.name },
+        ) { row ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { ach ->
                     Surface(
@@ -438,11 +486,35 @@ fun ProfileRoute(
                         } else {
                             MaterialTheme.colorScheme.surfaceContainerLow
                         },
+                        border = BorderStroke(
+                            1.dp,
+                            if (ach.isUnlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        ),
                         modifier = Modifier.weight(1f),
                     ) {
-                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(ach.id.title, style = MaterialTheme.typography.titleSmall)
-                            Text(ach.id.description, style = MaterialTheme.typography.bodySmall)
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (ach.isUnlocked) {
+                                    Icon(
+                                        Icons.Rounded.CheckCircle,
+                                        contentDescription = "Unlocked",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                Text(ach.id.title, style = MaterialTheme.typography.titleSmall)
+                            }
+                            Text(
+                                ach.id.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (ach.isUnlocked) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
                         }
                     }
                 }

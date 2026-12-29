@@ -1,0 +1,2257 @@
+{
+  "packId": "pack_b1_champion",
+  "version": 1,
+  "title": "Section 5: Champion B1 (Units 16–18)",
+  "description": "Media & society, narrative Präteritum & Genitive, Konjunktiv II, passive voice & relative clauses.",
+  "cefrLevel": "B1",
+  "sections": [
+    {
+      "id": "sec_5",
+      "title": "Section 5: Champion",
+      "subtitle": "B1 Intermediate · Opinions, narrative past & Konjunktiv II",
+      "cefrLevel": "B1",
+      "orderIndex": 5
+    }
+  ],
+  "units": [
+    {
+      "id": "unit_16",
+      "sectionId": "sec_5",
+      "packId": "pack_b1_champion",
+      "title": "Media, Tech & Society",
+      "titleGerman": "Medien & Gesellschaft",
+      "description": "Discuss news, technology, environment, and education using obwohl, damit, and um...zu clauses.",
+      "cefrLevel": "B1",
+      "orderIndex": 16,
+      "iconKey": "newspaper",
+      "objectives": [
+        "Express contrast with obwohl and purpose with damit / um...zu",
+        "Discuss media, sustainability, and digital life",
+        "State balanced opinions with einerseits...andererseits"
+      ],
+      "hasGuidebook": true,
+      "storyId": "story_u16",
+      "radioId": "radio_u16",
+      "videoId": null,
+      "roleplayId": null
+    },
+    {
+      "id": "unit_17",
+      "sectionId": "sec_5",
+      "packId": "pack_b1_champion",
+      "title": "Narrative Past & Genitive",
+      "titleGerman": "Präteritum & Genitiv",
+      "description": "Read stories and news in narrative Präteritum and express possession or cause with the Genitive case.",
+      "cefrLevel": "B1",
+      "orderIndex": 17,
+      "iconKey": "history_edu",
+      "objectives": [
+        "Recognize and form B1 narrative past (ging, sah, sprach, fand)",
+        "Use the Genitive case (des Mannes, der Frau, wegen, während)",
+        "Connect past sequences using als, nachdem, and bevor"
+      ],
+      "hasGuidebook": true,
+      "storyId": "story_u17",
+      "radioId": null,
+      "videoId": null,
+      "roleplayId": null
+    },
+    {
+      "id": "unit_18",
+      "sectionId": "sec_5",
+      "packId": "pack_b1_champion",
+      "title": "Konjunktiv II, Passive & Opinions",
+      "titleGerman": "Meinungen & Zukunft",
+      "description": "Make polite requests and hypothetical plans with Konjunktiv II, understand passive voice, and build relative clauses.",
+      "cefrLevel": "B1",
+      "orderIndex": 18,
+      "iconKey": "workspace_premium",
+      "objectives": [
+        "Form polite requests and hypotheticals (wäre, hätte, könnte, würde)",
+        "Recognize and build present/past passive (wird gemacht / wurde gemacht)",
+        "Link nouns smoothly with relative clauses (der, die, das, dem)"
+      ],
+      "hasGuidebook": true,
+      "storyId": "story_u18",
+      "radioId": "radio_u18",
+      "videoId": "video_konjunktiv_debate",
+      "roleplayId": "job_interview"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "u16_l1",
+      "unitId": "unit_16",
+      "title": "News & Sustainability",
+      "type": "VOCABULARY",
+      "orderIndex": 1,
+      "xpReward": 20,
+      "estimatedMinutes": 4
+    },
+    {
+      "id": "u16_l2",
+      "unitId": "unit_16",
+      "title": "obwohl, damit & um...zu",
+      "type": "GRAMMAR",
+      "orderIndex": 2,
+      "xpReward": 25,
+      "estimatedMinutes": 5
+    },
+    {
+      "id": "u16_l3",
+      "unitId": "unit_16",
+      "title": "Debating Modern Life",
+      "type": "LISTENING_SPEAKING",
+      "orderIndex": 3,
+      "xpReward": 25,
+      "estimatedMinutes": 5
+    },
+    {
+      "id": "u17_l1",
+      "unitId": "unit_17",
+      "title": "Storytelling Verbs",
+      "type": "VOCABULARY",
+      "orderIndex": 1,
+      "xpReward": 20,
+      "estimatedMinutes": 4
+    },
+    {
+      "id": "u17_l2",
+      "unitId": "unit_17",
+      "title": "Genitive Case & Prepositions",
+      "type": "GRAMMAR",
+      "orderIndex": 2,
+      "xpReward": 25,
+      "estimatedMinutes": 5
+    },
+    {
+      "id": "u17_l3",
+      "unitId": "unit_17",
+      "title": "Narrating Events",
+      "type": "LISTENING_SPEAKING",
+      "orderIndex": 3,
+      "xpReward": 25,
+      "estimatedMinutes": 5
+    },
+    {
+      "id": "u18_l1",
+      "unitId": "unit_18",
+      "title": "Future & Goals",
+      "type": "VOCABULARY",
+      "orderIndex": 1,
+      "xpReward": 20,
+      "estimatedMinutes": 4
+    },
+    {
+      "id": "u18_l2",
+      "unitId": "unit_18",
+      "title": "Konjunktiv II & Passive",
+      "type": "GRAMMAR",
+      "orderIndex": 2,
+      "xpReward": 25,
+      "estimatedMinutes": 5
+    },
+    {
+      "id": "u18_l3",
+      "unitId": "unit_18",
+      "title": "Relative Clauses & Interviews",
+      "type": "LISTENING_SPEAKING",
+      "orderIndex": 3,
+      "xpReward": 25,
+      "estimatedMinutes": 5
+    }
+  ],
+  "exercises": [
+    {
+      "type": "word_match",
+      "id": "u16_e1",
+      "lessonId": "u16_l1",
+      "prompt": "Match society & media nouns",
+      "grammarHint": "Notice -ung and -schaft are always feminine (die).",
+      "relatedVocabIds": [
+        "v16_gesellschaft",
+        "v16_bildung",
+        "v16_meinung",
+        "v16_loesung"
+      ],
+      "pairs": [
+        {
+          "german": "die Gesellschaft",
+          "english": "society"
+        },
+        {
+          "german": "die Bildung",
+          "english": "education"
+        },
+        {
+          "german": "die Meinung",
+          "english": "opinion"
+        },
+        {
+          "german": "die Lösung",
+          "english": "solution"
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u16_e2",
+      "lessonId": "u16_l1",
+      "prompt": "What does 'obwohl' mean?",
+      "grammarHint": "Contrast subordinating conjunction.",
+      "relatedVocabIds": [
+        "v16_obwohl"
+      ],
+      "options": [
+        "because",
+        "although",
+        "before",
+        "instead"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "obwohl"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u16_e3",
+      "lessonId": "u16_l1",
+      "prompt": "How do you say 'In my opinion'?",
+      "grammarHint": "Takes dative feminine: meiner Meinung nach.",
+      "relatedVocabIds": [
+        "v16_meinung"
+      ],
+      "options": [
+        "Meiner Meinung nach",
+        "Meine Meinung für",
+        "In mein Meinung",
+        "Auf meiner Meinung"
+      ],
+      "correctIndex": 0,
+      "germanAudioText": "Meiner Meinung nach"
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u16_e4",
+      "lessonId": "u16_l1",
+      "prompt": "Complete 'We protect the environment'.",
+      "grammarHint": "schützen = to protect.",
+      "relatedVocabIds": [
+        "v16_schuetzen",
+        "v16_umwelt"
+      ],
+      "sentenceTemplate": "Wir ___ die Umwelt.",
+      "blankAnswer": "schützen",
+      "acceptedAnswers": [
+        "schuetzen"
+      ],
+      "wordHints": [
+        "wir form"
+      ],
+      "translation": "We protect the environment."
+    },
+    {
+      "type": "speaking",
+      "id": "u16_e5",
+      "lessonId": "u16_l1",
+      "prompt": "State an opinion politely.",
+      "grammarHint": "Rounded ö in Lösung, soft ch in nach.",
+      "relatedVocabIds": [
+        "v16_meinung",
+        "v16_loesung"
+      ],
+      "targetGerman": "Meiner Meinung nach gibt es eine Lösung.",
+      "englishMeaning": "In my opinion there is a solution.",
+      "ipaHint": "[ˈmaɪ̯nɐ ˈmaɪ̯nʊŋ naːx ɡiːpt ɛs ˈaɪ̯nə ˈløːzʊŋ]",
+      "phoneticFocus": "Rounded ö & hard ch"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u16_e6",
+      "lessonId": "u16_l2",
+      "prompt": "Choose the right 'um ... zu' purpose clause.",
+      "grammarHint": "Use um...zu when both clauses share the same subject.",
+      "relatedVocabIds": [],
+      "options": [
+        "Ich lerne Deutsch, um in Wien zu arbeiten.",
+        "Ich lerne Deutsch, um in Wien arbeiten.",
+        "Ich lerne Deutsch, damit in Wien zu arbeiten.",
+        "Ich lerne Deutsch, um zu ich in Wien arbeite."
+      ],
+      "correctIndex": 0,
+      "germanAudioText": "Ich lerne Deutsch, um in Wien zu arbeiten."
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u16_e7",
+      "lessonId": "u16_l2",
+      "prompt": "Fill in the verb-final verb after 'obwohl'.",
+      "grammarHint": "obwohl sends verb to the end.",
+      "relatedVocabIds": [
+        "v16_obwohl"
+      ],
+      "sentenceTemplate": "Obwohl es spät ___, liest er weiter.",
+      "blankAnswer": "ist",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "verb-final"
+      ],
+      "translation": "Although it is late, he keeps reading."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u16_e8",
+      "lessonId": "u16_l2",
+      "prompt": "Build: 'so that we protect the environment'",
+      "grammarHint": "damit + subject + object + verb.",
+      "relatedVocabIds": [
+        "v16_damit",
+        "v16_umwelt",
+        "v16_schuetzen"
+      ],
+      "englishPrompt": "so that we protect the environment",
+      "targetGermanTokens": [
+        "damit",
+        "wir",
+        "die",
+        "Umwelt",
+        "schützen."
+      ],
+      "distractorTokens": [
+        "zu",
+        "den",
+        "schützt"
+      ],
+      "acceptedSentences": [
+        "damit wir die Umwelt schützen"
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u16_e9",
+      "lessonId": "u16_l2",
+      "prompt": "When do you prefer 'damit' over 'um ... zu'?",
+      "grammarHint": "Two different subjects require damit.",
+      "relatedVocabIds": [
+        "v16_damit"
+      ],
+      "options": [
+        "When subjects differ",
+        "Only in past tense",
+        "Only for questions",
+        "Never in formal writing"
+      ],
+      "correctIndex": 0,
+      "germanAudioText": "damit"
+    },
+    {
+      "type": "word_match",
+      "id": "u16_e10",
+      "lessonId": "u16_l2",
+      "prompt": "Match media terms",
+      "grammarHint": "Core B1 news vocabulary.",
+      "relatedVocabIds": [
+        "v16_zeitung",
+        "v16_artikel",
+        "v16_bericht",
+        "v16_gesetz"
+      ],
+      "pairs": [
+        {
+          "german": "die Zeitung",
+          "english": "newspaper"
+        },
+        {
+          "german": "der Artikel",
+          "english": "article"
+        },
+        {
+          "german": "der Bericht",
+          "english": "report"
+        },
+        {
+          "german": "das Gesetz",
+          "english": "law"
+        }
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u16_e11",
+      "lessonId": "u16_l3",
+      "prompt": "Listen to the radio comment.",
+      "grammarHint": "Identify the contrast with obwohl.",
+      "relatedVocabIds": [
+        "v16_obwohl",
+        "v16_zeitung"
+      ],
+      "audioGerman": "Obwohl viele online lesen, kaufe ich sonntags eine Zeitung.",
+      "englishQuestion": "What does the speaker do on Sundays?",
+      "options": [
+        "Reads only online",
+        "Buys a newspaper",
+        "Writes an article",
+        "Watches TV"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u16_e12",
+      "lessonId": "u16_l3",
+      "prompt": "What does 'einerseits ... andererseits' signal?",
+      "grammarHint": "Great connector for B1 essays.",
+      "relatedVocabIds": [],
+      "options": [
+        "On the one hand ... on the other hand",
+        "First ... finally",
+        "Before ... after",
+        "Neither ... nor"
+      ],
+      "correctIndex": 0,
+      "germanAudioText": "einerseits ... andererseits"
+    },
+    {
+      "type": "sentence_build",
+      "id": "u16_e13",
+      "lessonId": "u16_l3",
+      "prompt": "Build: 'We discuss the report together.'",
+      "grammarHint": "V2 main clause.",
+      "relatedVocabIds": [
+        "v16_diskutieren",
+        "v16_bericht"
+      ],
+      "englishPrompt": "We discuss the report together.",
+      "targetGermanTokens": [
+        "Wir",
+        "diskutieren",
+        "den",
+        "Bericht",
+        "zusammen."
+      ],
+      "distractorTokens": [
+        "der",
+        "diskutiert",
+        "dem"
+      ],
+      "acceptedSentences": [
+        "Wir diskutieren den Bericht zusammen"
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u16_e14",
+      "lessonId": "u16_l3",
+      "prompt": "Listen to the student's goal.",
+      "grammarHint": "Identify the purpose clause.",
+      "relatedVocabIds": [
+        "v16_nachricht"
+      ],
+      "audioGerman": "Ich lese täglich Nachrichten, um informiert zu bleiben.",
+      "englishQuestion": "Why does the student read news daily?",
+      "options": [
+        "To pass history",
+        "To stay informed",
+        "To fall asleep",
+        "To practice typing"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "speaking",
+      "id": "u16_e15",
+      "lessonId": "u16_l3",
+      "prompt": "Practice the um...zu infinitive clause.",
+      "grammarHint": "Note crisp 'ts' in zu and rounded ü.",
+      "relatedVocabIds": [
+        "v16_umwelt",
+        "v16_schuetzen"
+      ],
+      "targetGerman": "Ich fahre Fahrrad, um die Umwelt zu schützen.",
+      "englishMeaning": "I ride a bike to protect the environment.",
+      "ipaHint": "[ɪç ˈfaːʁə ˈfaːɐ̯ʁaːt ʊm diː ˈʊmvɛlt tsuː ˈʃʏtsn̩]",
+      "phoneticFocus": "z='ts' & rounded ü"
+    },
+    {
+      "type": "word_match",
+      "id": "u17_e1",
+      "lessonId": "u17_l1",
+      "prompt": "Match Präteritum forms",
+      "grammarHint": "Written narratives prefer these concise forms.",
+      "relatedVocabIds": [
+        "v17_ging",
+        "v17_sah",
+        "v17_schrieb",
+        "v17_fand"
+      ],
+      "pairs": [
+        {
+          "german": "ging",
+          "english": "went"
+        },
+        {
+          "german": "sah",
+          "english": "saw"
+        },
+        {
+          "german": "schrieb",
+          "english": "wrote"
+        },
+        {
+          "german": "fand",
+          "english": "found"
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u17_e2",
+      "lessonId": "u17_l1",
+      "prompt": "When do you use 'als' instead of 'wenn'?",
+      "grammarHint": "Single completed events in the past take 'als'.",
+      "relatedVocabIds": [
+        "v17_als"
+      ],
+      "options": [
+        "Single past event",
+        "Repeated future event",
+        "Polite questions",
+        "Imperatives"
+      ],
+      "correctIndex": 0,
+      "germanAudioText": "als"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u17_e3",
+      "lessonId": "u17_l1",
+      "prompt": "What does 'trotz' mean?",
+      "grammarHint": "Governs the Genitive case.",
+      "relatedVocabIds": [
+        "v17_trotz"
+      ],
+      "options": [
+        "during",
+        "because of",
+        "despite",
+        "without"
+      ],
+      "correctIndex": 2,
+      "germanAudioText": "trotz"
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u17_e4",
+      "lessonId": "u17_l1",
+      "prompt": "Complete the genitive article for 'Regen'.",
+      "grammarHint": "der Regen -> des Regens.",
+      "relatedVocabIds": [
+        "v17_wegen"
+      ],
+      "sentenceTemplate": "Wegen ___ Regens bleiben wir hier.",
+      "blankAnswer": "des",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "genitive masculine"
+      ],
+      "translation": "Because of the rain we stay here."
+    },
+    {
+      "type": "speaking",
+      "id": "u17_e5",
+      "lessonId": "u17_l1",
+      "prompt": "Say you stayed in Heidelberg despite the rain.",
+      "grammarHint": "Note crisp 'z' in trotz and 'ie' in blieben.",
+      "relatedVocabIds": [
+        "v17_trotz",
+        "v17_blieb"
+      ],
+      "targetGerman": "Trotz des Regens blieben wir in Heidelberg.",
+      "englishMeaning": "Despite the rain we stayed in Heidelberg.",
+      "ipaHint": "[tʁɔts dɛs ˈʁeːɡn̩s ˈbliːbn̩ viːɐ̯ ɪn ˈhaɪ̯dl̩bɛʁk]",
+      "phoneticFocus": "trotz + Genitive"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u17_e6",
+      "lessonId": "u17_l2",
+      "prompt": "Choose the correct genitive phrase.",
+      "grammarHint": "Masculine/neuter nouns add -(e)s in genitive.",
+      "relatedVocabIds": [],
+      "options": [
+        "das Auto des Mann",
+        "das Auto des Mannes",
+        "das Auto dem Mannes",
+        "das Auto der Mannes"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "das Auto des Mannes"
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u17_e7",
+      "lessonId": "u17_l2",
+      "prompt": "Fill in the genitive preposition for 'during'.",
+      "grammarHint": "während = during.",
+      "relatedVocabIds": [
+        "v17_waehrend",
+        "v17_jahr"
+      ],
+      "sentenceTemplate": "___ des Jahres reiste sie oft.",
+      "blankAnswer": "Während",
+      "acceptedAnswers": [
+        "während",
+        "waehrend"
+      ],
+      "wordHints": [
+        "during"
+      ],
+      "translation": "During the year she traveled often."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u17_e8",
+      "lessonId": "u17_l2",
+      "prompt": "Build: 'When I arrived, it rained.'",
+      "grammarHint": "als clause sends 'ankam' to the end.",
+      "relatedVocabIds": [
+        "v17_als"
+      ],
+      "englishPrompt": "When I arrived, it rained.",
+      "targetGermanTokens": [
+        "Als",
+        "ich",
+        "ankam,",
+        "regnete",
+        "es."
+      ],
+      "distractorTokens": [
+        "Wenn",
+        "es",
+        "regnet"
+      ],
+      "acceptedSentences": [
+        "Als ich ankam regnete es"
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u17_e9",
+      "lessonId": "u17_l2",
+      "prompt": "Pick the right genitive article for feminine 'Kälte'.",
+      "grammarHint": "die -> der in genitive.",
+      "relatedVocabIds": [
+        "v17_trotz"
+      ],
+      "options": [
+        "trotz dem Kälte",
+        "trotz des Kälte",
+        "trotz der Kälte",
+        "trotz den Kälte"
+      ],
+      "correctIndex": 2,
+      "germanAudioText": "trotz der Kälte"
+    },
+    {
+      "type": "word_match",
+      "id": "u17_e10",
+      "lessonId": "u17_l2",
+      "prompt": "Match narrative words",
+      "grammarHint": "Key B1 reading words.",
+      "relatedVocabIds": [
+        "v17_roman",
+        "v17_geschichte",
+        "v17_spannend",
+        "v17_bevor"
+      ],
+      "pairs": [
+        {
+          "german": "der Roman",
+          "english": "novel"
+        },
+        {
+          "german": "die Geschichte",
+          "english": "story / history"
+        },
+        {
+          "german": "spannend",
+          "english": "exciting"
+        },
+        {
+          "german": "bevor",
+          "english": "before"
+        }
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u17_e11",
+      "lessonId": "u17_l3",
+      "prompt": "Listen to the story opener.",
+      "grammarHint": "Notice narrative past verbs.",
+      "relatedVocabIds": [
+        "v17_als",
+        "v17_fand"
+      ],
+      "audioGerman": "Als er das Haus verließ, fand er einen alten Brief.",
+      "englishQuestion": "What did he find when he left the house?",
+      "options": [
+        "A key",
+        "An old letter",
+        "A wallet",
+        "A book"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u17_e12",
+      "lessonId": "u17_l3",
+      "prompt": "Which Präteritum form means 'spoke'?",
+      "grammarHint": "sprechen -> sprach.",
+      "relatedVocabIds": [
+        "v17_sprach"
+      ],
+      "options": [
+        "sprach",
+        "spricht",
+        "gesprochen",
+        "sprechte"
+      ],
+      "correctIndex": 0,
+      "germanAudioText": "sprach"
+    },
+    {
+      "type": "sentence_build",
+      "id": "u17_e13",
+      "lessonId": "u17_l3",
+      "prompt": "Build: 'He read the exciting novel.'",
+      "grammarHint": "Subject + las + accusative object.",
+      "relatedVocabIds": [
+        "v17_las",
+        "v17_spannend",
+        "v17_roman"
+      ],
+      "englishPrompt": "He read the exciting novel.",
+      "targetGermanTokens": [
+        "Er",
+        "las",
+        "den",
+        "spannenden",
+        "Roman."
+      ],
+      "distractorTokens": [
+        "der",
+        "liest",
+        "dem"
+      ],
+      "acceptedSentences": [
+        "Er las den spannenden Roman"
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u17_e14",
+      "lessonId": "u17_l3",
+      "prompt": "Listen to the weather report.",
+      "grammarHint": "Catch the genitive phrase.",
+      "relatedVocabIds": [
+        "v17_wegen"
+      ],
+      "audioGerman": "Wegen des starken Windes hatte der Zug Verspätung.",
+      "englishQuestion": "Why was the train delayed?",
+      "options": [
+        "Because of snow",
+        "Because of strong wind",
+        "Because of construction",
+        "Because of fog"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "speaking",
+      "id": "u17_e15",
+      "lessonId": "u17_l3",
+      "prompt": "Narrate a past discovery.",
+      "grammarHint": "Clear long 'i' in schrieb.",
+      "relatedVocabIds": [
+        "v17_schrieb",
+        "v17_spannend",
+        "v17_geschichte"
+      ],
+      "targetGerman": "Er schrieb eine spannende Geschichte über Wien.",
+      "englishMeaning": "He wrote an exciting story about Vienna.",
+      "ipaHint": "[eːɐ̯ ʃʁiːp ˈaɪ̯nə ˈʃpanəndə ɡəˈʃɪçtə ˈyːbɐ viːn]",
+      "phoneticFocus": "sch='sh', rounded ü"
+    },
+    {
+      "type": "word_match",
+      "id": "u18_e1",
+      "lessonId": "u18_l1",
+      "prompt": "Match Konjunktiv II verbs",
+      "grammarHint": "Used for politeness and hypothetical scenarios.",
+      "relatedVocabIds": [
+        "v18_waere",
+        "v18_haette",
+        "v18_koennte",
+        "v18_wuerde"
+      ],
+      "pairs": [
+        {
+          "german": "wäre",
+          "english": "would be"
+        },
+        {
+          "german": "hätte",
+          "english": "would have"
+        },
+        {
+          "german": "könnte",
+          "english": "could"
+        },
+        {
+          "german": "würde",
+          "english": "would"
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u18_e2",
+      "lessonId": "u18_l1",
+      "prompt": "What does 'erreichen' mean?",
+      "grammarHint": "Great B1 interview verb.",
+      "relatedVocabIds": [
+        "v18_erreichen"
+      ],
+      "options": [
+        "to forget",
+        "to achieve / reach",
+        "to borrow",
+        "to repeat"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "erreichen"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u18_e3",
+      "lessonId": "u18_l1",
+      "prompt": "Pick the polite way to ask someone to repeat.",
+      "grammarHint": "Konjunktiv II sounds respectful.",
+      "relatedVocabIds": [
+        "v18_koennte",
+        "v18_wiederholen"
+      ],
+      "options": [
+        "Wiederholst du!",
+        "Könnten Sie das wiederholen?",
+        "Was sagst?",
+        "Ich will noch mal."
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Könnten Sie das wiederholen?"
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u18_e4",
+      "lessonId": "u18_l1",
+      "prompt": "Complete 'My goal is B1'.",
+      "grammarHint": "das Ziel = goal.",
+      "relatedVocabIds": [
+        "v18_ziel"
+      ],
+      "sentenceTemplate": "Mein ___ ist das B1-Zertifikat.",
+      "blankAnswer": "Ziel",
+      "acceptedAnswers": [
+        "ziel"
+      ],
+      "wordHints": [
+        "goal"
+      ],
+      "translation": "My goal is the B1 certificate."
+    },
+    {
+      "type": "speaking",
+      "id": "u18_e5",
+      "lessonId": "u18_l1",
+      "prompt": "Say you'd gladly help.",
+      "grammarHint": "Rounded ü in würde.",
+      "relatedVocabIds": [
+        "v18_wuerde"
+      ],
+      "targetGerman": "Ich würde Ihnen sehr gern helfen!",
+      "englishMeaning": "I would very gladly help you!",
+      "ipaHint": "[ɪç ˈvʏʁdə ˈiːnən zeːɐ̯ ɡɛʁn ˈhɛlfn̩]",
+      "phoneticFocus": "Rounded ü & clear h"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u18_e6",
+      "lessonId": "u18_l2",
+      "prompt": "Choose the present passive sentence.",
+      "grammarHint": "Passive = werden + past participle.",
+      "relatedVocabIds": [
+        "v18_gebaut"
+      ],
+      "options": [
+        "Das Haus baut man schnell.",
+        "Das Haus wird schnell gebaut.",
+        "Das Haus ist schnell bauen.",
+        "Das Haus hat schnell gebaut."
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Das Haus wird schnell gebaut."
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u18_e7",
+      "lessonId": "u18_l2",
+      "prompt": "Fill in the past passive auxiliary.",
+      "grammarHint": "wurde + participle = was built.",
+      "relatedVocabIds": [
+        "v18_gebaut"
+      ],
+      "sentenceTemplate": "Die Brücke ___ 1995 gebaut.",
+      "blankAnswer": "wurde",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "past passive"
+      ],
+      "translation": "The bridge was built in 1995."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u18_e8",
+      "lessonId": "u18_l2",
+      "prompt": "Build: 'I would like to have more time.'",
+      "grammarHint": "hätte gern = would love to have.",
+      "relatedVocabIds": [
+        "v18_haette"
+      ],
+      "englishPrompt": "I would like to have more time.",
+      "targetGermanTokens": [
+        "Ich",
+        "hätte",
+        "gern",
+        "mehr",
+        "Zeit."
+      ],
+      "distractorTokens": [
+        "habe",
+        "wäre",
+        "viel"
+      ],
+      "acceptedSentences": [
+        "Ich hätte gern mehr Zeit"
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u18_e9",
+      "lessonId": "u18_l2",
+      "prompt": "Pick the correct relative pronoun for masculine 'Mann'.",
+      "grammarHint": "The relative pronoun matches the antecedent's gender and its case in the relative clause.",
+      "relatedVocabIds": [],
+      "options": [
+        "Der Mann, die dort steht, ist Koch.",
+        "Der Mann, der dort steht, ist Koch.",
+        "Der Mann, das dort steht, ist Koch.",
+        "Der Mann, dem dort steht, ist Koch."
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Der Mann, der dort steht, ist Koch."
+    },
+    {
+      "type": "word_match",
+      "id": "u18_e10",
+      "lessonId": "u18_l2",
+      "prompt": "Match B1 discussion nouns",
+      "grammarHint": "Key nouns for essays & interviews.",
+      "relatedVocabIds": [
+        "v18_zukunft",
+        "v18_vorschlag",
+        "v18_wunsch",
+        "v18_plan"
+      ],
+      "pairs": [
+        {
+          "german": "die Zukunft",
+          "english": "future"
+        },
+        {
+          "german": "der Vorschlag",
+          "english": "suggestion"
+        },
+        {
+          "german": "der Wunsch",
+          "english": "wish"
+        },
+        {
+          "german": "der Plan",
+          "english": "plan"
+        }
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u18_e11",
+      "lessonId": "u18_l3",
+      "prompt": "Listen to the interview answer.",
+      "grammarHint": "Notice the Konjunktiv II wish.",
+      "relatedVocabIds": [
+        "v18_wuerde"
+      ],
+      "audioGerman": "Ich würde gern ein internationales Projekt leiten.",
+      "englishQuestion": "What would the candidate like to do?",
+      "options": [
+        "Quit the job",
+        "Lead an international project",
+        "Move abroad tomorrow",
+        "Take a break"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u18_e12",
+      "lessonId": "u18_l3",
+      "prompt": "What does 'empfehlen' mean?",
+      "grammarHint": "Useful when asking for advice.",
+      "relatedVocabIds": [
+        "v18_empfehlen"
+      ],
+      "options": [
+        "to recommend",
+        "to forbid",
+        "to postpone",
+        "to forget"
+      ],
+      "correctIndex": 0,
+      "germanAudioText": "empfehlen"
+    },
+    {
+      "type": "sentence_build",
+      "id": "u18_e13",
+      "lessonId": "u18_l3",
+      "prompt": "Build: 'That would be a good suggestion.'",
+      "grammarHint": "wäre + nominative.",
+      "relatedVocabIds": [
+        "v18_waere",
+        "v18_vorschlag"
+      ],
+      "englishPrompt": "That would be a good suggestion.",
+      "targetGermanTokens": [
+        "Das",
+        "wäre",
+        "ein",
+        "guter",
+        "Vorschlag."
+      ],
+      "distractorTokens": [
+        "einen",
+        "hätte",
+        "gut"
+      ],
+      "acceptedSentences": [
+        "Das wäre ein guter Vorschlag"
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u18_e14",
+      "lessonId": "u18_l3",
+      "prompt": "Listen for the passive announcement.",
+      "grammarHint": "Note 'wurde eröffnet'.",
+      "relatedVocabIds": [],
+      "audioGerman": "Das neue Museum wurde letzten Monat eröffnet.",
+      "englishQuestion": "When was the new museum opened?",
+      "options": [
+        "Last week",
+        "Last month",
+        "Last year",
+        "Next month"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "speaking",
+      "id": "u18_e15",
+      "lessonId": "u18_l3",
+      "prompt": "Share your B1 goal aloud.",
+      "grammarHint": "Clear 'z' (=ts) in Ziel and soft ch in erreichen.",
+      "relatedVocabIds": [
+        "v18_ziel",
+        "v18_erreichen"
+      ],
+      "targetGerman": "Ich möchte mein Ziel in diesem Jahr erreichen.",
+      "englishMeaning": "I want to achieve my goal this year.",
+      "ipaHint": "[ɪç ˈmœçtə maɪ̯n tsiːl ɪn ˈdiːzm̩ jaːɐ̯ ɛɐ̯ˈʁaɪ̯çn̩]",
+      "phoneticFocus": "z='ts' & soft ch"
+    }
+  ],
+  "vocabulary": [
+    {
+      "id": "v16_nachricht",
+      "unitId": "unit_16",
+      "german": "Nachricht",
+      "article": "DIE",
+      "english": "news / message",
+      "ipa": "[ˈnaːxʁɪçt]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Hast du die Nachrichten gesehen?",
+      "exampleEnglish": "Have you seen the news?",
+      "plural": "die Nachrichten"
+    },
+    {
+      "id": "v16_zeitung",
+      "unitId": "unit_16",
+      "german": "Zeitung",
+      "article": "DIE",
+      "english": "newspaper",
+      "ipa": "[ˈtsaɪ̯tʊŋ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Er liest morgens die Zeitung.",
+      "exampleEnglish": "He reads the newspaper in the morning.",
+      "plural": "die Zeitungen"
+    },
+    {
+      "id": "v16_artikel",
+      "unitId": "unit_16",
+      "german": "Artikel",
+      "article": "DER",
+      "english": "article",
+      "ipa": "[aʁˈtiːkl̩]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Artikel erklärt das Thema.",
+      "exampleEnglish": "The article explains the topic.",
+      "plural": "die Artikel"
+    },
+    {
+      "id": "v16_gesellschaft",
+      "unitId": "unit_16",
+      "german": "Gesellschaft",
+      "article": "DIE",
+      "english": "society",
+      "ipa": "[ɡəˈzɛlʃaft]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Unsere Gesellschaft verändert sich.",
+      "exampleEnglish": "Our society is changing.",
+      "plural": "die Gesellschaften"
+    },
+    {
+      "id": "v16_umwelt",
+      "unitId": "unit_16",
+      "german": "Umwelt",
+      "article": "DIE",
+      "english": "environment",
+      "ipa": "[ˈʊmvɛlt]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Wir schützen die Umwelt.",
+      "exampleEnglish": "We protect the environment."
+    },
+    {
+      "id": "v16_klima",
+      "unitId": "unit_16",
+      "german": "Klima",
+      "article": "DAS",
+      "english": "climate",
+      "ipa": "[ˈkliːma]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das Klima wird wärmer.",
+      "exampleEnglish": "The climate is getting warmer."
+    },
+    {
+      "id": "v16_bildung",
+      "unitId": "unit_16",
+      "german": "Bildung",
+      "article": "DIE",
+      "english": "education",
+      "ipa": "[ˈbɪldʊŋ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Bildung ist für alle wichtig.",
+      "exampleEnglish": "Education is important for all."
+    },
+    {
+      "id": "v16_meinung",
+      "unitId": "unit_16",
+      "german": "Meinung",
+      "article": "DIE",
+      "english": "opinion",
+      "ipa": "[ˈmaɪ̯nʊŋ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Meiner Meinung nach stimmt das.",
+      "exampleEnglish": "In my opinion that is right.",
+      "plural": "die Meinungen"
+    },
+    {
+      "id": "v16_handy",
+      "unitId": "unit_16",
+      "german": "Handy",
+      "article": "DAS",
+      "english": "smartphone",
+      "ipa": "[ˈhɛndi]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ich benutze mein Handy oft.",
+      "exampleEnglish": "I use my phone often.",
+      "plural": "die Handys"
+    },
+    {
+      "id": "v16_internet",
+      "unitId": "unit_16",
+      "german": "Internet",
+      "article": "DAS",
+      "english": "internet",
+      "ipa": "[ˈɪntɐnɛt]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das Internet ist schnell.",
+      "exampleEnglish": "The internet is fast."
+    },
+    {
+      "id": "v16_obwohl",
+      "unitId": "unit_16",
+      "german": "obwohl",
+      "article": "NONE",
+      "english": "although",
+      "ipa": "[ɔpˈvoːl]",
+      "partOfSpeech": "conjunction",
+      "exampleGerman": "Obwohl es regnet, gehen wir raus.",
+      "exampleEnglish": "Although it rains, we go out."
+    },
+    {
+      "id": "v16_damit",
+      "unitId": "unit_16",
+      "german": "damit",
+      "article": "NONE",
+      "english": "so that",
+      "ipa": "[daˈmɪt]",
+      "partOfSpeech": "conjunction",
+      "exampleGerman": "Ich spare, damit ich reisen kann.",
+      "exampleEnglish": "I save so that I can travel."
+    },
+    {
+      "id": "v16_diskutieren",
+      "unitId": "unit_16",
+      "german": "diskutieren",
+      "article": "NONE",
+      "english": "to discuss",
+      "ipa": "[dɪskuˈtiːʁən]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Wir diskutieren das Thema.",
+      "exampleEnglish": "We discuss the topic."
+    },
+    {
+      "id": "v16_schuetzen",
+      "unitId": "unit_16",
+      "german": "schützen",
+      "article": "NONE",
+      "english": "to protect",
+      "ipa": "[ˈʃʏtsn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Wir müssen die Natur schützen.",
+      "exampleEnglish": "We must protect nature."
+    },
+    {
+      "id": "v16_loesung",
+      "unitId": "unit_16",
+      "german": "Lösung",
+      "article": "DIE",
+      "english": "solution",
+      "ipa": "[ˈløːzʊŋ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Es gibt eine gute Lösung.",
+      "exampleEnglish": "There is a good solution.",
+      "plural": "die Lösungen"
+    },
+    {
+      "id": "v16_gesetz",
+      "unitId": "unit_16",
+      "german": "Gesetz",
+      "article": "DAS",
+      "english": "law",
+      "ipa": "[ɡəˈzɛts]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das Gesetz tritt heute in Kraft.",
+      "exampleEnglish": "The law takes effect today.",
+      "plural": "die Gesetze"
+    },
+    {
+      "id": "v16_bericht",
+      "unitId": "unit_16",
+      "german": "Bericht",
+      "article": "DER",
+      "english": "report",
+      "ipa": "[bəˈʁɪçt]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Bericht ist sehr klar.",
+      "exampleEnglish": "The report is very clear.",
+      "plural": "die Berichte"
+    },
+    {
+      "id": "v16_erfolg",
+      "unitId": "unit_16",
+      "german": "Erfolg",
+      "article": "DER",
+      "english": "success",
+      "ipa": "[ɛɐ̯ˈfɔlk]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das war ein großer Erfolg.",
+      "exampleEnglish": "That was a big success.",
+      "plural": "die Erfolge"
+    },
+    {
+      "id": "v17_geschichte",
+      "unitId": "unit_17",
+      "german": "Geschichte",
+      "article": "DIE",
+      "english": "history / story",
+      "ipa": "[ɡəˈʃɪçtə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die Geschichte war spannend.",
+      "exampleEnglish": "The story was exciting.",
+      "plural": "die Geschichten"
+    },
+    {
+      "id": "v17_roman",
+      "unitId": "unit_17",
+      "german": "Roman",
+      "article": "DER",
+      "english": "novel",
+      "ipa": "[ʁoˈmaːn]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Er schrieb einen Roman.",
+      "exampleEnglish": "He wrote a novel.",
+      "plural": "die Romane"
+    },
+    {
+      "id": "v17_mensch",
+      "unitId": "unit_17",
+      "german": "Mensch",
+      "article": "DER",
+      "english": "person / human",
+      "ipa": "[mɛnʃ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die meisten Menschen lesen gern.",
+      "exampleEnglish": "Most people like reading.",
+      "plural": "die Menschen"
+    },
+    {
+      "id": "v17_jahr",
+      "unitId": "unit_17",
+      "german": "Jahr",
+      "article": "DAS",
+      "english": "year",
+      "ipa": "[jaːɐ̯]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Während des Jahres reiste sie viel.",
+      "exampleEnglish": "During the year she traveled a lot.",
+      "plural": "die Jahre"
+    },
+    {
+      "id": "v17_waehrend",
+      "unitId": "unit_17",
+      "german": "während",
+      "article": "NONE",
+      "english": "during / while (+ Gen.)",
+      "ipa": "[ˈvɛːʁənt]",
+      "partOfSpeech": "preposition",
+      "exampleGerman": "Während der Fahrt las er.",
+      "exampleEnglish": "During the trip he read."
+    },
+    {
+      "id": "v17_wegen",
+      "unitId": "unit_17",
+      "german": "wegen",
+      "article": "NONE",
+      "english": "because of (+ Gen.)",
+      "ipa": "[ˈveːɡn̩]",
+      "partOfSpeech": "preposition",
+      "exampleGerman": "Wegen des Regens blieben wir drin.",
+      "exampleEnglish": "Because of the rain we stayed inside."
+    },
+    {
+      "id": "v17_trotz",
+      "unitId": "unit_17",
+      "german": "trotz",
+      "article": "NONE",
+      "english": "despite (+ Gen.)",
+      "ipa": "[tʁɔts]",
+      "partOfSpeech": "preposition",
+      "exampleGerman": "Trotz der Kälte liefen wir.",
+      "exampleEnglish": "Despite the cold we walked."
+    },
+    {
+      "id": "v17_als",
+      "unitId": "unit_17",
+      "german": "als",
+      "article": "NONE",
+      "english": "when (single past event)",
+      "ipa": "[als]",
+      "partOfSpeech": "conjunction",
+      "exampleGerman": "Als ich ankam, schien die Sonne.",
+      "exampleEnglish": "When I arrived, the sun was shining."
+    },
+    {
+      "id": "v17_bevor",
+      "unitId": "unit_17",
+      "german": "bevor",
+      "article": "NONE",
+      "english": "before",
+      "ipa": "[bəˈfoːɐ̯]",
+      "partOfSpeech": "conjunction",
+      "exampleGerman": "Bevor du gehst, ruf an.",
+      "exampleEnglish": "Before you leave, call."
+    },
+    {
+      "id": "v17_nachdem",
+      "unitId": "unit_17",
+      "german": "nachdem",
+      "article": "NONE",
+      "english": "after",
+      "ipa": "[naːxˈdeːm]",
+      "partOfSpeech": "conjunction",
+      "exampleGerman": "Nachdem er aß, ging er.",
+      "exampleEnglish": "After he ate, he left."
+    },
+    {
+      "id": "v17_ging",
+      "unitId": "unit_17",
+      "german": "ging",
+      "article": "NONE",
+      "english": "went (Präteritum)",
+      "ipa": "[ɡɪŋ]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Sie ging früh nach Hause.",
+      "exampleEnglish": "She went home early."
+    },
+    {
+      "id": "v17_sah",
+      "unitId": "unit_17",
+      "german": "sah",
+      "article": "NONE",
+      "english": "saw (Präteritum)",
+      "ipa": "[zaː]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Ich sah den Zug abfahren.",
+      "exampleEnglish": "I saw the train depart."
+    },
+    {
+      "id": "v17_sprach",
+      "unitId": "unit_17",
+      "german": "sprach",
+      "article": "NONE",
+      "english": "spoke (Präteritum)",
+      "ipa": "[ʃpʁaːx]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Er sprach sehr deutlich.",
+      "exampleEnglish": "He spoke very clearly."
+    },
+    {
+      "id": "v17_fand",
+      "unitId": "unit_17",
+      "german": "fand",
+      "article": "NONE",
+      "english": "found (Präteritum)",
+      "ipa": "[fant]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Sie fand eine Lösung.",
+      "exampleEnglish": "She found a solution."
+    },
+    {
+      "id": "v17_schrieb",
+      "unitId": "unit_17",
+      "german": "schrieb",
+      "article": "NONE",
+      "english": "wrote (Präteritum)",
+      "ipa": "[ʃʁiːp]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Der Autor schrieb ein Buch.",
+      "exampleEnglish": "The author wrote a book."
+    },
+    {
+      "id": "v17_las",
+      "unitId": "unit_17",
+      "german": "las",
+      "article": "NONE",
+      "english": "read (Präteritum)",
+      "ipa": "[laːs]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Sie las den ganzen Abend.",
+      "exampleEnglish": "She read the whole evening."
+    },
+    {
+      "id": "v17_blieb",
+      "unitId": "unit_17",
+      "german": "blieb",
+      "article": "NONE",
+      "english": "stayed (Präteritum)",
+      "ipa": "[bliːp]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Wir blieben in Heidelberg.",
+      "exampleEnglish": "We stayed in Heidelberg."
+    },
+    {
+      "id": "v17_spannend",
+      "unitId": "unit_17",
+      "german": "spannend",
+      "article": "NONE",
+      "english": "exciting / gripping",
+      "ipa": "[ˈʃpanənt]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Der Film war spannend.",
+      "exampleEnglish": "The film was exciting."
+    },
+    {
+      "id": "v18_waere",
+      "unitId": "unit_18",
+      "german": "wäre",
+      "article": "NONE",
+      "english": "would be",
+      "ipa": "[ˈvɛːʁə]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Das wäre wunderbar!",
+      "exampleEnglish": "That would be wonderful!"
+    },
+    {
+      "id": "v18_haette",
+      "unitId": "unit_18",
+      "german": "hätte",
+      "article": "NONE",
+      "english": "would have",
+      "ipa": "[ˈhɛtə]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Ich hätte gern mehr Zeit.",
+      "exampleEnglish": "I would like to have more time."
+    },
+    {
+      "id": "v18_koennte",
+      "unitId": "unit_18",
+      "german": "könnte",
+      "article": "NONE",
+      "english": "could",
+      "ipa": "[ˈkœntə]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Könnten Sie das wiederholen?",
+      "exampleEnglish": "Could you repeat that?"
+    },
+    {
+      "id": "v18_wuerde",
+      "unitId": "unit_18",
+      "german": "würde",
+      "article": "NONE",
+      "english": "would",
+      "ipa": "[ˈvʏʁdə]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Ich würde gern helfen.",
+      "exampleEnglish": "I would gladly help."
+    },
+    {
+      "id": "v18_zukunft",
+      "unitId": "unit_18",
+      "german": "Zukunft",
+      "article": "DIE",
+      "english": "future",
+      "ipa": "[ˈtsuːkʊnft]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Was bringt die Zukunft?",
+      "exampleEnglish": "What does the future bring?"
+    },
+    {
+      "id": "v18_plan",
+      "unitId": "unit_18",
+      "german": "Plan",
+      "article": "DER",
+      "english": "plan",
+      "ipa": "[plaːn]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Plan ist realistisch.",
+      "exampleEnglish": "The plan is realistic.",
+      "plural": "die Pläne"
+    },
+    {
+      "id": "v18_ziel",
+      "unitId": "unit_18",
+      "german": "Ziel",
+      "article": "DAS",
+      "english": "goal",
+      "ipa": "[tsiːl]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Mein Ziel ist B1.",
+      "exampleEnglish": "My goal is B1.",
+      "plural": "die Ziele"
+    },
+    {
+      "id": "v18_wunsch",
+      "unitId": "unit_18",
+      "german": "Wunsch",
+      "article": "DER",
+      "english": "wish",
+      "ipa": "[vʊnʃ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Sie hat einen großen Wunsch.",
+      "exampleEnglish": "She has a big wish.",
+      "plural": "die Wünsche"
+    },
+    {
+      "id": "v18_vorschlag",
+      "unitId": "unit_18",
+      "german": "Vorschlag",
+      "article": "DER",
+      "english": "suggestion",
+      "ipa": "[ˈfoːɐ̯ʃlaːk]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Danke für den Vorschlag.",
+      "exampleEnglish": "Thanks for the suggestion.",
+      "plural": "die Vorschläge"
+    },
+    {
+      "id": "v18_erreichen",
+      "unitId": "unit_18",
+      "german": "erreichen",
+      "article": "NONE",
+      "english": "to achieve / reach",
+      "ipa": "[ɛɐ̯ˈʁaɪ̯çn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Du kannst dein Ziel erreichen.",
+      "exampleEnglish": "You can achieve your goal."
+    },
+    {
+      "id": "v18_verbessern",
+      "unitId": "unit_18",
+      "german": "verbessern",
+      "article": "NONE",
+      "english": "to improve",
+      "ipa": "[fɛɐ̯ˈbɛsɐn]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Ich möchte mein Deutsch verbessern.",
+      "exampleEnglish": "I want to improve my German."
+    },
+    {
+      "id": "v18_ueberzeugen",
+      "unitId": "unit_18",
+      "german": "überzeugen",
+      "article": "NONE",
+      "english": "to convince",
+      "ipa": "[yːbɐˈtsɔɪ̯ɡn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Das Argument überzeugt mich.",
+      "exampleEnglish": "The argument convinces me."
+    },
+    {
+      "id": "v18_empfehlen",
+      "unitId": "unit_18",
+      "german": "empfehlen",
+      "article": "NONE",
+      "english": "to recommend",
+      "ipa": "[ɛmˈpfeːlən]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Was würden Sie empfehlen?",
+      "exampleEnglish": "What would you recommend?"
+    },
+    {
+      "id": "v18_vermutlich",
+      "unitId": "unit_18",
+      "german": "vermutlich",
+      "article": "NONE",
+      "english": "presumably / probably",
+      "ipa": "[fɛɐ̯ˈmuːtlɪç]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Vermutlich dauert es eine Woche.",
+      "exampleEnglish": "It will probably take a week."
+    },
+    {
+      "id": "v18_eigentlich",
+      "unitId": "unit_18",
+      "german": "eigentlich",
+      "article": "NONE",
+      "english": "actually",
+      "ipa": "[ˈaɪ̯ɡn̩tlɪç]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Eigentlich wollte ich bleiben.",
+      "exampleEnglish": "Actually I wanted to stay."
+    },
+    {
+      "id": "v18_natuerlich",
+      "unitId": "unit_18",
+      "german": "natürlich",
+      "article": "NONE",
+      "english": "of course / naturally",
+      "ipa": "[naˈtyːɐ̯lɪç]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Natürlich helfe ich dir!",
+      "exampleEnglish": "Of course I'll help you!"
+    },
+    {
+      "id": "v18_gebaut",
+      "unitId": "unit_18",
+      "german": "gebaut",
+      "article": "NONE",
+      "english": "built (participle)",
+      "ipa": "[ɡəˈbaʊ̯t]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Die Brücke wurde 1995 gebaut.",
+      "exampleEnglish": "The bridge was built in 1995."
+    },
+    {
+      "id": "v18_wiederholen",
+      "unitId": "unit_18",
+      "german": "wiederholen",
+      "article": "NONE",
+      "english": "to repeat",
+      "ipa": "[viːdɐˈhoːlən]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Könnten Sie das wiederholen?",
+      "exampleEnglish": "Could you repeat that?"
+    }
+  ],
+  "grammarGuides": [
+    {
+      "unitId": "unit_16",
+      "title": "Medien & Gesellschaft — Guidebook",
+      "objectives": [
+        "Express contrast with obwohl and purpose with damit / um...zu",
+        "Discuss media, sustainability, and digital life",
+        "State balanced opinions with einerseits...andererseits"
+      ],
+      "explanationBlocks": [
+        "Every German noun ending in -ung (Bildung, Meinung, Lösung) or -schaft (Gesellschaft) is 100% feminine (die).",
+        "Express purpose with 'um ... zu + Infinitiv' when the subject is the same ('Ich lerne, um Erfolg zu haben'), and 'damit' when subjects differ ('Ich erkläre es, damit du es verstehst')."
+      ],
+      "tables": [
+        {
+          "title": "B1 Clause Connectors",
+          "caption": "All subordinating connectors push the finite verb to the end.",
+          "headers": [
+            "Connector",
+            "Meaning",
+            "Example"
+          ],
+          "rows": [
+            [
+              "obwohl",
+              "although",
+              "Obwohl es kalt ist, gehe ich spazieren."
+            ],
+            [
+              "damit",
+              "so that (diff. subj.)",
+              "Er spricht langsam, damit alle verstehen."
+            ],
+            [
+              "um ... zu",
+              "in order to (same subj.)",
+              "Sie übt täglich, um fließend zu sprechen."
+            ]
+          ]
+        }
+      ],
+      "keyExamples": [
+        {
+          "german": "Meiner Meinung nach ist Bildung entscheidend.",
+          "english": "In my opinion, education is crucial.",
+          "note": "nach follows the dative noun phrase."
+        },
+        {
+          "german": "Obwohl das Thema komplex ist, finden wir eine Lösung.",
+          "english": "Although the topic is complex, we find a solution.",
+          "note": "Verb-comma-verb after initial Nebensatz."
+        }
+      ]
+    },
+    {
+      "unitId": "unit_17",
+      "title": "Präteritum & Genitiv — Guidebook",
+      "objectives": [
+        "Recognize and form B1 narrative past (ging, sah, sprach, fand)",
+        "Use the Genitive case (des Mannes, der Frau, wegen, während)",
+        "Connect past sequences using als, nachdem, and bevor"
+      ],
+      "explanationBlocks": [
+        "Präteritum is the standard tense for novels, fairy tales, news reports, and written stories. Strong verbs change their stem vowel: gehen -> ging, sehen -> sah, schreiben -> schrieb, finden -> fand.",
+        "The Genitive case expresses possession ('das Ende des Films') and follows wegen, während, and trotz. Masculine and neuter singular nouns usually add -(e)s."
+      ],
+      "tables": [
+        {
+          "title": "The Genitive Case (4th Case)",
+          "caption": "Ask 'Wessen?' (Whose?) to identify Genitive.",
+          "headers": [
+            "Gender",
+            "Article",
+            "Noun Ending",
+            "Example"
+          ],
+          "rows": [
+            [
+              "Masculine",
+              "des",
+              "+ -(e)s",
+              "wegen des Regens"
+            ],
+            [
+              "Feminine",
+              "der",
+              "none",
+              "trotz der Kälte"
+            ],
+            [
+              "Neuter",
+              "des",
+              "+ -(e)s",
+              "während des Jahres"
+            ],
+            [
+              "Plural",
+              "der",
+              "none",
+              "die Stimmen der Menschen"
+            ]
+          ]
+        }
+      ],
+      "keyExamples": [
+        {
+          "german": "Als ich in Berlin wohnte, besuchte ich oft Museen.",
+          "english": "When I lived in Berlin, I often visited museums.",
+          "note": "als for one past period/event."
+        },
+        {
+          "german": "Trotz des Sturms landete das Flugzeug sicher.",
+          "english": "Despite the storm, the plane landed safely.",
+          "note": "trotz + Genitive."
+        }
+      ]
+    },
+    {
+      "unitId": "unit_18",
+      "title": "Meinungen & Zukunft — Guidebook",
+      "objectives": [
+        "Form polite requests and hypotheticals (wäre, hätte, könnte, würde)",
+        "Recognize and build present/past passive (wird gemacht / wurde gemacht)",
+        "Link nouns smoothly with relative clauses (der, die, das, dem)"
+      ],
+      "explanationBlocks": [
+        "Konjunktiv II softens requests (Könnten Sie...?, Ich hätte gern...) and builds unreal conditionals (Wenn ich Zeit hätte, würde ich reisen).",
+        "Passive voice focuses on the action rather than who does it: werden (present: wird / past: wurde) + past participle at the end ('Das Gesetz wurde beschlossen').",
+        "Relative clauses act like adjectives inside commas: the relative pronoun takes its gender/number from the noun before the comma and its case from its role inside the relative clause."
+      ],
+      "tables": [
+        {
+          "title": "Passive Voice & Konjunktiv II",
+          "caption": "High-leverage B1 grammar structures.",
+          "headers": [
+            "Structure",
+            "Pattern",
+            "Example"
+          ],
+          "rows": [
+            [
+              "Present Passive",
+              "wird + Partizip II",
+              "Der Kaffee wird frisch gekocht."
+            ],
+            [
+              "Past Passive",
+              "wurde + Partizip II",
+              "Das Haus wurde 1920 gebaut."
+            ],
+            [
+              "Polite Request",
+              "Könnten Sie + Inf.",
+              "Könnten Sie langsamer sprechen?"
+            ],
+            [
+              "Hypothetical",
+              "wäre / hätte / würde",
+              "Wenn ich frei hätte, wäre ich dort."
+            ]
+          ]
+        }
+      ],
+      "keyExamples": [
+        {
+          "german": "Die Stadt, die wir besucht haben, gefällt mir sehr.",
+          "english": "I really like the city that we visited.",
+          "note": "die = feminine accusative relative pronoun."
+        },
+        {
+          "german": "Ich würde Ihnen diesen Vorschlag empfehlen.",
+          "english": "I would recommend this suggestion to you.",
+          "note": "Polite B1 workplace phrasing."
+        }
+      ]
+    }
+  ],
+  "stories": [
+    {
+      "id": "story_u16",
+      "titleGerman": "Digital leben, nachhaltig denken",
+      "titleEnglish": "Living Digitally, Thinking Sustainably",
+      "setting": "A panel discussion on urban sustainability at a Berlin library",
+      "xpReward": 35,
+      "lines": [
+        {
+          "speaker": "Moderatorin",
+          "german": "Wie kann unsere Gesellschaft das Klima besser schützen?",
+          "english": "How can our society protect the climate better?"
+        },
+        {
+          "speaker": "Dr. Braun",
+          "german": "Viele nutzen schon öffentliche Verkehrsmittel, obwohl das Auto oft bequemer scheint.",
+          "english": "Many already use public transit, although the car often seems more convenient.",
+          "grammarNote": "obwohl pushes scheint to the end."
+        },
+        {
+          "speaker": "Jana",
+          "german": "Bildung hilft enorm, damit junge Menschen informierte Entscheidungen treffen.",
+          "english": "Education helps enormously so that young people make informed choices."
+        },
+        {
+          "speaker": "Moderatorin",
+          "german": "Eine klare Lösung beginnt also im Alltag!",
+          "english": "So a clear solution begins in everyday life!"
+        }
+      ],
+      "questions": [
+        {
+          "question": "What helps young people make informed choices according to Jana?",
+          "options": [
+            "More cars",
+            "Education",
+            "Faster phones"
+          ],
+          "correctIndex": 1,
+          "explanation": "Jana highlights 'Bildung'."
+        },
+        {
+          "question": "Which conjunction introduces contrast in Dr. Braun's reply?",
+          "options": [
+            "damit",
+            "obwohl",
+            "weil"
+          ],
+          "correctIndex": 1,
+          "explanation": "'obwohl das Auto oft bequemer scheint' expresses contrast."
+        }
+      ],
+      "unitId": "unit_16",
+      "packId": "pack_b1_champion"
+    },
+    {
+      "id": "story_u17",
+      "titleGerman": "Der vergessene Roman",
+      "titleEnglish": "The Forgotten Novel",
+      "setting": "Discovering a yellowed hardcover inside an old Heidelberg bookshop",
+      "xpReward": 35,
+      "lines": [
+        {
+          "speaker": "Erzähler",
+          "german": "Wegen des Regens ging Clara in eine kleine Buchhandlung.",
+          "english": "Because of the rain, Clara went into a small bookstore.",
+          "grammarNote": "Wegen des Regens = Genitive."
+        },
+        {
+          "speaker": "Erzähler",
+          "german": "Auf einem alten Regal fand sie einen spannenden Roman aus dem Jahr 1924.",
+          "english": "On an old shelf she found an exciting novel from 1924."
+        },
+        {
+          "speaker": "Verkäufer",
+          "german": "Ein Autor schrieb dieses Buch während seines Studiums hier.",
+          "english": "An author wrote this book during his studies here."
+        },
+        {
+          "speaker": "Erzähler",
+          "german": "Clara las das erste Kapitel und blieb trotz der späten Stunde.",
+          "english": "Clara read the first chapter and stayed despite the late hour."
+        }
+      ],
+      "questions": [
+        {
+          "question": "Why did Clara enter the bookstore?",
+          "options": [
+            "To buy coffee",
+            "Because of the rain",
+            "To meet her brother"
+          ],
+          "correctIndex": 1,
+          "explanation": "'Wegen des Regens' means because of the rain."
+        },
+        {
+          "question": "When was the novel written?",
+          "options": [
+            "During the author's studies",
+            "Last week",
+            "After retirement"
+          ],
+          "correctIndex": 0,
+          "explanation": "The seller mentions 'während seines Studiums'."
+        }
+      ],
+      "unitId": "unit_17",
+      "packId": "pack_b1_champion"
+    },
+    {
+      "id": "story_u18",
+      "titleGerman": "Das Bewerbungsgespräch",
+      "titleEnglish": "The Job Interview",
+      "setting": "An interview in a bright rooftop meeting room in Berlin-Mitte",
+      "xpReward": 35,
+      "lines": [
+        {
+          "speaker": "Personalchefin",
+          "german": "Was wäre Ihr größtes Ziel in den ersten sechs Monaten?",
+          "english": "What would be your biggest goal in the first six months?",
+          "grammarNote": "wäre = Konjunktiv II of sein."
+        },
+        {
+          "speaker": "Samira",
+          "german": "Ich würde gern ein Projekt begleiten, das den Kunden wirklich hilft.",
+          "english": "I would like to support a project that really helps customers.",
+          "grammarNote": "Relative clause: das ... hilft."
+        },
+        {
+          "speaker": "Personalchefin",
+          "german": "Sehr überzeugend! Unsere neue App wurde gerade für Europa veröffentlicht.",
+          "english": "Very convincing! Our new app was just released for Europe.",
+          "grammarNote": "Past passive: wurde ... veröffentlicht."
+        },
+        {
+          "speaker": "Samira",
+          "german": "Wunderbar — ich hätte großes Interesse, daran mitzuarbeiten!",
+          "english": "Wonderful — I would be very interested in contributing to it!"
+        }
+      ],
+      "questions": [
+        {
+          "question": "What does Samira hope to support?",
+          "options": [
+            "A project that helps customers",
+            "Only accounting",
+            "A weekend event"
+          ],
+          "correctIndex": 0,
+          "explanation": "She says 'ein Projekt begleiten, das den Kunden wirklich hilft'."
+        },
+        {
+          "question": "What passive verb appears in the interviewer's reply?",
+          "options": [
+            "wurde ... veröffentlicht",
+            "möchte ... begleiten",
+            "wäre ... Ziel"
+          ],
+          "correctIndex": 0,
+          "explanation": "Past passive uses wurde + Partizip II."
+        }
+      ],
+      "unitId": "unit_18",
+      "packId": "pack_b1_champion"
+    }
+  ],
+  "radioEpisodes": [
+    {
+      "id": "radio_u16",
+      "unitId": "unit_16",
+      "packId": "pack_b1_champion",
+      "titleGerman": "Nachrichten kurz erklärt",
+      "titleEnglish": "News Briefly Explained",
+      "hostName": "Tobias",
+      "topic": "Society & obwohl",
+      "cefrLevel": "B1",
+      "estimatedMinutes": 4,
+      "xpReward": 35,
+      "lines": [
+        {
+          "speaker": "Tobias",
+          "isHost": true,
+          "german": "Willkommen zur B1-Ausgabe von DeutschRadio über nachhaltige Städte.",
+          "english": "Welcome to the B1 edition of DeutschRadio about sustainable cities.",
+          "focusNote": null
+        },
+        {
+          "speaker": "Gast",
+          "isHost": false,
+          "german": "Obwohl der Ausbau Geld kostet, sparen Städte langfristig Energie.",
+          "english": "Although expansion costs money, cities save energy long term.",
+          "focusNote": "obwohl sends kostet to the end."
+        },
+        {
+          "speaker": "Tobias",
+          "isHost": true,
+          "german": "Meiner Meinung nach ist das eine überzeugende Lösung.",
+          "english": "In my opinion that is a convincing solution.",
+          "focusNote": null
+        }
+      ],
+      "checkpoints": [
+        {
+          "question": "What do cities save long term?",
+          "options": [
+            "Energy",
+            "Parking spaces",
+            "Newspapers"
+          ],
+          "correctIndex": 0,
+          "explanation": "The guest says 'sparen Städte langfristig Energie'."
+        }
+      ]
+    },
+    {
+      "id": "radio_u18",
+      "unitId": "unit_18",
+      "packId": "pack_b1_champion",
+      "titleGerman": "Träume & Zukunftspläne",
+      "titleEnglish": "Dreams & Future Plans",
+      "hostName": "Mila",
+      "topic": "Konjunktiv II",
+      "cefrLevel": "B1",
+      "estimatedMinutes": 4,
+      "xpReward": 35,
+      "lines": [
+        {
+          "speaker": "Mila",
+          "isHost": true,
+          "german": "Stellt euch vor: Was würdet ihr machen, wenn ihr ein freies Jahr hättet?",
+          "english": "Imagine: What would you do if you had a free year?",
+          "focusNote": "wenn ... hättet, würde ..."
+        },
+        {
+          "speaker": "Jonas",
+          "isHost": false,
+          "german": "Ich würde mit dem Zug durch Europa reisen und jeden Tag schreiben.",
+          "english": "I would travel across Europe by train and write every day.",
+          "focusNote": null
+        },
+        {
+          "speaker": "Mila",
+          "isHost": true,
+          "german": "Das wäre ein wunderbares Ziel!",
+          "english": "That would be a wonderful goal!",
+          "focusNote": null
+        }
+      ],
+      "checkpoints": [
+        {
+          "question": "How would Jonas travel across Europe?",
+          "options": [
+            "By plane",
+            "By train",
+            "By boat"
+          ],
+          "correctIndex": 1,
+          "explanation": "He says 'mit dem Zug'."
+        }
+      ]
+    }
+  ],
+  "videoLessons": [
+    {
+      "id": "video_career_interview",
+      "unitId": "unit_16",
+      "packId": "pack_b1_champion",
+      "titleGerman": "Nachhaltige Zukunft",
+      "titleEnglish": "Sustainable Future",
+      "city": "Berlin",
+      "cefrLevel": "B1",
+      "durationSeconds": 12,
+      "assetVideoFile": "vid_career_interview.mp4",
+      "accentColorKey": "plum",
+      "xpReward": 35,
+      "cues": [
+        {
+          "startMs": 0,
+          "endMs": 4000,
+          "speaker": "Sprecher",
+          "german": "Viele pendeln mit dem Rad, um Zeit zu sparen.",
+          "english": "Many commute by bike to save time.",
+          "ipa": "[ʊm tsaɪ̯t tsuː ˈʃpaːʁən]",
+          "keyVocabNote": "um...zu same subject"
+        },
+        {
+          "startMs": 4000,
+          "endMs": 8000,
+          "speaker": "Sprecherin",
+          "german": "Obwohl das Wetter wechselt, wächst der Trend.",
+          "english": "Although weather changes, the trend grows.",
+          "ipa": "[ɔpˈvoːl das ˈvɛtɐ ˈvɛksl̩t]",
+          "keyVocabNote": "obwohl verb-final"
+        },
+        {
+          "startMs": 8000,
+          "endMs": 12000,
+          "speaker": "Sprecher",
+          "german": "Damit unsere Städte noch lebenswerter werden.",
+          "english": "So that our cities become even more livable.",
+          "ipa": "[daˈmɪt ˈʊnzəʁə ˈʃtɛːtə]",
+          "keyVocabNote": "damit different subject"
+        }
+      ],
+      "checkpoints": [
+        {
+          "triggerMs": 8000,
+          "question": "Which word introduces contrast?",
+          "options": [
+            "damit",
+            "obwohl",
+            "weil"
+          ],
+          "correctIndex": 1,
+          "explanation": "obwohl means 'although'."
+        }
+      ]
+    },
+    {
+      "id": "video_konjunktiv_debate",
+      "unitId": "unit_18",
+      "packId": "pack_b1_champion",
+      "titleGerman": "Wäre das möglich?",
+      "titleEnglish": "Would That Be Possible?",
+      "city": "Heidelberg",
+      "cefrLevel": "B1",
+      "durationSeconds": 12,
+      "assetVideoFile": "vid_konjunktiv_debate.mp4",
+      "accentColorKey": "plum",
+      "xpReward": 35,
+      "cues": [
+        {
+          "startMs": 0,
+          "endMs": 4000,
+          "speaker": "Nora",
+          "german": "Wenn ich mehr Zeit hätte, würde ich noch eine Sprache lernen.",
+          "english": "If I had more time, I would learn another language.",
+          "ipa": "[vɛn ɪç meːɐ̯ tsaɪ̯t ˈhɛtə]",
+          "keyVocabNote": "Konjunktiv II"
+        },
+        {
+          "startMs": 4000,
+          "endMs": 8000,
+          "speaker": "Ben",
+          "german": "Das wäre ein tolles Ziel für nächstes Jahr!",
+          "english": "That would be a great goal for next year!",
+          "ipa": "[das ˈvɛːʁə aɪ̯n ˈtɔləs tsiːl]",
+          "keyVocabNote": "wäre = would be"
+        },
+        {
+          "startMs": 8000,
+          "endMs": 12000,
+          "speaker": "Nora",
+          "german": "Unser Plan wird sicher erreicht!",
+          "english": "Our plan will surely be achieved!",
+          "ipa": "[vɪʁt ˈzɪçɐ ɛɐ̯ˈʁaɪ̯çt]",
+          "keyVocabNote": "Present passive"
+        }
+      ],
+      "checkpoints": [
+        {
+          "triggerMs": 8000,
+          "question": "What grammatical mood is 'hätte' / 'wäre'?",
+          "options": [
+            "Imperative",
+            "Konjunktiv II",
+            "Perfekt"
+          ],
+          "correctIndex": 1,
+          "explanation": "Hypothetical wishes use Konjunktiv II."
+        }
+      ]
+    }
+  ]
+}

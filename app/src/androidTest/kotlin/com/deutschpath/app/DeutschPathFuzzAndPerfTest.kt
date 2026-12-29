@@ -5,6 +5,9 @@ import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.deutschpath.core.data.db.QuestClaimEntity
+import com.deutschpath.core.data.db.RadioCompletionEntity
+import com.deutschpath.core.data.db.VideoCompletionEntity
 import com.deutschpath.core.data.di.DataProvidesModule
 import com.deutschpath.core.data.packs.ContentPackIngestor
 import com.deutschpath.core.data.packs.DatabaseSeeder
@@ -426,5 +429,94 @@ class DeutschPathFuzzAndPerfTest {
             "DeutschPathDb",
             "isolated_integrity=ok room_journal_mode=$roomJournalMode isolated_wal_sidecars=false live_wal_sidecars=${if (liveDb.exists()) "false" else "skipped"}",
         )
+    }
+
+    @Test
+    fun migration_v1_to_v2_preservesProgress_and_upgradesCorePack(): Unit = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "deutschpath_mig_test_${System.nanoTime()}.db"
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+
+        try {
+            SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { v1 ->
+                v1.execSQL("CREATE TABLE IF NOT EXISTS `sections` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `subtitle` TEXT NOT NULL, `cefrLevel` TEXT NOT NULL, `orderIndex` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                v1.execSQL("CREATE TABLE IF NOT EXISTS `units` (`id` TEXT NOT NULL, `sectionId` TEXT NOT NULL, `packId` TEXT NOT NULL, `title` TEXT NOT NULL, `titleGerman` TEXT NOT NULL, `description` TEXT NOT NULL, `cefrLevel` TEXT NOT NULL, `orderIndex` INTEGER NOT NULL, `iconKey` TEXT NOT NULL, `objectivesJson` TEXT NOT NULL, `hasGuidebook` INTEGER NOT NULL, `storyId` TEXT, PRIMARY KEY(`id`))")
+                v1.execSQL("CREATE INDEX IF NOT EXISTS `index_units_sectionId` ON `units` (`sectionId`)")
+                v1.execSQL("CREATE INDEX IF NOT EXISTS `index_units_packId` ON `units` (`packId`)")
+                v1.execSQL("CREATE TABLE IF NOT EXISTS `lessons` (`id` TEXT NOT NULL, `unitId` TEXT NOT NULL, `title` TEXT NOT NULL, `type` TEXT NOT NULL, `orderIndex` INTEGER NOT NULL, `xpReward` INTEGER NOT NULL, `estimatedMinutes` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                v1.execSQL("CREATE INDEX IF NOT EXISTS `index_lessons_unitId` ON `lessons` (`unitId`)")
+                v1.execSQL("CREATE TABLE IF NOT EXISTS `exercises` (`id` TEXT NOT NULL, `lessonId` TEXT NOT NULL, `orderIndex` INTEGER NOT NULL, `payloadJson` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                v1.execSQL("CREATE INDEX IF NOT EXISTS `index_exercises_lessonId` ON `exercises` (`lessonId`)")
+                v1.execSQL("CREATE TABLE IF NOT EXISTS `vocabulary` (`id` TEXT NOT NULL, `unitId` TEXT NOT NULL, `german` TEXT NOT NULL, `article` TEXT NOT NULL, `plural` TEXT, `english` TEXT NOT NULL, `ipa` TEXT NOT NULL, `partOfSpeech` TEXT NOT NULL, `exampleGerman` TEXT NOT NULL, `exampleEnglish` TEXT NOT NULL, `notes` TEXT, PRIMARY KEY(`id`))")
+                v1.execSQL("CREATE INDEX IF NOT EXISTS `index_vocabulary_unitId` ON `vocabulary` (`unitId`)")
+                v1.execSQL("CREATE INDEX IF NOT EXISTS `index_vocabulary_german` ON `vocabulary` (`german`)")
+                v1.execSQL("CREATE TABLE IF NOT EXISTS `grammar_guides` (`unitId` TEXT NOT NULL, `payloadJson` TEXT NOT NULL, PRIMARY KEY(`unitId`))")
+                v1.execSQL("CREATE TABLE IF NOT EXISTS `stories` (`id` TEXT NOT NULL, `unitId` TEXT NOT NULL, `payloadJson` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                v1.execSQL("CREATE INDEX IF NOT EXISTS `index_stories_unitId` ON `stories` (`unitId`)")
+                v1.execSQL("CREATE TABLE IF NOT EXISTS `srs_cards` (`id` TEXT NOT NULL, `vocabId` TEXT NOT NULL, `unitId` TEXT NOT NULL, `frontGerman` TEXT NOT NULL, `backEnglish` TEXT NOT NULL, `ipa` TEXT NOT NULL, `article` TEXT NOT NULL, `exampleGerman` TEXT NOT NULL, `repetitions` INTEGER NOT NULL, `intervalDays` INTEGER NOT NULL, `easeFactor` REAL NOT NULL, `nextReviewEpochDay` INTEGER NOT NULL, `totalReviews` INTEGER NOT NULL, `lapses` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                v1.execSQL("CREATE INDEX IF NOT EXISTS `index_srs_cards_nextReviewEpochDay` ON `srs_cards` (`nextReviewEpochDay`)")
+                v1.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_srs_cards_vocabId` ON `srs_cards` (`vocabId`)")
+                v1.execSQL("CREATE TABLE IF NOT EXISTS `lesson_completions` (`lessonId` TEXT NOT NULL, `unitId` TEXT NOT NULL, `bestScore` INTEGER NOT NULL, `completedCount` INTEGER NOT NULL, `lastCompletedEpochDay` INTEGER NOT NULL, PRIMARY KEY(`lessonId`))")
+                v1.execSQL("CREATE TABLE IF NOT EXISTS `story_completions` (`storyId` TEXT NOT NULL, `completedCount` INTEGER NOT NULL, `lastCompletedEpochDay` INTEGER NOT NULL, PRIMARY KEY(`storyId`))")
+                v1.execSQL("CREATE TABLE IF NOT EXISTS `daily_activity` (`epochDay` INTEGER NOT NULL, `xpEarned` INTEGER NOT NULL, `lessonsCompleted` INTEGER NOT NULL, `reviewsCompleted` INTEGER NOT NULL, `speakingAttempts` INTEGER NOT NULL, PRIMARY KEY(`epochDay`))")
+                v1.execSQL("CREATE TABLE IF NOT EXISTS `achievements` (`id` TEXT NOT NULL, `unlockedAtEpochDay` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                v1.execSQL("CREATE TABLE IF NOT EXISTS `user_stats` (`id` INTEGER NOT NULL, `heartsRemaining` INTEGER NOT NULL, `bestSpeakingScore` INTEGER NOT NULL, `storiesCompleted` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                v1.execSQL("CREATE TABLE IF NOT EXISTS `content_packs` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `description` TEXT NOT NULL, `cefrLevel` TEXT NOT NULL, `version` INTEGER NOT NULL, `assetFileName` TEXT NOT NULL, `sizeKb` INTEGER NOT NULL, `isBundledCore` INTEGER NOT NULL, `installState` TEXT NOT NULL, `progressPercent` INTEGER NOT NULL, `sha256` TEXT, PRIMARY KEY(`id`))")
+                v1.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+                v1.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '32149131c9b2ac871629caffe6bca8fc')")
+
+                v1.execSQL("INSERT INTO `units` VALUES ('unit_1','sec_1','pack_a1_core','Greetings','Hallo','Desc','A1_INTRO',1,'waving_hand','[]',1,'story_u1')")
+                v1.execSQL("INSERT INTO `stories` VALUES ('story_u1','unit_1','{}')")
+                v1.execSQL("INSERT INTO `lesson_completions` VALUES ('u1_l1','unit_1',95,2,20000)")
+                v1.execSQL("INSERT INTO `story_completions` VALUES ('story_u1',1,20000)")
+                v1.execSQL("INSERT INTO `daily_activity` VALUES (20000,50,1,2,1)")
+                v1.execSQL("INSERT INTO `srs_cards` VALUES ('srs_v1','v1','unit_1','der Kaffee','coffee','[ˈkafe]','DER','Ich trinke Kaffee.',2,6,2.6,20006,3,0)")
+                v1.execSQL("INSERT INTO `achievements` VALUES ('FIRST_LESSON',20000)")
+                v1.execSQL("INSERT INTO `user_stats` VALUES (0,4,88,1)")
+                v1.execSQL("INSERT INTO `content_packs` VALUES ('pack_a1_core','Core v1','Old','A1_INTRO',1,'pack_a1_core.json',40,1,'INSTALLED',100,'abc')")
+                v1.version = 1
+            }
+
+            val db = DataProvidesModule.createDatabase(context, dbName)
+            try {
+                db.openHelper.writableDatabase.query("SELECT packId FROM stories WHERE id='story_u1'").use { c ->
+                    assertTrue(c.moveToFirst())
+                    assertEquals("pack_a1_core", c.getString(0))
+                }
+                db.openHelper.writableDatabase.query("SELECT radioId, videoId, roleplayId FROM units WHERE id='unit_1'").use { c ->
+                    assertTrue(c.moveToFirst())
+                    assertTrue(c.isNull(0) && c.isNull(1) && c.isNull(2))
+                }
+                assertEquals(0, db.progressDao().getUserStatsOnce()?.matchBlitzBestScore)
+                assertEquals(4, db.progressDao().getUserStatsOnce()?.heartsRemaining)
+                assertEquals(88, db.progressDao().getUserStatsOnce()?.bestSpeakingScore)
+                assertEquals(1, db.progressDao().getCompletionsOnce().size)
+                assertEquals(95, db.progressDao().getCompletionsOnce().single().bestScore)
+                assertEquals(1, db.progressDao().getStoryCompletionsOnce().size)
+                assertEquals(1, db.srsDao().getAllCardsOnce().size)
+
+                db.progressDao().upsertRadioCompletion(RadioCompletionEntity("radio_u1", 1, 20001))
+                db.progressDao().upsertVideoCompletion(VideoCompletionEntity("video_u1", 1, 20001))
+                assertTrue(db.progressDao().insertQuestClaimIgnore(QuestClaimEntity("quest_20001_xp", 20001, 15)) != -1L)
+                assertEquals(1, db.progressDao().getRadioCompletionsOnce().size)
+                assertEquals(1, db.progressDao().getVideoCompletionsOnce().size)
+                assertEquals(1, db.progressDao().getQuestClaimsOnce().size)
+
+                val ingestor = ContentPackIngestor(context, db.curriculumDao(), db.packDao(), prodJson)
+                val seeder = DatabaseSeeder(db.packDao(), ingestor)
+                seeder.ensureSeeded()
+                val upgradedPack = db.packDao().getPack("pack_a1_core")
+                assertEquals(2, upgradedPack?.version)
+                assertEquals(1, db.progressDao().getCompletionsOnce().size)
+                assertEquals(1, db.progressDao().getStoryCompletionsOnce().size)
+                assertEquals(1, db.srsDao().getAllCardsOnce().size)
+                Log.i("DeutschPathDb", "MIGRATION_1_2 verified: v1 progress preserved & core pack upgraded v1->v2")
+            } finally {
+                db.close()
+            }
+        } finally {
+            context.deleteDatabase(dbName)
+        }
     }
 }

@@ -13,12 +13,16 @@ import com.deutschpath.core.data.db.DeutschPathDatabase
 import com.deutschpath.core.data.db.LessonCompletionEntity
 import com.deutschpath.core.data.db.PackDao
 import com.deutschpath.core.data.db.ProgressDao
+import com.deutschpath.core.data.db.QuestClaimEntity
+import com.deutschpath.core.data.db.RadioCompletionEntity
 import com.deutschpath.core.data.db.SrsCardEntity
 import com.deutschpath.core.data.db.SrsDao
 import com.deutschpath.core.data.db.StoryCompletionEntity
 import com.deutschpath.core.data.db.UserStatsEntity
+import com.deutschpath.core.data.db.VideoCompletionEntity
 import com.deutschpath.core.data.db.VocabDao
 import com.deutschpath.core.data.db.VocabEntity
+import com.deutschpath.core.data.packs.ContentPackIngestor
 import com.deutschpath.core.data.packs.DatabaseSeeder
 import com.deutschpath.core.data.workers.ContentPackInstallWorker
 import com.deutschpath.core.domain.repository.ContentPackRepository
@@ -42,10 +46,12 @@ import com.deutschpath.core.model.LearningUnit
 import com.deutschpath.core.model.Lesson
 import com.deutschpath.core.model.LessonType
 import com.deutschpath.core.model.PackInstallState
+import com.deutschpath.core.model.RadioEpisode
 import com.deutschpath.core.model.Section
 import com.deutschpath.core.model.SrsCard
 import com.deutschpath.core.model.StoryDialogue
 import com.deutschpath.core.model.UserProgress
+import com.deutschpath.core.model.VideoLesson
 import com.deutschpath.core.model.VocabEntry
 import java.time.LocalDate
 import javax.inject.Inject
@@ -100,6 +106,7 @@ class CurriculumRepositoryImpl @Inject constructor(
                 val prevLessons = lessonsByUnit[prevId].orEmpty()
                 prevLessons.isNotEmpty() && prevLessons.all { it.id in completionMap }
             }
+            val isFirstInSection = units.firstOrNull { it.sectionId == unitEntity.sectionId }?.id == unitEntity.id
             val objectives = runCatching {
                 json.decodeFromString<List<String>>(unitEntity.objectivesJson)
             }.getOrDefault(emptyList())
@@ -115,10 +122,13 @@ class CurriculumRepositoryImpl @Inject constructor(
                 orderIndex = unitEntity.orderIndex,
                 iconKey = unitEntity.iconKey,
                 objectives = objectives,
-                isUnlocked = prevCompleted || unitLessons.any { it.isCompleted } || unitEntity.orderIndex == 1,
+                isUnlocked = prevCompleted || isFirstInSection || unitLessons.any { it.isCompleted } || unitEntity.orderIndex == 1,
                 lessons = unitLessons,
                 hasGuidebook = unitEntity.hasGuidebook,
                 storyId = unitEntity.storyId,
+                radioId = unitEntity.radioId,
+                videoId = unitEntity.videoId,
+                roleplayId = unitEntity.roleplayId,
             )
         }
 
@@ -185,6 +195,34 @@ class CurriculumRepositoryImpl @Inject constructor(
             }
         }
 
+    override fun observeRadioEpisodes(): Flow<List<RadioEpisode>> =
+        curriculumDao.observeRadioEpisodes().map { list ->
+            list.mapNotNull { entity ->
+                runCatching { json.decodeFromString<RadioEpisode>(entity.payloadJson) }.getOrNull()
+            }
+        }
+
+    override fun observeRadioEpisode(episodeId: String): Flow<RadioEpisode?> =
+        curriculumDao.observeRadioEpisode(episodeId).map { entity ->
+            entity?.let {
+                runCatching { json.decodeFromString<RadioEpisode>(it.payloadJson) }.getOrNull()
+            }
+        }
+
+    override fun observeVideoLessons(): Flow<List<VideoLesson>> =
+        curriculumDao.observeVideoLessons().map { list ->
+            list.mapNotNull { entity ->
+                runCatching { json.decodeFromString<VideoLesson>(entity.payloadJson) }.getOrNull()
+            }
+        }
+
+    override fun observeVideoLesson(videoId: String): Flow<VideoLesson?> =
+        curriculumDao.observeVideoLesson(videoId).map { entity ->
+            entity?.let {
+                runCatching { json.decodeFromString<VideoLesson>(it.payloadJson) }.getOrNull()
+            }
+        }
+
     override fun observeVocabForUnit(unitId: String): Flow<List<VocabEntry>> =
         vocabDao.observeForUnit(unitId).map { list -> list.map { it.toDomain() } }
 
@@ -210,10 +248,14 @@ class ProgressRepositoryImpl @Inject constructor(
         combine(
             progressDao.observeUserStats(),
             progressDao.observeCompletedStoryIds(),
-        ) { stats, storyIds -> stats to storyIds },
-    ) { activities, completions, cards, vocabCount, statsPair ->
-        val stats = statsPair.first ?: UserStatsEntity()
-        val uniqueStories = statsPair.second.size
+            progressDao.observeCompletedRadioIds(),
+            progressDao.observeCompletedVideoIds(),
+        ) { stats, storyIds, radioIds, videoIds ->
+            MediaStats(stats, storyIds.size, radioIds.size, videoIds.size)
+        },
+    ) { activities, completions, cards, vocabCount, mediaStats ->
+        val stats = mediaStats.stats ?: UserStatsEntity()
+        val uniqueStories = mediaStats.storyCount
         val totalXp = activities.sumOf { it.xpEarned.toLong() }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         val activeDays = activities.filter { it.xpEarned > 0 }.map { it.epochDay }.toSortedSet(compareByDescending { it })
         val today = LocalDate.now().toEpochDay()
@@ -230,14 +272,36 @@ class ProgressRepositoryImpl @Inject constructor(
             maxHearts = 5,
             bestSpeakingScore = stats.bestSpeakingScore,
             storiesCompleted = maxOf(uniqueStories, stats.storiesCompleted),
+            radioCompleted = mediaStats.radioCount,
+            videosCompleted = mediaStats.videoCount,
+            matchBlitzBestScore = stats.matchBlitzBestScore,
             lessonsCompletedCount = completions.size,
             masteredVocabCount = mastered,
             totalVocabCount = vocabCount,
         )
     }
 
+    private data class MediaStats(
+        val stats: UserStatsEntity?,
+        val storyCount: Int,
+        val radioCount: Int,
+        val videoCount: Int,
+    )
+
     override fun observeCompletedStoryIds(): Flow<Set<String>> =
         progressDao.observeCompletedStoryIds().map { it.toSet() }
+
+    override fun observeCompletedRadioIds(): Flow<Set<String>> =
+        progressDao.observeCompletedRadioIds().map { it.toSet() }
+
+    override fun observeCompletedVideoIds(): Flow<Set<String>> =
+        progressDao.observeCompletedVideoIds().map { it.toSet() }
+
+    override fun observeClaimedQuestIds(epochDay: Long): Flow<Set<String>> =
+        progressDao.observeClaimedQuestIds(epochDay).map { it.toSet() }
+
+    override fun observeAllClaimedQuestIds(): Flow<Set<String>> =
+        progressDao.observeAllClaimedQuestIds().map { it.toSet() }
 
     override fun observeDailyActivities(): Flow<List<DailyActivity>> =
         progressDao.observeDailyActivities().map { list ->
@@ -304,6 +368,67 @@ class ProgressRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun recordRadioCompletion(episodeId: String, xpEarned: Int, epochDay: Long) {
+        database.withTransaction {
+            val existing = progressDao.getRadioCompletion(episodeId)
+            val isFirst = existing == null
+            progressDao.upsertRadioCompletion(
+                RadioCompletionEntity(
+                    episodeId = episodeId,
+                    completedCount = (existing?.completedCount ?: 0) + 1,
+                    lastCompletedEpochDay = epochDay,
+                ),
+            )
+            val awardedXp = if (isFirst) xpEarned else ProgressRepository.REPLAY_MEDIA_XP
+            addDailyActivity(epochDay, xpDelta = awardedXp, speakingDelta = 1)
+            unlockAchievement(AchievementId.FIRST_RADIO, epochDay)
+        }
+    }
+
+    override suspend fun recordVideoCompletion(videoId: String, xpEarned: Int, epochDay: Long) {
+        database.withTransaction {
+            val existing = progressDao.getVideoCompletion(videoId)
+            val isFirst = existing == null
+            progressDao.upsertVideoCompletion(
+                VideoCompletionEntity(
+                    videoId = videoId,
+                    completedCount = (existing?.completedCount ?: 0) + 1,
+                    lastCompletedEpochDay = epochDay,
+                ),
+            )
+            val awardedXp = if (isFirst) xpEarned else ProgressRepository.REPLAY_MEDIA_XP
+            addDailyActivity(epochDay, xpDelta = awardedXp, speakingDelta = 1)
+            unlockAchievement(AchievementId.FIRST_VIDEO, epochDay)
+        }
+    }
+
+    override suspend fun recordMatchBlitzResult(matchedPairs: Int, xpEarned: Int, epochDay: Long) {
+        database.withTransaction {
+            val current = progressDao.getUserStatsOnce() ?: UserStatsEntity()
+            if (matchedPairs > current.matchBlitzBestScore) {
+                progressDao.upsertUserStats(current.copy(matchBlitzBestScore = matchedPairs))
+            }
+            addDailyActivity(epochDay, xpDelta = xpEarned, reviewsDelta = 1)
+            if (matchedPairs >= 10) {
+                unlockAchievement(AchievementId.MATCH_BLITZ_ACE, epochDay)
+            }
+        }
+    }
+
+    override suspend fun claimDailyQuest(questId: String, rewardXp: Int, epochDay: Long): Boolean =
+        database.withTransaction {
+            val rowId = progressDao.insertQuestClaimIgnore(
+                QuestClaimEntity(
+                    questId = questId,
+                    epochDay = epochDay,
+                    rewardXp = rewardXp,
+                ),
+            )
+            if (rowId == -1L) return@withTransaction false
+            addDailyActivity(epochDay, xpDelta = rewardXp)
+            true
+        }
+
     override suspend fun recordSrsReview(epochDay: Long, xpEarned: Int) {
         database.withTransaction {
             addDailyActivity(epochDay, xpDelta = xpEarned, reviewsDelta = 1)
@@ -345,6 +470,9 @@ class ProgressRepositoryImpl @Inject constructor(
         database.withTransaction {
             progressDao.clearCompletions()
             progressDao.clearStoryCompletions()
+            progressDao.clearRadioCompletions()
+            progressDao.clearVideoCompletions()
+            progressDao.clearQuestClaims()
             progressDao.clearDailyActivities()
             progressDao.clearAchievements()
             srsDao.clearAll()
@@ -444,7 +572,7 @@ class SrsRepositoryImpl @Inject constructor(
 @Singleton
 class ContentPackRepositoryImpl @Inject constructor(
     private val packDao: PackDao,
-    private val curriculumDao: CurriculumDao,
+    private val ingestor: ContentPackIngestor,
     private val workManager: WorkManager,
 ) : ContentPackRepository {
     override fun observePacks(): Flow<List<ContentPack>> =
@@ -470,13 +598,20 @@ class ContentPackRepositoryImpl @Inject constructor(
     override suspend fun removePack(packId: String) {
         val pack = packDao.getPack(packId) ?: return
         if (pack.isBundledCore) return
-        curriculumDao.removePackContent(packId)
-        packDao.updatePackState(packId, PackInstallState.AVAILABLE.name, 0)
+        workManager.cancelUniqueWork("install_pack_$packId")
+        ingestor.removePack(packId)
     }
 }
 
 internal object BackupSanitizer {
     const val MAX_BACKUP_BYTES = ProgressBackupRepository.MAX_BACKUP_BYTES
+    private const val MAX_EPOCH_DAY = 100_000L
+    private val QUEST_ID_REGEX = Regex("^quest_(\\d+)_(xp|lessons|practice)$")
+
+    fun parseQuestEpochDay(questId: String): Long? {
+        val match = QUEST_ID_REGEX.matchEntire(questId) ?: return null
+        return match.groupValues[1].toLongOrNull()?.takeIf { it in 0L..MAX_EPOCH_DAY }
+    }
 
     fun sanitize(
         rawJson: String,
@@ -493,38 +628,56 @@ internal object BackupSanitizer {
         val sanitizedPrefs = raw.preferences.copy(
             dailyXpGoal = raw.preferences.dailyXpGoal.coerceIn(10, 500),
         )
-        val sanitizedCards = raw.srsCards.map { card ->
-            card.copy(
-                repetitions = card.repetitions.coerceIn(0, 10_000),
-                intervalDays = card.intervalDays.coerceIn(0, 36_500),
-                easeFactor = card.easeFactor
-                    .takeIf { it.isFinite() }
-                    ?.coerceIn(Sm2Scheduler.MIN_EASE_FACTOR, 5.0)
-                    ?: 2.5,
-                totalReviews = card.totalReviews.coerceIn(0, 100_000),
-                lapses = card.lapses.coerceIn(0, 100_000),
-                nextReviewEpochDay = card.nextReviewEpochDay.coerceIn(0L, 100_000L),
-            )
-        }
-        val sanitizedDaily = raw.dailyActivities.map { day ->
-            day.copy(
-                xpEarned = day.xpEarned.coerceIn(0, 100_000),
-                lessonsCompleted = day.lessonsCompleted.coerceIn(0, 10_000),
-                reviewsCompleted = day.reviewsCompleted.coerceIn(0, 10_000),
-                speakingAttempts = day.speakingAttempts.coerceIn(0, 10_000),
-            )
-        }
+        val sanitizedCards = raw.srsCards
+            .distinctBy { it.vocabId }
+            .map { card ->
+                card.copy(
+                    repetitions = card.repetitions.coerceIn(0, 10_000),
+                    intervalDays = card.intervalDays.coerceIn(0, 36_500),
+                    easeFactor = card.easeFactor
+                        .takeIf { it.isFinite() }
+                        ?.coerceIn(Sm2Scheduler.MIN_EASE_FACTOR, 5.0)
+                        ?: 2.5,
+                    totalReviews = card.totalReviews.coerceIn(0, 100_000),
+                    lapses = card.lapses.coerceIn(0, 100_000),
+                    nextReviewEpochDay = card.nextReviewEpochDay.coerceIn(0L, MAX_EPOCH_DAY),
+                )
+            }
+        val sanitizedDaily = raw.dailyActivities
+            .map { day ->
+                day.copy(
+                    epochDay = day.epochDay.coerceIn(0L, MAX_EPOCH_DAY),
+                    xpEarned = day.xpEarned.coerceIn(0, 100_000),
+                    lessonsCompleted = day.lessonsCompleted.coerceIn(0, 10_000),
+                    reviewsCompleted = day.reviewsCompleted.coerceIn(0, 10_000),
+                    speakingAttempts = day.speakingAttempts.coerceIn(0, 10_000),
+                )
+            }
+            .distinctBy { it.epochDay }
+        val sanitizedAchievements = raw.unlockedAchievements
+            .map { ach ->
+                ach.copy(unlockedAtEpochDay = ach.unlockedAtEpochDay?.coerceIn(0L, MAX_EPOCH_DAY))
+            }
+            .distinctBy { it.id }
+        val sanitizedQuestIds = raw.claimedQuestIds
+            .filter { parseQuestEpochDay(it) != null }
+            .distinct()
         val sanitizedPacks = raw.installedPackIds.filter { it in validPackIds }.distinct()
         return raw.copy(
             completedLessonIds = raw.completedLessonIds.distinct(),
             completedStoryIds = raw.completedStoryIds.distinct(),
+            completedRadioIds = raw.completedRadioIds.distinct(),
+            completedVideoIds = raw.completedVideoIds.distinct(),
+            claimedQuestIds = sanitizedQuestIds,
             lessonBestScores = raw.lessonBestScores.mapValues { (_, score) -> score.coerceIn(0, 100) },
             dailyActivities = sanitizedDaily,
             srsCards = sanitizedCards,
+            unlockedAchievements = sanitizedAchievements,
             installedPackIds = sanitizedPacks,
             preferences = sanitizedPrefs,
             bestSpeakingScore = raw.bestSpeakingScore.coerceIn(0, 100),
             storiesCompleted = raw.storiesCompleted.coerceIn(0, 10_000),
+            matchBlitzBestScore = raw.matchBlitzBestScore.coerceIn(0, 10_000),
             heartsRemaining = raw.heartsRemaining.coerceIn(0, 5),
         )
     }
@@ -564,6 +717,9 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
     override suspend fun exportBackup(): DeutschPathBackup {
         val completions = progressDao.getCompletionsOnce()
         val storyCompletions = progressDao.getStoryCompletionsOnce()
+        val radioCompletions = progressDao.getRadioCompletionsOnce()
+        val videoCompletions = progressDao.getVideoCompletionsOnce()
+        val questClaims = progressDao.getQuestClaimsOnce()
         val daily = progressDao.getDailyActivitiesOnce().map {
             DailyActivity(
                 epochDay = it.epochDay,
@@ -590,6 +746,9 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
             exportedAtEpochMs = System.currentTimeMillis(),
             completedLessonIds = completions.map { it.lessonId },
             completedStoryIds = storyCompletions.map { it.storyId },
+            completedRadioIds = radioCompletions.map { it.episodeId },
+            completedVideoIds = videoCompletions.map { it.videoId },
+            claimedQuestIds = questClaims.map { it.questId },
             lessonBestScores = completions.associate { it.lessonId to it.bestScore },
             dailyActivities = daily,
             srsCards = cards,
@@ -598,6 +757,7 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
             preferences = prefs,
             bestSpeakingScore = stats.bestSpeakingScore,
             storiesCompleted = maxOf(storyCompletions.size, stats.storiesCompleted),
+            matchBlitzBestScore = stats.matchBlitzBestScore,
             heartsRemaining = stats.heartsRemaining,
         )
     }
@@ -612,6 +772,9 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
         database.withTransaction {
             progressDao.clearCompletions()
             progressDao.clearStoryCompletions()
+            progressDao.clearRadioCompletions()
+            progressDao.clearVideoCompletions()
+            progressDao.clearQuestClaims()
             progressDao.clearDailyActivities()
             progressDao.clearAchievements()
             srsDao.clearAll()
@@ -633,6 +796,34 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
                         storyId = storyId,
                         completedCount = 1,
                         lastCompletedEpochDay = today,
+                    )
+                },
+            )
+            progressDao.upsertRadioCompletions(
+                backup.completedRadioIds.map { episodeId ->
+                    RadioCompletionEntity(
+                        episodeId = episodeId,
+                        completedCount = 1,
+                        lastCompletedEpochDay = today,
+                    )
+                },
+            )
+            progressDao.upsertVideoCompletions(
+                backup.completedVideoIds.map { videoId ->
+                    VideoCompletionEntity(
+                        videoId = videoId,
+                        completedCount = 1,
+                        lastCompletedEpochDay = today,
+                    )
+                },
+            )
+            progressDao.upsertQuestClaims(
+                backup.claimedQuestIds.mapNotNull { questId ->
+                    val parsedDay = BackupSanitizer.parseQuestEpochDay(questId) ?: return@mapNotNull null
+                    QuestClaimEntity(
+                        questId = questId,
+                        epochDay = parsedDay,
+                        rewardXp = 0,
                     )
                 },
             )
@@ -661,6 +852,7 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
                     heartsRemaining = backup.heartsRemaining,
                     bestSpeakingScore = backup.bestSpeakingScore,
                     storiesCompleted = maxOf(backup.completedStoryIds.size, backup.storiesCompleted),
+                    matchBlitzBestScore = backup.matchBlitzBestScore,
                 ),
             )
         }

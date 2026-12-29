@@ -28,4 +28,19 @@ sealed interface AppRoute : NavKey {
 
     @Serializable
     data class RoleplaySession(val scenarioId: String) : AppRoute
+
+    @Serializable
+    data class VideoLesson(val videoId: String) : AppRoute
+
+    @Serializable
+    data class RadioEpisode(val episodeId: String) : AppRoute
+
+    @Serializable
+    data class MatchBlitz(val unitId: String? = null) : AppRoute
+
+    @Serializable
+    data object AlphabetLab : AppRoute
+
+    @Serializable
+    data object MasteryLab : AppRoute
 }

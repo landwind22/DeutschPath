@@ -9,7 +9,9 @@ import com.deutschpath.core.model.UserPreferences
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -97,6 +99,54 @@ class SpeechEnginesTest {
 
         firstCallback?.invoke(TtsState.Idle)
         assertEquals(TtsState.Speaking("Zweiter", engineName = "Android Offline TTS"), engine.state.value)
+    }
+
+    @Test
+    fun `tts emits Completed and Failed events and suppresses Completed after stop`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val callbacks = mutableMapOf<String, (TtsState) -> Unit>()
+        val mlKit = object : MlKitTtsBackend {
+            override suspend fun probeGermanVoiceAvailability() = false
+            override suspend fun trySpeak(text: String, onState: (TtsState) -> Unit) = false
+            override fun stop() = Unit
+            override fun release() = Unit
+        }
+        val system = object : SystemTtsBackend {
+            override fun speak(text: String, speed: TtsSpeed, onState: (TtsState) -> Unit) {
+                callbacks[text] = onState
+                onState(TtsState.Speaking(text = text, engineName = "Android Offline TTS"))
+            }
+            override fun stop() = Unit
+            override fun release() = Unit
+        }
+
+        val engine = SpeechSynthesizerEngineImpl(mlKit, system, dispatcher)
+        val received = mutableListOf<com.deutschpath.core.model.TtsEvent>()
+        val collector = launch(UnconfinedTestDispatcher(testScheduler)) {
+            engine.events.collect { received += it }
+        }
+        try {
+            advanceUntilIdle()
+            engine.speak("Hallo", TtsSpeed.NORMAL)
+            advanceUntilIdle()
+            callbacks.getValue("Hallo").invoke(TtsState.Idle)
+            assertEquals(1, received.size)
+            assertTrue(received[0] is com.deutschpath.core.model.TtsEvent.Completed)
+
+            engine.speak("Fehler", TtsSpeed.NORMAL)
+            advanceUntilIdle()
+            callbacks.getValue("Fehler").invoke(TtsState.Error("No voice"))
+            assertEquals(2, received.size)
+            assertTrue(received[1] is com.deutschpath.core.model.TtsEvent.Failed)
+
+            engine.speak("Abgebrochen", TtsSpeed.NORMAL)
+            advanceUntilIdle()
+            engine.stop()
+            callbacks.getValue("Abgebrochen").invoke(TtsState.Idle)
+            assertEquals(2, received.size)
+        } finally {
+            collector.cancel()
+        }
     }
 
     @Test

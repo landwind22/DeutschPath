@@ -9,20 +9,24 @@ import com.deutschpath.core.model.DeviceAiCapabilities
 import com.deutschpath.core.model.GrammarGuide
 import com.deutschpath.core.model.LearningUnit
 import com.deutschpath.core.model.Lesson
+import com.deutschpath.core.model.RadioEpisode
 import com.deutschpath.core.model.RoleplayMessage
 import com.deutschpath.core.model.RoleplayScenario
 import com.deutschpath.core.model.Section
 import com.deutschpath.core.model.SrsCard
 import com.deutschpath.core.model.StoryDialogue
 import com.deutschpath.core.model.SttState
+import com.deutschpath.core.model.TtsEvent
 import com.deutschpath.core.model.TtsSpeed
 import com.deutschpath.core.model.TtsState
 import com.deutschpath.core.model.TutorCorrectionResult
 import com.deutschpath.core.model.UserPreferences
 import com.deutschpath.core.model.UserProgress
+import com.deutschpath.core.model.VideoLesson
 import com.deutschpath.core.model.VocabEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 
@@ -39,6 +43,10 @@ interface CurriculumRepository {
     fun observeGrammarGuide(unitId: String): Flow<GrammarGuide?>
     fun observeStory(storyId: String): Flow<StoryDialogue?>
     fun observeStories(): Flow<List<StoryDialogue>>
+    fun observeRadioEpisodes(): Flow<List<RadioEpisode>>
+    fun observeRadioEpisode(episodeId: String): Flow<RadioEpisode?>
+    fun observeVideoLessons(): Flow<List<VideoLesson>>
+    fun observeVideoLesson(videoId: String): Flow<VideoLesson?>
     fun observeVocabForUnit(unitId: String): Flow<List<VocabEntry>>
     fun observeAllVocab(): Flow<List<VocabEntry>>
     suspend fun ensureSeeded()
@@ -49,6 +57,10 @@ interface ProgressRepository {
     fun observeDailyActivities(): Flow<List<DailyActivity>>
     fun observeAchievements(): Flow<List<Achievement>>
     fun observeCompletedStoryIds(): Flow<Set<String>>
+    fun observeCompletedRadioIds(): Flow<Set<String>>
+    fun observeCompletedVideoIds(): Flow<Set<String>>
+    fun observeClaimedQuestIds(epochDay: Long): Flow<Set<String>>
+    fun observeAllClaimedQuestIds(): Flow<Set<String>>
     suspend fun recordLessonCompletion(
         lessonId: String,
         unitId: String,
@@ -61,6 +73,26 @@ interface ProgressRepository {
         xpEarned: Int,
         epochDay: Long,
     )
+    suspend fun recordRadioCompletion(
+        episodeId: String,
+        xpEarned: Int,
+        epochDay: Long,
+    )
+    suspend fun recordVideoCompletion(
+        videoId: String,
+        xpEarned: Int,
+        epochDay: Long,
+    )
+    suspend fun recordMatchBlitzResult(
+        matchedPairs: Int,
+        xpEarned: Int,
+        epochDay: Long,
+    )
+    suspend fun claimDailyQuest(
+        questId: String,
+        rewardXp: Int,
+        epochDay: Long,
+    ): Boolean
     suspend fun recordSrsReview(epochDay: Long, xpEarned: Int)
     suspend fun recordSpeakingAttempt(scorePercent: Int, epochDay: Long)
     suspend fun decrementHeart(): Int
@@ -70,6 +102,7 @@ interface ProgressRepository {
 
     companion object {
         const val REPLAY_STORY_XP = 5
+        const val REPLAY_MEDIA_XP = 5
     }
 }
 
@@ -111,6 +144,7 @@ interface ProgressBackupRepository {
 
 interface SpeechSynthesizerEngine {
     val state: StateFlow<TtsState>
+    val events: SharedFlow<TtsEvent>
     val activeEngineName: StateFlow<String>
     fun speak(text: String, speed: TtsSpeed = TtsSpeed.NORMAL)
     fun stop()

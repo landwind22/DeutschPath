@@ -1,5 +1,6 @@
 package com.deutschpath.core.domain.ai
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -56,5 +57,55 @@ class RuleBasedGermanTutorTest {
         assertFalse(reply.isUser)
         assertTrue(reply.text.isNotBlank())
         assertTrue(reply.correction != null)
+    }
+
+    @Test
+    fun `provides 19 roleplay scenarios across A1 to C1`() {
+        val scenarios = tutor.roleplayScenarios()
+        assertEquals(19, scenarios.size)
+        assertEquals(19, scenarios.map { it.id }.toSet().size)
+    }
+
+    @Test
+    fun `detects dative preposition article and weil verb position`() {
+        val dative = tutor.correctSentence("Ich fahre mit der Zug.")
+        assertFalse(dative.isCorrect)
+        assertTrue("Expected dem Zug, got ${dative.corrected}", dative.corrected.contains("dem Zug"))
+
+        val weil = tutor.correctSentence("Ich lerne, weil ich bin müde.")
+        assertFalse(weil.isCorrect)
+        assertTrue(weil.issues.any { it.rule.contains("weil") })
+    }
+
+    @Test
+    fun `detects never-say pitfalls, accusative prepositions, and obwohl verb position`() {
+        val temp = tutor.correctSentence("Ich bin heiß.")
+        assertFalse(temp.isCorrect)
+        assertTrue("Expected Mir ist heiß, got ${temp.corrected}", temp.corrected.contains("Mir ist heiß"))
+
+        val midTemp = tutor.correctSentence("Heute sage ich: ich bin kalt.")
+        assertTrue(midTemp.corrected.contains("mir ist kalt"))
+
+        val accPrep = tutor.correctSentence("Ich gehe durch der Park.")
+        assertFalse(accPrep.isCorrect)
+        assertTrue("Expected durch den Park, got ${accPrep.corrected}", accPrep.corrected.contains("durch den Park"))
+
+        val accNeut = tutor.correctSentence("Ich gehe durch das Park.")
+        assertTrue("Expected durch den Park, got ${accNeut.corrected}", accNeut.corrected.contains("durch den Park"))
+
+        val datIndef = tutor.correctSentence("Ich fahre mit ein Zug.")
+        assertTrue("Expected mit einem Zug, got ${datIndef.corrected}", datIndef.corrected.contains("mit einem Zug"))
+        assertTrue("Expected explanation quoting 'ein', got ${datIndef.issues}", datIndef.issues.any { it.explanation.contains("'ein' becomes 'einem'") })
+
+        val obwohl = tutor.correctSentence("Obwohl ich bin müde, lerne ich.")
+        assertFalse(obwohl.isCorrect)
+        assertTrue(obwohl.issues.any { it.rule.contains("obwohl") })
+        assertTrue("Expected rewritten clause, got ${obwohl.corrected}", obwohl.corrected.contains("Obwohl ich müde bin"))
+
+        val validModal = tutor.correctSentence("Ich lerne, weil ich essen will.")
+        assertTrue("Valid modal clause should pass, got ${validModal.issues}", validModal.isCorrect)
+
+        val validPastModal = tutor.correctSentence("Ich blieb, weil ich essen wollte.")
+        assertTrue("Valid past modal clause should pass, got ${validPastModal.issues}", validPastModal.isCorrect)
     }
 }

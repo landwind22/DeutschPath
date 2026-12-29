@@ -17,7 +17,17 @@ enum class AchievementId(
     FIRST_STORY("Story Reader", "Finish your first German dialogue story.", "story"),
     UNIT_MASTER("Unit Master", "Complete every lesson in a unit.", "star"),
     SECTION_1_COMPLETE("A1 Intro Graduate", "Finish all units in Section 1: Rookie.", "medal"),
+    SECTION_2_COMPLETE("Explorer Graduate", "Finish all units in Section 2: Explorer.", "explore"),
+    SECTION_3_COMPLETE("Traveler Graduate", "Finish all units in Section 3: Traveler.", "train"),
+    A2_NAVIGATOR("A2 Navigator", "Finish all units in Section 4: Navigator.", "compass"),
+    B1_CHAMPION("B1 Champion", "Finish all units in Section 5: Champion.", "crown"),
+    B2_VANGUARD("B2 Vanguard", "Finish all units in Section 6: Vanguard.", "shield"),
+    C1_MASTER("C1 Master", "Finish all units in Section 7: Master.", "trophy"),
+    FIRST_RADIO("Radio Listener", "Complete your first DeutschRadio episode.", "radio"),
+    FIRST_VIDEO("Video Explorer", "Finish your first offline German video lesson.", "video"),
+    MATCH_BLITZ_ACE("Match Blitz Ace", "Match 10+ pairs in a single Match Blitz round.", "bolt"),
     PACK_EXPLORER("Pack Explorer", "Install an optional offline content pack.", "download"),
+    POLYGLOT_PACKS("Full Library", "Install 3 or more optional offline content packs.", "library"),
 }
 
 @Serializable
@@ -47,6 +57,9 @@ data class UserProgress(
     val maxHearts: Int = 5,
     val bestSpeakingScore: Int = 0,
     val storiesCompleted: Int = 0,
+    val radioCompleted: Int = 0,
+    val videosCompleted: Int = 0,
+    val matchBlitzBestScore: Int = 0,
     val lessonsCompletedCount: Int = 0,
     val masteredVocabCount: Int = 0,
     val totalVocabCount: Int = 0,
@@ -65,6 +78,7 @@ data class CefrEstimate(
     val totalUnits: Int,
     val masteredWords: Int,
     val nextMilestone: String,
+    val duolingoStyleScore: Int = 0,
 )
 
 @Serializable

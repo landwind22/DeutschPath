@@ -3,24 +3,48 @@ package com.deutschpath.app
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
+import com.deutschpath.app.ui.alphabet.AlphabetLabScreen
+import com.deutschpath.app.ui.alphabet.AlphabetLabUiState
 import com.deutschpath.app.ui.lesson.LessonPlayerScreen
 import com.deutschpath.app.ui.lesson.LessonPlayerUiState
+import com.deutschpath.app.ui.mastery.MasteryLabScreen
+import com.deutschpath.app.ui.mastery.MasteryLabUiState
+import com.deutschpath.app.ui.match.MatchBlitzScreen
+import com.deutschpath.app.ui.match.MatchBlitzUiState
+import com.deutschpath.app.ui.match.MatchPairItem
 import com.deutschpath.app.ui.path.PathScreen
 import com.deutschpath.app.ui.path.PathUiState
+import com.deutschpath.app.ui.radio.RadioEpisodeScreen
+import com.deutschpath.app.ui.radio.RadioEpisodeUiState
+import com.deutschpath.app.ui.video.VideoLessonScreen
+import com.deutschpath.app.ui.video.VideoLessonUiState
 import com.deutschpath.core.model.CefrEstimate
 import com.deutschpath.core.model.CefrLevel
+import com.deutschpath.core.model.ComprehensionQuestion
+import com.deutschpath.core.model.DailyQuest
 import com.deutschpath.core.model.Exercise
 import com.deutschpath.core.model.LearningUnit
 import com.deutschpath.core.model.Lesson
 import com.deutschpath.core.model.LessonType
+import com.deutschpath.core.model.QuestKind
+import com.deutschpath.core.model.RadioEpisode
+import com.deutschpath.core.model.RadioLine
 import com.deutschpath.core.model.Section
 import com.deutschpath.core.model.ThemeMode
+import com.deutschpath.core.model.TtsSpeed
 import com.deutschpath.core.model.UserProgress
+import com.deutschpath.core.model.VideoCheckpoint
+import com.deutschpath.core.model.VideoCue
+import com.deutschpath.core.model.VideoLesson
 import com.deutschpath.core.model.WordPair
 import com.deutschpath.core.ui.components.GermanUmlautToolbar
 import com.deutschpath.core.ui.theme.DeutschPathTheme
@@ -269,5 +293,380 @@ class DeutschPathUiTest {
         composeRule.onNodeWithText("Continue without Hearts").performClick()
         assertTrue(refilled)
         assertTrue(disabled)
+    }
+
+    @Test
+    fun `path screen shows score pill, daily quest claim button, and section switcher`() {
+        var claimedId: String? = null
+        val state = PathUiState(
+            isLoading = false,
+            sections = listOf(
+                Section("sec_1", "Section 1: Rookie", "Greetings & sein", CefrLevel.A1_INTRO, 1),
+                Section("sec_2", "Section 2: Explorer", "City & cases", CefrLevel.A1, 2),
+            ),
+            units = listOf(sampleUnit()),
+            progress = UserProgress(totalXp = 60, currentStreakDays = 2),
+            todayXp = 50,
+            cefrEstimate = CefrEstimate(
+                currentLabel = "Rookie · A1 Intro",
+                subLevelCode = "A1.1",
+                readinessFraction = 0.25f,
+                completedUnits = 1,
+                totalUnits = 24,
+                masteredWords = 12,
+                nextMilestone = "Finish Unit 2",
+                duolingoStyleScore = 24,
+            ),
+            dailyQuests = listOf(
+                DailyQuest(
+                    id = "quest_1_xp",
+                    epochDay = 1L,
+                    kind = QuestKind.EARN_XP,
+                    title = "Earn 50 XP",
+                    subtitle = "Keep going",
+                    current = 50,
+                    target = 50,
+                    rewardXp = 15,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            DeutschPathTheme {
+                PathScreen(
+                    state = state,
+                    onStartLesson = { _, _ -> },
+                    onOpenGuidebook = {},
+                    onOpenStory = {},
+                    onOpenProfile = {},
+                    onClaimQuest = { claimedId = it.id },
+                )
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("DeutschPath score 24 out of 160").assertIsDisplayed()
+        composeRule.onNodeWithText("Daily Quests").assertIsDisplayed()
+        composeRule.onNodeWithText("+15").assertIsDisplayed().performClick()
+        assertEquals("quest_1_xp", claimedId)
+        composeRule.onNodeWithText("Sections").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Jump to Section").assertIsDisplayed()
+    }
+
+    @Test
+    fun `video lesson screen renders cues, speed toggle, checkpoint quiz, and completion`() {
+        var speedSelected = 0f
+        var completed = false
+        var tappedCue: String? = null
+        val video = VideoLesson(
+            id = "video_test",
+            unitId = "unit_1",
+            titleGerman = "Hallo aus Berlin!",
+            titleEnglish = "Hello from Berlin!",
+            city = "Berlin",
+            cefrLevel = CefrLevel.A1_INTRO,
+            durationSeconds = 12,
+            assetVideoFile = "vid_berlin_greetings.mp4",
+            xpReward = 30,
+            cues = listOf(
+                VideoCue(0L, 4000L, "Lukas", "Guten Tag!", "Good day!", "[ˈɡuːtn̩ taːk]", "Greeting"),
+            ),
+            checkpoints = listOf(
+                VideoCheckpoint(8000L, "What did Lukas say?", listOf("Good day!", "Good night!"), 0, "Guten Tag means Good day."),
+            ),
+        )
+
+        composeRule.setContent {
+            DeutschPathTheme {
+                VideoLessonScreen(
+                    state = VideoLessonUiState(
+                        video = video,
+                        positionMs = 1000L,
+                        durationMs = 12000L,
+                        activeCheckpointIndex = 0,
+                    ),
+                    videoSurface = {},
+                    onBack = {},
+                    onTogglePlay = {},
+                    onRestart = {},
+                    onSelectSpeed = { speedSelected = it },
+                    onToggleNarration = {},
+                    onToggleTranslations = {},
+                    onTapCue = { _, german, _ -> tappedCue = german },
+                    onAnswerCheckpoint = {},
+                    onResumeAfterCheckpoint = {},
+                    onComplete = { completed = true },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Hallo aus Berlin!").assertIsDisplayed()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Checkpoint Quiz"))
+        composeRule.onNodeWithText("Checkpoint Quiz").assertIsDisplayed()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("0.75x"))
+        composeRule.onNodeWithText("0.75x").performClick()
+        assertEquals(0.75f, speedSelected, 0.001f)
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Guten Tag!"))
+        composeRule.onNodeWithText("Guten Tag!").performClick()
+        assertEquals("Guten Tag!", tappedCue)
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Complete Video (+30 XP)"))
+        composeRule.onNodeWithText("Complete Video (+30 XP)").performClick()
+        assertTrue(completed)
+    }
+
+    @Test
+    fun `radio episode screen renders host line, controls, and completion`() {
+        var playClicked = false
+        var completed = false
+        val episode = RadioEpisode(
+            id = "radio_test",
+            unitId = "unit_1",
+            titleGerman = "Hallo Berlin!",
+            titleEnglish = "Hello Berlin!",
+            hostName = "Anna",
+            topic = "Greetings",
+            cefrLevel = CefrLevel.A1_INTRO,
+            xpReward = 25,
+            lines = listOf(
+                RadioLine("Anna", isHost = true, german = "Willkommen bei DeutschRadio!", english = "Welcome to DeutschRadio!"),
+            ),
+            checkpoints = listOf(
+                ComprehensionQuestion("Who hosts?", listOf("Anna", "Lukas"), 0, "Anna is the host."),
+            ),
+        )
+
+        composeRule.setContent {
+            DeutschPathTheme {
+                RadioEpisodeScreen(
+                    state = RadioEpisodeUiState(episode = episode),
+                    onBack = {},
+                    onTogglePlay = { playClicked = true },
+                    onPrevLine = {},
+                    onNextLine = {},
+                    onTapLine = {},
+                    onSelectSpeed = {},
+                    onToggleTranslations = {},
+                    onComplete = { completed = true },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Hallo Berlin!").assertIsDisplayed()
+        composeRule.onNodeWithText("Anna (Host)").assertIsDisplayed()
+        composeRule.onNodeWithText("Play Show").performClick()
+        assertTrue(playClicked)
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Complete Episode (+25 XP)"))
+        composeRule.onNodeWithText("Complete Episode (+25 XP)").performClick()
+        assertTrue(completed)
+    }
+
+    @Test
+    fun `match blitz screen renders timer, pairs, mismatch feedback, and finished summary`() {
+        var pickedGerman = ""
+        var pickedEnglish = ""
+        var playAgain = false
+        val pairs = listOf(
+            MatchPairItem("p1", "der Kaffee", "coffee"),
+            MatchPairItem("p2", "das Brot", "bread"),
+        )
+
+        composeRule.setContent {
+            DeutschPathTheme {
+                MatchBlitzScreen(
+                    state = MatchBlitzUiState(
+                        isLoading = false,
+                        remainingSeconds = 45,
+                        matchedPairs = 3,
+                        personalBest = 5,
+                        boardPairs = pairs,
+                        leftOrder = pairs,
+                        rightOrder = pairs.reversed(),
+                        mismatchFeedback = true,
+                    ),
+                    onBack = {},
+                    onSelectGerman = { pickedGerman = it },
+                    onSelectEnglish = { pickedEnglish = it },
+                    onPlayAgain = { playAgain = true },
+                    onFinishEarly = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("45s").assertIsDisplayed()
+        composeRule.onNodeWithText("3 matched").assertIsDisplayed()
+        composeRule.onNodeWithText("Not a match — try another pair.").assertIsDisplayed()
+        composeRule.onNodeWithText("der Kaffee").performClick()
+        composeRule.onNodeWithText("coffee").performClick()
+        assertEquals("p1", pickedGerman)
+        assertEquals("p1", pickedEnglish)
+        assertTrue(!playAgain)
+    }
+
+    @Test
+    fun `match blitz finished state displays score and play again`() {
+        var playAgain = false
+        composeRule.setContent {
+            DeutschPathTheme {
+                MatchBlitzScreen(
+                    state = MatchBlitzUiState(
+                        isLoading = false,
+                        isFinished = true,
+                        remainingSeconds = 0,
+                        matchedPairs = 8,
+                        bestCombo = 4,
+                        personalBest = 8,
+                        earnedXp = 20,
+                    ),
+                    onBack = {},
+                    onSelectGerman = {},
+                    onSelectEnglish = {},
+                    onPlayAgain = { playAgain = true },
+                    onFinishEarly = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Zeit ist um!").assertIsDisplayed()
+        composeRule.onNodeWithText("Play Again").performClick()
+        assertTrue(playAgain)
+    }
+
+    @Test
+    fun `alphabet lab screen navigates all four tabs and handles audio and SRS actions`() {
+        var lastSpoken = ""
+        var lastSpeed: TtsSpeed? = null
+        var addedAll = false
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.3f)) {
+                DeutschPathTheme(themeMode = ThemeMode.DARK) {
+                    AlphabetLabScreen(
+                        state = AlphabetLabUiState(activeTtsEngine = "Offline Test"),
+                        onBack = {},
+                        onSpeak = { text, speed ->
+                            lastSpoken = text
+                            lastSpeed = speed
+                        },
+                        onAddWordToSrs = {},
+                        onAddAllToSrs = { addedAll = true },
+                        onSelfTestComplete = { _, _ -> },
+                        onResetSelfTestRun = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Das Alphabet · Phonics Lab").assertIsDisplayed()
+        composeRule.onNodeWithText("Ä").performClick()
+        assertEquals("Ä", lastSpoken)
+        assertEquals(TtsSpeed.NORMAL, lastSpeed)
+
+        composeRule.onNodeWithText("Rules").performClick()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Ich-Laut", substring = true))
+        composeRule.onNodeWithText("Ich-Laut", substring = true).assertIsDisplayed()
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("ß (Long) vs. ss (Short)", substring = true))
+        composeRule.onNodeWithText("ß (Long) vs. ss (Short)", substring = true).assertIsDisplayed()
+
+        composeRule.onNodeWithText("Test").performClick()
+        composeRule.onNodeWithText("1 / 18").assertIsDisplayed()
+        composeRule.onNodeWithText("er").assertIsDisplayed()
+        composeRule.onNodeWithText("Reveal & Listen").performClick()
+        composeRule.onNodeWithText("Got It").assertIsDisplayed()
+        assertEquals("er", lastSpoken)
+
+        composeRule.onNodeWithText("Words").performClick()
+        composeRule.onNodeWithText("Add All 21 to SRS").performClick()
+        assertTrue(addedAll)
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Finger"))
+        composeRule.onNodeWithText("Finger").assertIsDisplayed()
+    }
+
+    @Test
+    fun `path screen shows alphabet lab entry card and invokes callback`() {
+        var openedLab = false
+        val state = PathUiState(
+            isLoading = false,
+            sections = listOf(Section("sec_1", "Section 1: Rookie", "Greetings & sein", CefrLevel.A1_INTRO, 1)),
+            units = listOf(sampleUnit()),
+            progress = UserProgress(totalXp = 45, currentStreakDays = 2),
+        )
+
+        composeRule.setContent {
+            DeutschPathTheme {
+                PathScreen(
+                    state = state,
+                    onStartLesson = { _, _ -> },
+                    onOpenGuidebook = {},
+                    onOpenStory = {},
+                    onOpenProfile = {},
+                    onOpenAlphabetLab = { openedLab = true },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("A1.1 Das Alphabet · Phonics Lab").assertIsDisplayed()
+        composeRule.onNodeWithText("Open Lab").performClick()
+        assertTrue(openedLab)
+    }
+
+    @Test
+    fun `mastery lab screen navigates all four tabs at 1_3x dark mode`() {
+        var lastSpoken = ""
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.3f)) {
+                DeutschPathTheme(themeMode = ThemeMode.DARK) {
+                    MasteryLabScreen(
+                        state = MasteryLabUiState(activeTtsEngine = "Offline Test", activeSttEngine = "Offline STT"),
+                        onBack = {},
+                        onSpeak = { text, _ -> lastSpoken = text },
+                        onSelectPrompt = {},
+                        onToggleStt = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Mastery & Fluency Lab").assertIsDisplayed()
+        composeRule.onNodeWithText("bekommen", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Idioms").performClick()
+        composeRule.onNodeWithText("Alles klar!").assertIsDisplayed()
+        composeRule.onNodeWithText("Charts").performClick()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("1. Noun Gender Signals", substring = true))
+        composeRule.onNodeWithText("1. Noun Gender Signals", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("90-Day").performClick()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Reveal Answer"))
+        composeRule.onNodeWithText("Reveal Answer").performClick()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Listen"))
+        composeRule.onNodeWithText("Listen").performClick()
+        assertTrue(lastSpoken.isNotBlank())
+    }
+
+    @Test
+    fun `path screen shows mastery lab entry card and invokes callback`() {
+        var openedMastery = false
+        val state = PathUiState(
+            isLoading = false,
+            sections = listOf(Section("sec_1", "Section 1: Rookie", "Greetings & sein", CefrLevel.A1_INTRO, 1)),
+            units = listOf(sampleUnit()),
+            progress = UserProgress(totalXp = 45, currentStreakDays = 2),
+        )
+
+        composeRule.setContent {
+            DeutschPathTheme {
+                PathScreen(
+                    state = state,
+                    onStartLesson = { _, _ -> },
+                    onOpenGuidebook = {},
+                    onOpenStory = {},
+                    onOpenProfile = {},
+                    onOpenMasteryLab = { openedMastery = true },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Mastery Lab · B2–C1 & 90-Day Sprint").assertIsDisplayed()
+        composeRule.onNodeWithText("Open Mastery").performClick()
+        assertTrue(openedMastery)
     }
 }

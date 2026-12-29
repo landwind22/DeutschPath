@@ -117,6 +117,15 @@ val DarkColorScheme = darkColorScheme(
 )
 
 @Immutable
+data class SectionPalette(
+    val accent: Color,
+    val onAccent: Color,
+    val container: Color,
+    val onContainer: Color,
+    val pathLine: Color,
+)
+
+@Immutable
 data class DeutschPathSemanticColors(
     val derContainer: Color,
     val onDerContainer: Color,
@@ -131,6 +140,114 @@ data class DeutschPathSemanticColors(
     val warningContainer: Color,
     val onWarningContainer: Color,
     val streakTint: Color,
+    val sectionPalettes: Map<String, SectionPalette>,
+) {
+    fun paletteFor(sectionId: String): SectionPalette =
+        sectionPalettes[sectionId] ?: sectionPalettes.getValue("sec_1")
+}
+
+private val LightSectionPalettes = mapOf(
+    "sec_1" to SectionPalette(
+        accent = Color(0xFF1B5E4B),
+        onAccent = Color.White,
+        container = Color(0xFFCDE9DD),
+        onContainer = Color(0xFF0A3227),
+        pathLine = Color(0xFF8ABFA9),
+    ),
+    "sec_2" to SectionPalette(
+        accent = Color(0xFF9A5B08),
+        onAccent = Color.White,
+        container = Color(0xFFFDE4BD),
+        onContainer = Color(0xFF3E2400),
+        pathLine = Color(0xFFD9B277),
+    ),
+    "sec_3" to SectionPalette(
+        accent = Color(0xFF0E6270),
+        onAccent = Color.White,
+        container = Color(0xFFCBEBF1),
+        onContainer = Color(0xFF05333B),
+        pathLine = Color(0xFF7CBBC7),
+    ),
+    "sec_4" to SectionPalette(
+        accent = Color(0xFF2B4D9B),
+        onAccent = Color.White,
+        container = Color(0xFFD7E2FF),
+        onContainer = Color(0xFF0E2559),
+        pathLine = Color(0xFF8FA7DF),
+    ),
+    "sec_5" to SectionPalette(
+        accent = Color(0xFF6E327A),
+        onAccent = Color.White,
+        container = Color(0xFFF2D8F7),
+        onContainer = Color(0xFF391042),
+        pathLine = Color(0xFFC192CA),
+    ),
+    "sec_6" to SectionPalette(
+        accent = Color(0xFF1D4ED8),
+        onAccent = Color.White,
+        container = Color(0xFFDBEAFE),
+        onContainer = Color(0xFF1E3A8A),
+        pathLine = Color(0xFF93C5FD),
+    ),
+    "sec_7" to SectionPalette(
+        accent = Color(0xFF9F1239),
+        onAccent = Color.White,
+        container = Color(0xFFFFE4E6),
+        onContainer = Color(0xFF4C0519),
+        pathLine = Color(0xFFFDA4AF),
+    ),
+)
+
+private val DarkSectionPalettes = mapOf(
+    "sec_1" to SectionPalette(
+        accent = Color(0xFF7DD8B8),
+        onAccent = Color(0xFF003828),
+        container = Color(0xFF124D3C),
+        onContainer = Color(0xFFC6F3E2),
+        pathLine = Color(0xFF397D67),
+    ),
+    "sec_2" to SectionPalette(
+        accent = Color(0xFFF2BE63),
+        onAccent = Color(0xFF3A2400),
+        container = Color(0xFF5D3F00),
+        onContainer = Color(0xFFFFE0A6),
+        pathLine = Color(0xFF8F6C2B),
+    ),
+    "sec_3" to SectionPalette(
+        accent = Color(0xFF72D3E3),
+        onAccent = Color(0xFF00323B),
+        container = Color(0xFF104954),
+        onContainer = Color(0xFFC4F1F8),
+        pathLine = Color(0xFF3A7B87),
+    ),
+    "sec_4" to SectionPalette(
+        accent = Color(0xFF9AB8FF),
+        onAccent = Color(0xFF0B2259),
+        container = Color(0xFF1E366D),
+        onContainer = Color(0xFFD9E4FF),
+        pathLine = Color(0xFF4F6AA8),
+    ),
+    "sec_5" to SectionPalette(
+        accent = Color(0xFFE2A8EE),
+        onAccent = Color(0xFF3A0F44),
+        container = Color(0xFF52255B),
+        onContainer = Color(0xFFF6DDFB),
+        pathLine = Color(0xFF875592),
+    ),
+    "sec_6" to SectionPalette(
+        accent = Color(0xFF93C5FD),
+        onAccent = Color(0xFF0A2463),
+        container = Color(0xFF1E3A8A),
+        onContainer = Color(0xFFDBEAFE),
+        pathLine = Color(0xFF3B82F6),
+    ),
+    "sec_7" to SectionPalette(
+        accent = Color(0xFFFDA4AF),
+        onAccent = Color(0xFF4C0519),
+        container = Color(0xFF6B142C),
+        onContainer = Color(0xFFFFE4E6),
+        pathLine = Color(0xFFBE123C),
+    ),
 )
 
 val LightSemanticColors = DeutschPathSemanticColors(
@@ -147,6 +264,7 @@ val LightSemanticColors = DeutschPathSemanticColors(
     warningContainer = Color(0xFFFEF0C7),
     onWarningContainer = Color(0xFF563A00),
     streakTint = Color(0xFFC66B0E),
+    sectionPalettes = LightSectionPalettes,
 )
 
 val DarkSemanticColors = DeutschPathSemanticColors(
@@ -163,6 +281,7 @@ val DarkSemanticColors = DeutschPathSemanticColors(
     warningContainer = Color(0xFF533A05),
     onWarningContainer = Color(0xFFFFE6AA),
     streakTint = Color(0xFFF6B95F),
+    sectionPalettes = DarkSectionPalettes,
 )
 
 val LocalDeutschPathColors = staticCompositionLocalOf { LightSemanticColors }

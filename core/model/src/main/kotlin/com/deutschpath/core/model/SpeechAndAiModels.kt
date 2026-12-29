@@ -20,6 +20,11 @@ sealed interface TtsState {
     data class Error(val message: String) : TtsState
 }
 
+sealed interface TtsEvent {
+    data class Completed(val sessionId: Long) : TtsEvent
+    data class Failed(val sessionId: Long, val message: String) : TtsEvent
+}
+
 sealed interface SttState {
     data object Idle : SttState
     data class Listening(
@@ -179,4 +184,6 @@ data class ContentPackPayload(
     val vocabulary: List<VocabEntry>,
     val grammarGuides: List<GrammarGuide>,
     val stories: List<StoryDialogue>,
+    val radioEpisodes: List<RadioEpisode> = emptyList(),
+    val videoLessons: List<VideoLesson> = emptyList(),
 )

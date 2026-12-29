@@ -59,5 +59,32 @@ class CefrEstimatorTest {
         )
         assertEquals("A2-Ready", estimate.subLevelCode)
         assertTrue(estimate.readinessFraction >= 0.9f)
+        assertTrue(estimate.duolingoStyleScore in 1..160)
+    }
+
+    @Test
+    fun `full 24 unit curriculum scales across A2, B1, B2, and C1 up to score 160`() {
+        val a2 = estimator.estimate(
+            units = (1..24).map { unit("unit_$it", it <= 12) },
+            masteredWords = 120,
+            totalWords = 420,
+        )
+        assertEquals("A2.1", a2.subLevelCode)
+        assertTrue(a2.duolingoStyleScore in 50..100)
+
+        val b2 = estimator.estimate(
+            units = (1..24).map { unit("unit_$it", it <= 19) },
+            masteredWords = 200,
+            totalWords = 420,
+        )
+        assertEquals("B2", b2.subLevelCode)
+
+        val c1 = estimator.estimate(
+            units = (1..24).map { unit("unit_$it", true) },
+            masteredWords = 420,
+            totalWords = 420,
+        )
+        assertEquals("C1", c1.subLevelCode)
+        assertEquals(160, c1.duolingoStyleScore)
     }
 }

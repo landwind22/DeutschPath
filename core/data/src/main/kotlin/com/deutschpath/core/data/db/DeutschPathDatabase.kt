@@ -2,6 +2,8 @@ package com.deutschpath.core.data.db
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -12,15 +14,20 @@ import androidx.room.RoomDatabase
         VocabEntity::class,
         GrammarGuideEntity::class,
         StoryEntity::class,
+        RadioEpisodeEntity::class,
+        VideoLessonEntity::class,
         SrsCardEntity::class,
         LessonCompletionEntity::class,
         StoryCompletionEntity::class,
+        RadioCompletionEntity::class,
+        VideoCompletionEntity::class,
+        QuestClaimEntity::class,
         DailyActivityEntity::class,
         AchievementEntity::class,
         UserStatsEntity::class,
         ContentPackEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class DeutschPathDatabase : RoomDatabase() {
@@ -29,4 +36,37 @@ abstract class DeutschPathDatabase : RoomDatabase() {
     abstract fun srsDao(): SrsDao
     abstract fun progressDao(): ProgressDao
     abstract fun packDao(): PackDao
+
+    companion object {
+        val MIGRATION_1_2: Migration = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `units` ADD COLUMN `radioId` TEXT")
+                db.execSQL("ALTER TABLE `units` ADD COLUMN `videoId` TEXT")
+                db.execSQL("ALTER TABLE `units` ADD COLUMN `roleplayId` TEXT")
+                db.execSQL("ALTER TABLE `stories` ADD COLUMN `packId` TEXT NOT NULL DEFAULT 'pack_a1_core'")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_stories_packId` ON `stories` (`packId`)")
+                db.execSQL("ALTER TABLE `user_stats` ADD COLUMN `matchBlitzBestScore` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `radio_episodes` (`id` TEXT NOT NULL, `unitId` TEXT NOT NULL, `packId` TEXT NOT NULL, `payloadJson` TEXT NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_radio_episodes_unitId` ON `radio_episodes` (`unitId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_radio_episodes_packId` ON `radio_episodes` (`packId`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `video_lessons` (`id` TEXT NOT NULL, `unitId` TEXT NOT NULL, `packId` TEXT NOT NULL, `payloadJson` TEXT NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_video_lessons_unitId` ON `video_lessons` (`unitId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_video_lessons_packId` ON `video_lessons` (`packId`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `radio_completions` (`episodeId` TEXT NOT NULL, `completedCount` INTEGER NOT NULL, `lastCompletedEpochDay` INTEGER NOT NULL, PRIMARY KEY(`episodeId`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `video_completions` (`videoId` TEXT NOT NULL, `completedCount` INTEGER NOT NULL, `lastCompletedEpochDay` INTEGER NOT NULL, PRIMARY KEY(`videoId`))",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `quest_claims` (`questId` TEXT NOT NULL, `epochDay` INTEGER NOT NULL, `rewardXp` INTEGER NOT NULL, PRIMARY KEY(`questId`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_quest_claims_epochDay` ON `quest_claims` (`epochDay`)")
+            }
+        }
+    }
 }

@@ -1,0 +1,2279 @@
+{
+  "packId": "pack_b2_vanguard",
+  "version": 1,
+  "title": "Section 6: Vanguard B2 (Units 19–21)",
+  "description": "Adjective declension & comparisons, Genitive & Da-/Wo-compounds, reflexives, banking & emergencies.",
+  "cefrLevel": "B2",
+  "sections": [
+    {
+      "id": "sec_6",
+      "title": "Section 6: Vanguard",
+      "subtitle": "B2 Upper-Int · Adjectives, Genitive, connectors & emergencies",
+      "cefrLevel": "B2",
+      "orderIndex": 6
+    }
+  ],
+  "units": [
+    {
+      "id": "unit_19",
+      "sectionId": "sec_6",
+      "packId": "pack_b2_vanguard",
+      "title": "Adjective Declension & Comparisons",
+      "titleGerman": "Adjektive & Vergleiche",
+      "description": "Master weak, mixed, and strong adjective endings, je...desto comparisons, participles as adjectives, and nominalized adjectives.",
+      "cefrLevel": "B2",
+      "orderIndex": 19,
+      "iconKey": "book",
+      "objectives": [
+        "Apply weak (der), mixed (ein), and strong (no article) adjective endings accurately",
+        "Form comparatives, superlatives (am liebsten), and je...desto correlations",
+        "Use present/past participles as adjectives and nominalized adjectives (das Gute)"
+      ],
+      "hasGuidebook": true,
+      "storyId": "story_u19",
+      "radioId": "radio_u19",
+      "videoId": "video_b2_adjectives",
+      "roleplayId": null
+    },
+    {
+      "id": "unit_20",
+      "sectionId": "sec_6",
+      "packId": "pack_b2_vanguard",
+      "title": "Prepositions, Genitive & Connectors",
+      "titleGerman": "Präpositionen & Konnektoren",
+      "description": "Navigate Genitive prepositions (trotz, während, wegen), an/auf/in/nach/zu, da-/wo-compounds, and nuanced connectors (deswegen, trotzdem, als/wenn/wann/ob).",
+      "cefrLevel": "B2",
+      "orderIndex": 20,
+      "iconKey": "explore",
+      "objectives": [
+        "Use accusative, dative, two-way, and genitive prepositions fluently",
+        "Form da- and wo-compounds (darauf, damit, worüber)",
+        "Distinguish deswegen/trotzdem/dennoch, als/wenn/wann/ob, and da/weil/denn"
+      ],
+      "hasGuidebook": true,
+      "storyId": "story_u20",
+      "radioId": "radio_u20",
+      "videoId": "video_b2_connectors",
+      "roleplayId": "bank_apartment_contract"
+    },
+    {
+      "id": "unit_21",
+      "sectionId": "sec_6",
+      "packId": "pack_b2_vanguard",
+      "title": "Emergencies, Banking & Reflexives",
+      "titleGerman": "Notfälle & Reflexivverben",
+      "description": "Handle police, medical, and ATM emergencies calmly while mastering accusative vs. dative reflexive pronouns and idiomatic sensations.",
+      "cefrLevel": "B2",
+      "orderIndex": 21,
+      "iconKey": "hospital",
+      "objectives": [
+        "Distinguish accusative (sich freuen) from dative (sich etwas kaufen) reflexives",
+        "Report theft, lost passports, or medical emergencies clearly and politely",
+        "Avoid embarrassing errors: Mir ist heiß/kalt, Ich bin satt, kennen vs. wissen"
+      ],
+      "hasGuidebook": true,
+      "storyId": "story_u21",
+      "radioId": "radio_u21",
+      "videoId": null,
+      "roleplayId": "emergency_police"
+    }
+  ],
+  "lessons": [
+    {
+      "id": "u19_l1",
+      "unitId": "unit_19",
+      "title": "Precision Adjectives & Nuance",
+      "type": "VOCABULARY",
+      "orderIndex": 1,
+      "xpReward": 30,
+      "estimatedMinutes": 6
+    },
+    {
+      "id": "u19_l2",
+      "unitId": "unit_19",
+      "title": "Weak, Mixed & Strong Endings",
+      "type": "GRAMMAR",
+      "orderIndex": 2,
+      "xpReward": 35,
+      "estimatedMinutes": 7
+    },
+    {
+      "id": "u19_l3",
+      "unitId": "unit_19",
+      "title": "Comparisons & Participles",
+      "type": "LISTENING_SPEAKING",
+      "orderIndex": 3,
+      "xpReward": 35,
+      "estimatedMinutes": 7
+    },
+    {
+      "id": "u20_l1",
+      "unitId": "unit_20",
+      "title": "Genitive Prepositions & Contracts",
+      "type": "VOCABULARY",
+      "orderIndex": 1,
+      "xpReward": 30,
+      "estimatedMinutes": 6
+    },
+    {
+      "id": "u20_l2",
+      "unitId": "unit_20",
+      "title": "Da-/Wo-Compounds & Direction",
+      "type": "GRAMMAR",
+      "orderIndex": 2,
+      "xpReward": 35,
+      "estimatedMinutes": 7
+    },
+    {
+      "id": "u20_l3",
+      "unitId": "unit_20",
+      "title": "Subtle Connectors (als/wenn/ob)",
+      "type": "LISTENING_SPEAKING",
+      "orderIndex": 3,
+      "xpReward": 35,
+      "estimatedMinutes": 7
+    },
+    {
+      "id": "u21_l1",
+      "unitId": "unit_21",
+      "title": "Emergencies, Police & ATM",
+      "type": "VOCABULARY",
+      "orderIndex": 1,
+      "xpReward": 30,
+      "estimatedMinutes": 6
+    },
+    {
+      "id": "u21_l2",
+      "unitId": "unit_21",
+      "title": "Accusative vs. Dative Reflexives",
+      "type": "GRAMMAR",
+      "orderIndex": 2,
+      "xpReward": 35,
+      "estimatedMinutes": 7
+    },
+    {
+      "id": "u21_l3",
+      "unitId": "unit_21",
+      "title": "Polite Idioms & Crisis Calls",
+      "type": "LISTENING_SPEAKING",
+      "orderIndex": 3,
+      "xpReward": 35,
+      "estimatedMinutes": 7
+    }
+  ],
+  "exercises": [
+    {
+      "type": "word_match",
+      "id": "u19_e1",
+      "lessonId": "u19_l1",
+      "prompt": "Match B2 personality adjectives",
+      "grammarHint": "Pay attention to suffixes -ig, -lich, -isch.",
+      "relatedVocabIds": [
+        "v19_zuverlaessig",
+        "v19_ehrgeizig",
+        "v19_bescheiden",
+        "v19_hoeflich"
+      ],
+      "pairs": [
+        {
+          "german": "zuverlässig",
+          "english": "reliable"
+        },
+        {
+          "german": "ehrgeizig",
+          "english": "ambitious"
+        },
+        {
+          "german": "bescheiden",
+          "english": "modest"
+        },
+        {
+          "german": "höflich",
+          "english": "polite"
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u19_e2",
+      "lessonId": "u19_l1",
+      "prompt": "What does 'preiswert' mean?",
+      "grammarHint": "Worth its price — more positive than 'billig'.",
+      "relatedVocabIds": [
+        "v19_preiswert"
+      ],
+      "options": [
+        "overpriced",
+        "good value",
+        "broken",
+        "moody"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "preiswert"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u19_e3",
+      "lessonId": "u19_l1",
+      "prompt": "Which noun means 'trait / characteristic'?",
+      "grammarHint": "Ends in -schaft, so it is feminine (die).",
+      "relatedVocabIds": [
+        "v19_eigenschaft"
+      ],
+      "options": [
+        "der Vergleich",
+        "der Unterschied",
+        "die Eigenschaft",
+        "der Nachteil"
+      ],
+      "correctIndex": 2,
+      "germanAudioText": "die Eigenschaft"
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u19_e4",
+      "lessonId": "u19_l1",
+      "prompt": "Complete the preference phrase.",
+      "grammarHint": "gern → lieber → am liebsten.",
+      "relatedVocabIds": [
+        "v19_lieber"
+      ],
+      "sentenceTemplate": "Ich trinke ___ Tee als Kaffee.",
+      "blankAnswer": "lieber",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "comparative of gern"
+      ],
+      "translation": "I prefer tea to coffee."
+    },
+    {
+      "type": "speaking",
+      "id": "u19_e5",
+      "lessonId": "u19_l1",
+      "prompt": "Say your strongest trait sentence.",
+      "grammarHint": "Pronounce '-ig' softly at the end of zuverlässig.",
+      "relatedVocabIds": [
+        "v19_zuverlaessig"
+      ],
+      "targetGerman": "Sie ist eine sehr zuverlässige Kollegin.",
+      "englishMeaning": "She is a very reliable colleague.",
+      "ipaHint": "[ziː ɪst ˈaɪ̯nə zeːɐ̯ ˈtsuːfɛɐ̯ˌlɛsɪɡə kɔˈleːɡɪn]",
+      "phoneticFocus": "Voiced -ge in zuverlässige"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u19_e6",
+      "lessonId": "u19_l2",
+      "prompt": "Choose the weak ending after 'den' (acc. masc.).",
+      "grammarHint": "After der-words, accusative masculine always ends in -en.",
+      "relatedVocabIds": [],
+      "options": [
+        "den altes",
+        "den alte",
+        "den alten",
+        "den alter"
+      ],
+      "correctIndex": 2,
+      "germanAudioText": "Ich kaufe den alten Apfel."
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u19_e7",
+      "lessonId": "u19_l2",
+      "prompt": "Fill in the mixed ending (nom. neut.).",
+      "grammarHint": "After 'ein', neuter must show -es.",
+      "relatedVocabIds": [],
+      "sentenceTemplate": "Das ist ein gut___ Buch.",
+      "blankAnswer": "gutes",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "add -es"
+      ],
+      "translation": "That is a good book."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u19_e8",
+      "lessonId": "u19_l2",
+      "prompt": "Build: 'German bread tastes best.'",
+      "grammarHint": "Strong ending -es on unpreceded neuter noun 'Brot'.",
+      "relatedVocabIds": [],
+      "englishPrompt": "German bread tastes best.",
+      "targetGermanTokens": [
+        "Deutsches",
+        "Brot",
+        "schmeckt",
+        "am",
+        "besten."
+      ],
+      "distractorTokens": [
+        "Deutscher",
+        "deutsche",
+        "besser"
+      ],
+      "acceptedSentences": [
+        "Deutsches Brot schmeckt am besten"
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u19_e9",
+      "lessonId": "u19_l2",
+      "prompt": "Pick the right unpreceded dative feminine phrase.",
+      "grammarHint": "No article → adjective carries the dative -er marker.",
+      "relatedVocabIds": [
+        "v19_ueberzeugung"
+      ],
+      "options": [
+        "mit starke",
+        "mit starken",
+        "mit starker",
+        "mit starkem"
+      ],
+      "correctIndex": 2,
+      "germanAudioText": "mit starker Überzeugung"
+    },
+    {
+      "type": "word_match",
+      "id": "u19_e10",
+      "lessonId": "u19_l2",
+      "prompt": "Match noun declension endings",
+      "grammarHint": "Dative plural adjectives always take -en.",
+      "relatedVocabIds": [],
+      "pairs": [
+        {
+          "german": "der gute Mann",
+          "english": "weak nom. masc."
+        },
+        {
+          "german": "ein guter Mann",
+          "english": "mixed nom. masc."
+        },
+        {
+          "german": "guter Mann",
+          "english": "strong nom. masc."
+        },
+        {
+          "german": "den guten Leuten",
+          "english": "dative plural"
+        }
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u19_e11",
+      "lessonId": "u19_l3",
+      "prompt": "Listen to the je...desto rule.",
+      "grammarHint": "Catch the comparative pair.",
+      "relatedVocabIds": [],
+      "audioGerman": "Je länger ich übe, desto sicherer spreche ich.",
+      "englishQuestion": "What happens the longer the speaker practices?",
+      "options": [
+        "They get more tired",
+        "They speak more confidently",
+        "They forget words",
+        "They read slower"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u19_e12",
+      "lessonId": "u19_l3",
+      "prompt": "What does 'der laufende Mann' express?",
+      "grammarHint": "Infinitive + -d + adjective ending = ongoing action.",
+      "relatedVocabIds": [],
+      "options": [
+        "The man who ran yesterday",
+        "The running man",
+        "The tired man",
+        "The lost man"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "der laufende Mann"
+    },
+    {
+      "type": "sentence_build",
+      "id": "u19_e13",
+      "lessonId": "u19_l3",
+      "prompt": "Build: 'The bigger, the better.'",
+      "grammarHint": "je + comparative, desto + comparative.",
+      "relatedVocabIds": [],
+      "englishPrompt": "The bigger, the better.",
+      "targetGermanTokens": [
+        "Je",
+        "größer,",
+        "desto",
+        "besser."
+      ],
+      "distractorTokens": [
+        "als",
+        "wie",
+        "am"
+      ],
+      "acceptedSentences": [
+        "Je größer desto besser"
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u19_e14",
+      "lessonId": "u19_l3",
+      "prompt": "Listen to the nominalized adjective.",
+      "grammarHint": "Notice the capital G in das Gute.",
+      "relatedVocabIds": [],
+      "audioGerman": "Wir suchen immer das Gute und das Neue.",
+      "englishQuestion": "What grammatical shift happens to 'gut' and 'neu'?",
+      "options": [
+        "They become verbs",
+        "They become capitalized neuter nouns",
+        "They lose endings",
+        "They become prepositions"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "speaking",
+      "id": "u19_e15",
+      "lessonId": "u19_l3",
+      "prompt": "Deliver the comparison cleanly.",
+      "grammarHint": "Notice sharp 's' in besser and clean 'ö' in größer.",
+      "relatedVocabIds": [],
+      "targetGerman": "Je mehr ich lese, desto größer wird mein Wortschatz.",
+      "englishMeaning": "The more I read, the larger my vocabulary grows.",
+      "ipaHint": "[jeː meːɐ̯ ɪç ˈleːzə ˈdɛsto ˈɡʁøːsɐ vɪʁt maɪ̯n ˈvɔʁtʃats]",
+      "phoneticFocus": "je...desto cadence"
+    },
+    {
+      "type": "word_match",
+      "id": "u20_e1",
+      "lessonId": "u20_l1",
+      "prompt": "Match Genitive prepositions",
+      "grammarHint": "Masc./neut. nouns usually add -(e)s in Genitive.",
+      "relatedVocabIds": [
+        "v20_trotz",
+        "v20_waehrend",
+        "v20_wegen",
+        "v20_anstatt"
+      ],
+      "pairs": [
+        {
+          "german": "trotz",
+          "english": "despite"
+        },
+        {
+          "german": "während",
+          "english": "during"
+        },
+        {
+          "german": "wegen",
+          "english": "because of"
+        },
+        {
+          "german": "anstatt",
+          "english": "instead of"
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u20_e2",
+      "lessonId": "u20_l1",
+      "prompt": "Choose the right Genitive form.",
+      "grammarHint": "das Wetter → des schlechten Wetters.",
+      "relatedVocabIds": [
+        "v20_trotz"
+      ],
+      "options": [
+        "Trotz das schlechte Wetter",
+        "Trotz des schlechten Wetters",
+        "Trotz den schlechten Wetter",
+        "Trotz dem schlechter Wetter"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Trotz des schlechten Wetters"
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u20_e3",
+      "lessonId": "u20_l1",
+      "prompt": "Complete the lease term.",
+      "grammarHint": "Feminine noun for security deposit (false friend with 'caution').",
+      "relatedVocabIds": [
+        "v20_kaution"
+      ],
+      "sentenceTemplate": "Die ___ beträgt 1500 Euro.",
+      "blankAnswer": "Kaution",
+      "acceptedAnswers": [
+        "kaution"
+      ],
+      "wordHints": [
+        "deposit"
+      ],
+      "translation": "The deposit is 1500 euros."
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u20_e4",
+      "lessonId": "u20_l1",
+      "prompt": "Which preposition means 'within'?",
+      "grammarHint": "Requires Genitive case.",
+      "relatedVocabIds": [
+        "v20_innerhalb"
+      ],
+      "options": [
+        "außerhalb",
+        "innerhalb",
+        "gegenüber",
+        "jenseits"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "innerhalb"
+    },
+    {
+      "type": "speaking",
+      "id": "u20_e5",
+      "lessonId": "u20_l1",
+      "prompt": "Read the Genitive phrase aloud.",
+      "grammarHint": "Crisp 'tz' in Trotz and clear ending -es.",
+      "relatedVocabIds": [
+        "v20_trotz"
+      ],
+      "targetGerman": "Trotz des schlechten Wetters fahren wir los.",
+      "englishMeaning": "Despite the bad weather we head out.",
+      "ipaHint": "[tʁɔts dɛs ˈʃlɛçtn̩ ˈvɛtɐs ˈfaːʁən viːɐ̯ loːs]",
+      "phoneticFocus": "trotz + Genitive"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u20_e6",
+      "lessonId": "u20_l2",
+      "prompt": "How do you ask 'What are you waiting for?' (things)?",
+      "grammarHint": "Use wo(r)- + preposition for inanimate objects.",
+      "relatedVocabIds": [
+        "v20_worueber"
+      ],
+      "options": [
+        "Für was warten Sie?",
+        "Worauf warten Sie?",
+        "Auf wem warten Sie?",
+        "Darauf warten Sie?"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Worauf warten Sie?"
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u20_e7",
+      "lessonId": "u20_l2",
+      "prompt": "Fill in the da-compound for 'sich freuen auf'.",
+      "grammarHint": "Insert -r- before vowel-initial 'auf'.",
+      "relatedVocabIds": [
+        "v20_darauf"
+      ],
+      "sentenceTemplate": "Ich freue mich sehr ___.",
+      "blankAnswer": "darauf",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "da + r + auf"
+      ],
+      "translation": "I am looking forward to it."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u20_e8",
+      "lessonId": "u20_l2",
+      "prompt": "Build: 'We are going to Switzerland.'",
+      "grammarHint": "Countries with articles use 'in' + accusative.",
+      "relatedVocabIds": [],
+      "englishPrompt": "We travel to Switzerland.",
+      "targetGermanTokens": [
+        "Wir",
+        "reisen",
+        "in",
+        "die",
+        "Schweiz."
+      ],
+      "distractorTokens": [
+        "nach",
+        "der",
+        "zum"
+      ],
+      "acceptedSentences": [
+        "Wir reisen in die Schweiz"
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u20_e9",
+      "lessonId": "u20_l2",
+      "prompt": "Pick the correct meaning of 'zwar ..., aber ...'.",
+      "grammarHint": "Concessive pair common in B2/C1.",
+      "relatedVocabIds": [
+        "v20_zwar"
+      ],
+      "options": [
+        "neither ... nor",
+        "admittedly ..., but ...",
+        "either ... or",
+        "both ... and"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "zwar ..., aber ..."
+    },
+    {
+      "type": "word_match",
+      "id": "u20_e10",
+      "lessonId": "u20_l2",
+      "prompt": "Match directional prepositions",
+      "grammarHint": "Know when to use an / auf / in / nach / zu.",
+      "relatedVocabIds": [],
+      "pairs": [
+        {
+          "german": "nach Hause",
+          "english": "to home"
+        },
+        {
+          "german": "an den Strand",
+          "english": "to the beach"
+        },
+        {
+          "german": "zur Bank",
+          "english": "to the bank"
+        },
+        {
+          "german": "ins Bett",
+          "english": "to bed"
+        }
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u20_e11",
+      "lessonId": "u20_l3",
+      "prompt": "Listen to the connector choice.",
+      "grammarHint": "Check past single event vs repeated condition.",
+      "relatedVocabIds": [],
+      "audioGerman": "Als ich nach Berlin zog, kannte ich niemanden.",
+      "englishQuestion": "Why is 'als' used instead of 'wenn'?",
+      "options": [
+        "Future event",
+        "Question word",
+        "One-time event in the past",
+        "Indirect yes/no question"
+      ],
+      "correctIndex": 2
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u20_e12",
+      "lessonId": "u20_l3",
+      "prompt": "Which word means 'whether / if' in indirect questions?",
+      "grammarHint": "Never use 'wenn' for 'I don't know if...'.",
+      "relatedVocabIds": [],
+      "options": [
+        "als",
+        "wann",
+        "ob",
+        "denn"
+      ],
+      "correctIndex": 2,
+      "germanAudioText": "Ich weiß nicht, ob er kommt."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u20_e13",
+      "lessonId": "u20_l3",
+      "prompt": "Build: 'He had no time, nevertheless he helped.'",
+      "grammarHint": "trotzdem takes Position 1 → V2 verb inversion.",
+      "relatedVocabIds": [
+        "v20_trotzdem"
+      ],
+      "englishPrompt": "He had no time, nevertheless he helped.",
+      "targetGermanTokens": [
+        "Trotzdem",
+        "half",
+        "er",
+        "sofort."
+      ],
+      "distractorTokens": [
+        "sie",
+        "halfen",
+        "denn"
+      ],
+      "acceptedSentences": [
+        "Trotzdem half er sofort"
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u20_e14",
+      "lessonId": "u20_l3",
+      "prompt": "Listen for the cause connector.",
+      "grammarHint": "denn leaves word order unchanged (pos 0).",
+      "relatedVocabIds": [
+        "v20_konto"
+      ],
+      "audioGerman": "Ich öffne ein Konto, denn ich brauche eine Karte.",
+      "englishQuestion": "What does the speaker need?",
+      "options": [
+        "A rental contract",
+        "A bank card",
+        "A ticket",
+        "A phone"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "speaking",
+      "id": "u20_e15",
+      "lessonId": "u20_l3",
+      "prompt": "Practice the word-order switch with deswegen.",
+      "grammarHint": "Keep 'unterschreibe' immediately after 'deswegen'.",
+      "relatedVocabIds": [
+        "v20_deswegen"
+      ],
+      "targetGerman": "Der Vertrag ist fair, deswegen unterschreibe ich.",
+      "englishMeaning": "The contract is fair, therefore I sign.",
+      "ipaHint": "[dɛsˈveːɡn̩ ˈʊntɐʃʁaɪ̯bə ɪç]",
+      "phoneticFocus": "V2 after deswegen"
+    },
+    {
+      "type": "word_match",
+      "id": "u21_e1",
+      "lessonId": "u21_l1",
+      "prompt": "Match emergency vocabulary",
+      "grammarHint": "Remember 110 (police) and 112 (fire/ambulance) in Germany.",
+      "relatedVocabIds": [
+        "v21_polizei",
+        "v21_botschaft",
+        "v21_geldautomat",
+        "v21_notfall"
+      ],
+      "pairs": [
+        {
+          "german": "die Polizei",
+          "english": "police"
+        },
+        {
+          "german": "die Botschaft",
+          "english": "embassy"
+        },
+        {
+          "german": "der Geldautomat",
+          "english": "ATM"
+        },
+        {
+          "german": "der Notfall",
+          "english": "emergency"
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u21_e2",
+      "lessonId": "u21_l1",
+      "prompt": "How do you say 'I am full' after dinner without saying 'I am drunk'?",
+      "grammarHint": "Never say 'Ich bin voll' at the dinner table.",
+      "relatedVocabIds": [
+        "v21_satt"
+      ],
+      "options": [
+        "Ich bin voll.",
+        "Ich bin satt.",
+        "Ich bin kalt.",
+        "Ich bin heiß."
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Ich bin satt."
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u21_e3",
+      "lessonId": "u21_l1",
+      "prompt": "How do you politely say 'I feel cold'?",
+      "grammarHint": "Temperature feelings use dative pronoun + ist.",
+      "relatedVocabIds": [],
+      "options": [
+        "Ich bin kalt.",
+        "Mir ist kalt.",
+        "Mich ist kalt.",
+        "Ich habe kalt."
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Mir ist kalt."
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u21_e4",
+      "lessonId": "u21_l1",
+      "prompt": "Fill in the German word for 'PIN'.",
+      "grammarHint": "Literal: secret number (feminine).",
+      "relatedVocabIds": [
+        "v21_geheimzahl"
+      ],
+      "sentenceTemplate": "Geben Sie Ihre ___ ein.",
+      "blankAnswer": "Geheimzahl",
+      "acceptedAnswers": [
+        "geheimzahl"
+      ],
+      "wordHints": [
+        "secret number"
+      ],
+      "translation": "Enter your PIN."
+    },
+    {
+      "type": "speaking",
+      "id": "u21_e5",
+      "lessonId": "u21_l1",
+      "prompt": "Report a stolen wallet clearly.",
+      "grammarHint": "Keep polite formal Sie.",
+      "relatedVocabIds": [
+        "v21_geldbeutel"
+      ],
+      "targetGerman": "Mein Geldbeutel wurde gerade gestohlen.",
+      "englishMeaning": "My wallet was just stolen.",
+      "ipaHint": "[maɪ̯n ˈɡɛltˌbɔɪ̯tl̩ ˈvʊʁdə ɡəˈʁaːdə ɡəˈʃtoːlən]",
+      "phoneticFocus": "st='sht' in gestohlen"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u21_e6",
+      "lessonId": "u21_l2",
+      "prompt": "Choose the right reflexive pronoun when there IS a direct object.",
+      "grammarHint": "sich + accusative object → reflexive switches to dative (mir/dir).",
+      "relatedVocabIds": [],
+      "options": [
+        "Ich wasche mich die Hände.",
+        "Ich wasche mir die Hände.",
+        "Ich wasche mich dem Hände.",
+        "Ich wasche mein die Hände."
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Ich wasche mir die Hände."
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u21_e7",
+      "lessonId": "u21_l2",
+      "prompt": "Complete 'I memorize the number'.",
+      "grammarHint": "ich + merken (dative reflexive).",
+      "relatedVocabIds": [
+        "v21_merken"
+      ],
+      "sentenceTemplate": "Ich merke ___ die Nummer.",
+      "blankAnswer": "mir",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "dative reflexive of ich"
+      ],
+      "translation": "I memorize the number."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u21_e8",
+      "lessonId": "u21_l2",
+      "prompt": "Build: 'We must hurry!'",
+      "grammarHint": "uns follows the conjugated modal verb.",
+      "relatedVocabIds": [
+        "v21_beeilen"
+      ],
+      "englishPrompt": "We must hurry.",
+      "targetGermanTokens": [
+        "Wir",
+        "müssen",
+        "uns",
+        "beeilen!"
+      ],
+      "distractorTokens": [
+        "sich",
+        "mich",
+        "euch"
+      ],
+      "acceptedSentences": [
+        "Wir müssen uns beeilen"
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u21_e9",
+      "lessonId": "u21_l2",
+      "prompt": "Which sentence correctly distinguishes 'kennen' vs. 'wissen'?",
+      "grammarHint": "kennen = people/places; wissen = facts/clauses.",
+      "relatedVocabIds": [],
+      "options": [
+        "Ich weiß Frau Weber gut.",
+        "Ich kenne, wie spät es ist.",
+        "Ich kenne Berlin, aber ich weiß die Adresse nicht.",
+        "Ich weiß den Dom."
+      ],
+      "correctIndex": 2,
+      "germanAudioText": "Ich kenne Berlin, aber ich weiß die Adresse nicht."
+    },
+    {
+      "type": "word_match",
+      "id": "u21_e10",
+      "lessonId": "u21_l2",
+      "prompt": "Match reflexive pronoun pairs",
+      "grammarHint": "Only ich/du differ between accusative and dative.",
+      "relatedVocabIds": [],
+      "pairs": [
+        {
+          "german": "mich / mir",
+          "english": "ich"
+        },
+        {
+          "german": "dich / dir",
+          "english": "du"
+        },
+        {
+          "german": "sich / sich",
+          "english": "er / sie / Sie"
+        },
+        {
+          "german": "uns / uns",
+          "english": "wir"
+        }
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u21_e11",
+      "lessonId": "u21_l3",
+      "prompt": "Listen to the emergency call.",
+      "grammarHint": "Catch the number and location.",
+      "relatedVocabIds": [
+        "v21_notfall",
+        "v21_feuerwehr"
+      ],
+      "audioGerman": "Es ist ein Notfall! Bitte schicken Sie sofort die Feuerwehr!",
+      "englishQuestion": "Who does the caller request?",
+      "options": [
+        "A taxi",
+        "The fire department",
+        "A bank clerk",
+        "A waiter"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u21_e12",
+      "lessonId": "u21_l3",
+      "prompt": "How do you politely get a waiter's attention in Germany?",
+      "grammarHint": "Never shout 'Kellner!' or 'Fräulein!'.",
+      "relatedVocabIds": [],
+      "options": [
+        "Kellner, kommen Sie!",
+        "Fräulein, zahlen!",
+        "Entschuldigen Sie bitte!",
+        "Hallo Mann!"
+      ],
+      "correctIndex": 2,
+      "germanAudioText": "Entschuldigen Sie bitte!"
+    },
+    {
+      "type": "sentence_build",
+      "id": "u21_e13",
+      "lessonId": "u21_l3",
+      "prompt": "Build: 'I would like to speak with a lawyer.'",
+      "grammarHint": "mit + dative (einem Anwalt).",
+      "relatedVocabIds": [
+        "v21_anwalt"
+      ],
+      "englishPrompt": "I would like to speak with a lawyer.",
+      "targetGermanTokens": [
+        "Ich",
+        "möchte",
+        "mit",
+        "einem",
+        "Anwalt",
+        "sprechen."
+      ],
+      "distractorTokens": [
+        "einen",
+        "der",
+        "spricht"
+      ],
+      "acceptedSentences": [
+        "Ich möchte mit einem Anwalt sprechen"
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u21_e14",
+      "lessonId": "u21_l3",
+      "prompt": "Listen to the bank fee question.",
+      "grammarHint": "Note the feminine noun Gebühr.",
+      "relatedVocabIds": [
+        "v21_gebuehr"
+      ],
+      "audioGerman": "Fällt für die Überweisung eine Gebühr an?",
+      "englishQuestion": "What is the customer asking about?",
+      "options": [
+        "The ATM address",
+        "A transfer fee",
+        "A new PIN",
+        "Closing hours"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "speaking",
+      "id": "u21_e15",
+      "lessonId": "u21_l3",
+      "prompt": "Calmly ask for your embassy.",
+      "grammarHint": "Crisp 'sch' in Botschaft.",
+      "relatedVocabIds": [
+        "v21_botschaft"
+      ],
+      "targetGerman": "Können Sie mir bitte die Adresse der Botschaft geben?",
+      "englishMeaning": "Can you please give me the embassy address?",
+      "ipaHint": "[diː aˈdʁɛsə deːɐ̯ ˈboːtʃaft]",
+      "phoneticFocus": "Genitive der Botschaft"
+    }
+  ],
+  "vocabulary": [
+    {
+      "id": "v19_zuverlaessig",
+      "unitId": "unit_19",
+      "german": "zuverlässig",
+      "article": "NONE",
+      "english": "reliable / dependable",
+      "ipa": "[ˈtsuːfɛɐ̯ˌlɛsɪç]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Sie ist eine zuverlässige Kollegin.",
+      "exampleEnglish": "She is a reliable colleague."
+    },
+    {
+      "id": "v19_ehrgeizig",
+      "unitId": "unit_19",
+      "german": "ehrgeizig",
+      "article": "NONE",
+      "english": "ambitious",
+      "ipa": "[ˈeːɐ̯ˌɡaɪ̯tsɪç]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Der ehrgeizige Student lernt täglich.",
+      "exampleEnglish": "The ambitious student studies daily."
+    },
+    {
+      "id": "v19_bescheiden",
+      "unitId": "unit_19",
+      "german": "bescheiden",
+      "article": "NONE",
+      "english": "modest / humble",
+      "ipa": "[bəˈʃaɪ̯dn̩]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Trotz seines Erfolgs bleibt er bescheiden.",
+      "exampleEnglish": "Despite his success he stays modest."
+    },
+    {
+      "id": "v19_angenehm",
+      "unitId": "unit_19",
+      "german": "angenehm",
+      "article": "NONE",
+      "english": "pleasant / agreeable",
+      "ipa": "[ˈanɡəˌneːm]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Es ist ein angenehmer Abend.",
+      "exampleEnglish": "It is a pleasant evening."
+    },
+    {
+      "id": "v19_preiswert",
+      "unitId": "unit_19",
+      "german": "preiswert",
+      "article": "NONE",
+      "english": "good value / affordable",
+      "ipa": "[ˈpʁaɪ̯sˌveːɐ̯t]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Dieses Lokal bietet preiswertes Essen.",
+      "exampleEnglish": "This place offers affordable food."
+    },
+    {
+      "id": "v19_hoeflich",
+      "unitId": "unit_19",
+      "german": "höflich",
+      "article": "NONE",
+      "english": "polite",
+      "ipa": "[ˈhøːflɪç]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Höfliche Menschen fallen positiv auf.",
+      "exampleEnglish": "Polite people stand out positively."
+    },
+    {
+      "id": "v19_launisch",
+      "unitId": "unit_19",
+      "german": "launisch",
+      "article": "NONE",
+      "english": "moody",
+      "ipa": "[ˈlaʊ̯nɪʃ]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Das Wetter ist heute ziemlich launisch.",
+      "exampleEnglish": "The weather is quite moody today."
+    },
+    {
+      "id": "v19_stur",
+      "unitId": "unit_19",
+      "german": "stur",
+      "article": "NONE",
+      "english": "stubborn",
+      "ipa": "[ʃtuːɐ̯]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Er ist leider oft sehr stur.",
+      "exampleEnglish": "Unfortunately he is often very stubborn."
+    },
+    {
+      "id": "v19_vergleichen",
+      "unitId": "unit_19",
+      "german": "Vergleich",
+      "article": "DER",
+      "english": "comparison",
+      "ipa": "[fɛɐ̯ˈɡlaɪ̯ç]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Im Vergleich zu gestern ist es wärmer.",
+      "exampleEnglish": "Compared to yesterday it is warmer.",
+      "plural": "die Vergleiche"
+    },
+    {
+      "id": "v19_eigenschaft",
+      "unitId": "unit_19",
+      "german": "Eigenschaft",
+      "article": "DIE",
+      "english": "characteristic / trait",
+      "ipa": "[ˈaɪ̯ɡn̩ʃaft]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Geduld ist eine wichtige Eigenschaft.",
+      "exampleEnglish": "Patience is an important trait.",
+      "plural": "die Eigenschaften"
+    },
+    {
+      "id": "v19_vorteil",
+      "unitId": "unit_19",
+      "german": "Vorteil",
+      "article": "DER",
+      "english": "advantage",
+      "ipa": "[ˈfoːɐ̯taɪ̯l]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das hat einen klaren Vorteil.",
+      "exampleEnglish": "That has a clear advantage.",
+      "plural": "die Vorteile"
+    },
+    {
+      "id": "v19_nachteil",
+      "unitId": "unit_19",
+      "german": "Nachteil",
+      "article": "DER",
+      "english": "disadvantage",
+      "ipa": "[ˈnaːxtaɪ̯l]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Jeder Plan hat auch einen Nachteil.",
+      "exampleEnglish": "Every plan also has a disadvantage.",
+      "plural": "die Nachteile"
+    },
+    {
+      "id": "v19_unterschied",
+      "unitId": "unit_19",
+      "german": "Unterschied",
+      "article": "DER",
+      "english": "difference",
+      "ipa": "[ˈʊntɐʃiːt]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Unterschied ist sofort erkennbar.",
+      "exampleEnglish": "The difference is immediately recognizable.",
+      "plural": "die Unterschiede"
+    },
+    {
+      "id": "v19_ueberzeugung",
+      "unitId": "unit_19",
+      "german": "Überzeugung",
+      "article": "DIE",
+      "english": "conviction / belief",
+      "ipa": "[yːbɐˈtsɔɪ̯ɡʊŋ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Sie spricht mit starker Überzeugung.",
+      "exampleEnglish": "She speaks with strong conviction.",
+      "plural": "die Überzeugungen"
+    },
+    {
+      "id": "v19_ausdruck",
+      "unitId": "unit_19",
+      "german": "Ausdruck",
+      "article": "DER",
+      "english": "expression",
+      "ipa": "[ˈaʊ̯sdʁʊk]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das ist ein typischer Ausdruck.",
+      "exampleEnglish": "That is a typical expression.",
+      "plural": "die Ausdrücke"
+    },
+    {
+      "id": "v19_leistung",
+      "unitId": "unit_19",
+      "german": "Leistung",
+      "article": "DIE",
+      "english": "performance / achievement",
+      "ipa": "[ˈlaɪ̯stʊŋ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das war eine großartige Leistung.",
+      "exampleEnglish": "That was a brilliant achievement.",
+      "plural": "die Leistungen"
+    },
+    {
+      "id": "v19_lieber",
+      "unitId": "unit_19",
+      "german": "lieber",
+      "article": "NONE",
+      "english": "rather / preferably",
+      "ipa": "[ˈliːbɐ]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Ich trinke lieber Tee als Kaffee.",
+      "exampleEnglish": "I prefer drinking tea over coffee."
+    },
+    {
+      "id": "v19_am_liebsten",
+      "unitId": "unit_19",
+      "german": "am liebsten",
+      "article": "NONE",
+      "english": "most of all / favorite",
+      "ipa": "[am ˈliːpstn̩]",
+      "partOfSpeech": "phrase",
+      "exampleGerman": "Am liebsten lese ich historische Romane.",
+      "exampleEnglish": "Most of all I like reading historical novels."
+    },
+    {
+      "id": "v20_trotz",
+      "unitId": "unit_20",
+      "german": "trotz",
+      "article": "NONE",
+      "english": "despite (+ Gen.)",
+      "ipa": "[tʁɔts]",
+      "partOfSpeech": "preposition",
+      "exampleGerman": "Trotz des Regens gehen wir spazieren.",
+      "exampleEnglish": "Despite the rain we go for a walk."
+    },
+    {
+      "id": "v20_waehrend",
+      "unitId": "unit_20",
+      "german": "während",
+      "article": "NONE",
+      "english": "during (+ Gen.)",
+      "ipa": "[ˈvɛːʁənt]",
+      "partOfSpeech": "preposition",
+      "exampleGerman": "Während des Films war es still.",
+      "exampleEnglish": "During the movie it was quiet."
+    },
+    {
+      "id": "v20_wegen",
+      "unitId": "unit_20",
+      "german": "wegen",
+      "article": "NONE",
+      "english": "because of (+ Gen.)",
+      "ipa": "[ˈveːɡn̩]",
+      "partOfSpeech": "preposition",
+      "exampleGerman": "Wegen der Verspätung warten wir.",
+      "exampleEnglish": "Because of the delay we wait."
+    },
+    {
+      "id": "v20_anstatt",
+      "unitId": "unit_20",
+      "german": "anstatt",
+      "article": "NONE",
+      "english": "instead of (+ Gen.)",
+      "ipa": "[anˈʃtat]",
+      "partOfSpeech": "preposition",
+      "exampleGerman": "Anstatt eines Autos nimmt er die Bahn.",
+      "exampleEnglish": "Instead of a car he takes the train."
+    },
+    {
+      "id": "v20_innerhalb",
+      "unitId": "unit_20",
+      "german": "innerhalb",
+      "article": "NONE",
+      "english": "within / inside of (+ Gen.)",
+      "ipa": "[ˈɪnɐhalp]",
+      "partOfSpeech": "preposition",
+      "exampleGerman": "Bitte antworten Sie innerhalb einer Woche.",
+      "exampleEnglish": "Please reply within one week."
+    },
+    {
+      "id": "v20_ausserhalb",
+      "unitId": "unit_20",
+      "german": "außerhalb",
+      "article": "NONE",
+      "english": "outside of (+ Gen.)",
+      "ipa": "[ˈaʊ̯sɐhalp]",
+      "partOfSpeech": "preposition",
+      "exampleGerman": "Das Haus liegt außerhalb der Stadt.",
+      "exampleEnglish": "The house lies outside the city."
+    },
+    {
+      "id": "v20_deswegen",
+      "unitId": "unit_20",
+      "german": "deswegen",
+      "article": "NONE",
+      "english": "for this reason / therefore",
+      "ipa": "[ˈdɛsˌveːɡn̩]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Es regnet; deswegen bleibe ich hier.",
+      "exampleEnglish": "It is raining; therefore I stay here."
+    },
+    {
+      "id": "v20_trotzdem",
+      "unitId": "unit_20",
+      "german": "trotzdem",
+      "article": "NONE",
+      "english": "nevertheless / despite that",
+      "ipa": "[ˈtʁɔtsdeːm]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Er ist müde, trotzdem arbeitet er.",
+      "exampleEnglish": "He is tired, nevertheless he works."
+    },
+    {
+      "id": "v20_dennoch",
+      "unitId": "unit_20",
+      "german": "dennoch",
+      "article": "NONE",
+      "english": "still / however (formal)",
+      "ipa": "[ˈdɛnɔx]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Das Risiko ist hoch, dennoch lohnt es sich.",
+      "exampleEnglish": "The risk is high, yet it is worth it."
+    },
+    {
+      "id": "v20_zwar",
+      "unitId": "unit_20",
+      "german": "zwar",
+      "article": "NONE",
+      "english": "admittedly (pairs with aber)",
+      "ipa": "[tsvaːɐ̯]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Die Miete ist zwar hoch, aber zentral.",
+      "exampleEnglish": "Admittedly the rent is high, but central."
+    },
+    {
+      "id": "v20_allerdings",
+      "unitId": "unit_20",
+      "german": "allerdings",
+      "article": "NONE",
+      "english": "however / indeed",
+      "ipa": "[ˈalɐdɪŋs]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Die Idee ist gut, allerdings teuer.",
+      "exampleEnglish": "The idea is good, however expensive."
+    },
+    {
+      "id": "v20_worueber",
+      "unitId": "unit_20",
+      "german": "worüber",
+      "article": "NONE",
+      "english": "about what",
+      "ipa": "[voˈʁyːbɐ]",
+      "partOfSpeech": "pronoun",
+      "exampleGerman": "Worüber sprecht ihr gerade?",
+      "exampleEnglish": "What are you talking about right now?"
+    },
+    {
+      "id": "v20_darauf",
+      "unitId": "unit_20",
+      "german": "darauf",
+      "article": "NONE",
+      "english": "on it / to it (warten auf)",
+      "ipa": "[ˈdaːʁaʊ̯f]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Ich freue mich sehr darauf.",
+      "exampleEnglish": "I am really looking forward to it."
+    },
+    {
+      "id": "v20_damit",
+      "unitId": "unit_20",
+      "german": "damit",
+      "article": "NONE",
+      "english": "with it / so that",
+      "ipa": "[daˈmɪt]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Ich spare, damit wir reisen können.",
+      "exampleEnglish": "I save so that we can travel."
+    },
+    {
+      "id": "v20_mietvertrag",
+      "unitId": "unit_20",
+      "german": "Mietvertrag",
+      "article": "DER",
+      "english": "rental contract / lease",
+      "ipa": "[ˈmiːtfɛɐ̯ˌtʁaːk]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Bitte unterschreiben Sie den Mietvertrag.",
+      "exampleEnglish": "Please sign the rental contract.",
+      "plural": "die Mietverträge"
+    },
+    {
+      "id": "v20_kaution",
+      "unitId": "unit_20",
+      "german": "Kaution",
+      "article": "DIE",
+      "english": "security deposit",
+      "ipa": "[kaʊ̯ˈtsjoːn]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die Kaution beträgt zwei Monatsmieten.",
+      "exampleEnglish": "The security deposit is two months' rent.",
+      "plural": "die Kautionen"
+    },
+    {
+      "id": "v20_grenze",
+      "unitId": "unit_20",
+      "german": "Grenze",
+      "article": "DIE",
+      "english": "border / limit",
+      "ipa": "[ˈɡʁɛntsə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die Stadt liegt nahe der Grenze.",
+      "exampleEnglish": "The city sits near the border.",
+      "plural": "die Grenzen"
+    },
+    {
+      "id": "v20_konto",
+      "unitId": "unit_20",
+      "german": "Konto",
+      "article": "DAS",
+      "english": "bank account",
+      "ipa": "[ˈkɔnto]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ich möchte ein Konto eröffnen.",
+      "exampleEnglish": "I would like to open a bank account.",
+      "plural": "die Konten"
+    },
+    {
+      "id": "v21_polizei",
+      "unitId": "unit_21",
+      "german": "Polizei",
+      "article": "DIE",
+      "english": "police",
+      "ipa": "[poliˈtsaɪ̯]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Rufen Sie bitte sofort die Polizei!",
+      "exampleEnglish": "Please call the police immediately!"
+    },
+    {
+      "id": "v21_botschaft",
+      "unitId": "unit_21",
+      "german": "Botschaft",
+      "article": "DIE",
+      "english": "embassy",
+      "ipa": "[ˈboːtʃaft]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ich muss meine Botschaft anrufen.",
+      "exampleEnglish": "I have to call my embassy.",
+      "plural": "die Botschaften"
+    },
+    {
+      "id": "v21_geldautomat",
+      "unitId": "unit_21",
+      "german": "Geldautomat",
+      "article": "DER",
+      "english": "ATM",
+      "ipa": "[ˈɡɛltʔaʊ̯toˌmaːt]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Geldautomat hat meine Karte behalten.",
+      "exampleEnglish": "The ATM kept my card.",
+      "plural": "die Geldautomaten"
+    },
+    {
+      "id": "v21_geldbeutel",
+      "unitId": "unit_21",
+      "german": "Geldbeutel",
+      "article": "DER",
+      "english": "wallet",
+      "ipa": "[ˈɡɛltˌbɔɪ̯tl̩]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Mein Geldbeutel wurde gestohlen.",
+      "exampleEnglish": "My wallet was stolen.",
+      "plural": "die Geldbeutel"
+    },
+    {
+      "id": "v21_notfall",
+      "unitId": "unit_21",
+      "german": "Notfall",
+      "article": "DER",
+      "english": "emergency",
+      "ipa": "[ˈnoːtfal]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Im Notfall wählen Sie die 112.",
+      "exampleEnglish": "In an emergency dial 112.",
+      "plural": "die Notfälle"
+    },
+    {
+      "id": "v21_feuerwehr",
+      "unitId": "unit_21",
+      "german": "Feuerwehr",
+      "article": "DIE",
+      "english": "fire department",
+      "ipa": "[ˈfɔɪ̯ɐveːɐ̯]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die Feuerwehr war in fünf Minuten da.",
+      "exampleEnglish": "The fire department arrived in five minutes.",
+      "plural": "die Feuerwehren"
+    },
+    {
+      "id": "v21_satt",
+      "unitId": "unit_21",
+      "german": "satt",
+      "article": "NONE",
+      "english": "full (of food)",
+      "ipa": "[zat]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Danke, ich bin schon satt!",
+      "exampleEnglish": "Thanks, I am already full!"
+    },
+    {
+      "id": "v21_erkaeltung",
+      "unitId": "unit_21",
+      "german": "Erkältung",
+      "article": "DIE",
+      "english": "cold (illness)",
+      "ipa": "[ɛɐ̯ˈkɛltʊŋ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Wegen meiner Erkältung bleibe ich im Bett.",
+      "exampleEnglish": "Because of my cold I stay in bed.",
+      "plural": "die Erkältungen"
+    },
+    {
+      "id": "v21_geheimzahl",
+      "unitId": "unit_21",
+      "german": "Geheimzahl",
+      "article": "DIE",
+      "english": "PIN number",
+      "ipa": "[ɡəˈhaɪ̯mtsaːl]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Verraten Sie niemandem Ihre Geheimzahl.",
+      "exampleEnglish": "Never tell anyone your PIN.",
+      "plural": "die Geheimzahlen"
+    },
+    {
+      "id": "v21_gebuehr",
+      "unitId": "unit_21",
+      "german": "Gebühr",
+      "article": "DIE",
+      "english": "fee",
+      "ipa": "[ɡəˈbyːɐ̯]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Fällt hier eine Gebühr an?",
+      "exampleEnglish": "Is there a fee charged here?",
+      "plural": "die Gebühren"
+    },
+    {
+      "id": "v21_anwalt",
+      "unitId": "unit_21",
+      "german": "Anwalt",
+      "article": "DER",
+      "english": "lawyer",
+      "ipa": "[ˈanvalt]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ich möchte mit einem Anwalt sprechen.",
+      "exampleEnglish": "I would like to speak with a lawyer.",
+      "plural": "die Anwälte"
+    },
+    {
+      "id": "v21_beschweren",
+      "unitId": "unit_21",
+      "german": "sich beschweren",
+      "article": "NONE",
+      "english": "to complain",
+      "ipa": "[zɪç bəˈʃveːʁən]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Ich beschwere mich über den Service.",
+      "exampleEnglish": "I complain about the service."
+    },
+    {
+      "id": "v21_entspannen",
+      "unitId": "unit_21",
+      "german": "sich entspannen",
+      "article": "NONE",
+      "english": "to relax",
+      "ipa": "[zɪç ɛntˈʃpanən]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Am Abend entspanne ich mich.",
+      "exampleEnglish": "In the evening I relax."
+    },
+    {
+      "id": "v21_beeilen",
+      "unitId": "unit_21",
+      "german": "sich beeilen",
+      "article": "NONE",
+      "english": "to hurry up",
+      "ipa": "[zɪç bəˈʔaɪ̯lən]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Wir müssen uns wirklich beeilen!",
+      "exampleEnglish": "We really have to hurry up!"
+    },
+    {
+      "id": "v21_ausweisen",
+      "unitId": "unit_21",
+      "german": "sich ausweisen",
+      "article": "NONE",
+      "english": "to identify oneself",
+      "ipa": "[zɪç ˈaʊ̯svaɪ̯zn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Können Sie sich bitte ausweisen?",
+      "exampleEnglish": "Can you please show ID?"
+    },
+    {
+      "id": "v21_merken",
+      "unitId": "unit_21",
+      "german": "sich merken",
+      "article": "NONE",
+      "english": "to memorize / remember (+ Dat.)",
+      "ipa": "[zɪç ˈmɛʁkn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Ich merke mir diese Adresse.",
+      "exampleEnglish": "I memorize this address."
+    },
+    {
+      "id": "v21_vorstellen",
+      "unitId": "unit_21",
+      "german": "sich vorstellen",
+      "article": "NONE",
+      "english": "to imagine (+ Dat.) / introduce",
+      "ipa": "[zɪç ˈfoːɐ̯ʃtɛlən]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Stell dir das mal vor!",
+      "exampleEnglish": "Just imagine that!"
+    },
+    {
+      "id": "v21_schaeden",
+      "unitId": "unit_21",
+      "german": "Schaden",
+      "article": "DER",
+      "english": "damage / loss",
+      "ipa": "[ˈʃaːdn̩]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Bitte melden Sie den Schaden schriftlich.",
+      "exampleEnglish": "Please report the damage in writing.",
+      "plural": "die Schäden"
+    }
+  ],
+  "grammarGuides": [
+    {
+      "unitId": "unit_19",
+      "title": "Adjektive & Vergleiche — Guidebook",
+      "objectives": [
+        "Apply weak (der), mixed (ein), and strong (no article) adjective endings accurately",
+        "Form comparatives, superlatives (am liebsten), and je...desto correlations",
+        "Use present/past participles as adjectives and nominalized adjectives (das Gute)"
+      ],
+      "explanationBlocks": [
+        "Adjective endings obey one clear principle: make gender and case visible exactly once. When 'der/den/dem' already signals case clearly, the adjective stays weak (-e or -en). When 'ein' hides gender (nom. masc./neut., acc. neut.) or there is no article, the adjective takes the strong signal (-er / -es / -em).",
+        "For comparisons use 'genauso ... wie' (as ... as), 'als' (than), 'am + -sten' (lone superlative), and 'je [comp], desto [comp]' (the more ..., the more ...). Present participles (infinitive + -d + ending) act as adjectives: 'der schlafende Hund'."
+      ],
+      "tables": [
+        {
+          "title": "Adjective Endings Matrix (Weak / Mixed / Strong)",
+          "caption": "Masc / Fem / Neut / Plural across Nominative, Accusative, and Dative.",
+          "headers": [
+            "Type & Case",
+            "Masc (der)",
+            "Fem (die)",
+            "Neut (das)",
+            "Plural (die)"
+          ],
+          "rows": [
+            [
+              "Weak Nom (der)",
+              "-e",
+              "-e",
+              "-e",
+              "-en"
+            ],
+            [
+              "Weak Acc (den)",
+              "-en",
+              "-e",
+              "-e",
+              "-en"
+            ],
+            [
+              "Weak Dat (dem)",
+              "-en",
+              "-en",
+              "-en",
+              "-en"
+            ],
+            [
+              "Mixed Nom (ein)",
+              "-er",
+              "-e",
+              "-es",
+              "-en (keine)"
+            ],
+            [
+              "Mixed Acc (einen)",
+              "-en",
+              "-e",
+              "-es",
+              "-en (keine)"
+            ],
+            [
+              "Strong Nom (—)",
+              "-er",
+              "-e",
+              "-es",
+              "-e"
+            ],
+            [
+              "Strong Dat (—)",
+              "-em",
+              "-er",
+              "-em",
+              "-en"
+            ]
+          ]
+        }
+      ],
+      "keyExamples": [
+        {
+          "german": "Das war eine angenehme Überraschung.",
+          "english": "That was a pleasant surprise.",
+          "note": "Mixed ending -e after feminine 'eine'."
+        },
+        {
+          "german": "Ich kenne keinen einzigen Bescheidenen.",
+          "english": "I don't know a single modest one.",
+          "note": "Nominalized adjective stays capitalized."
+        }
+      ]
+    },
+    {
+      "unitId": "unit_20",
+      "title": "Präpositionen & Konnektoren — Guidebook",
+      "objectives": [
+        "Use accusative, dative, two-way, and genitive prepositions fluently",
+        "Form da- and wo-compounds (darauf, damit, worüber)",
+        "Distinguish deswegen/trotzdem/dennoch, als/wenn/wann/ob, and da/weil/denn"
+      ],
+      "explanationBlocks": [
+        "Genitive prepositions (trotz, während, wegen, anstatt, innerhalb, außerhalb) are essential in educated speech and contracts. Masculine/neuter singular nouns add -(e)s: 'trotz des Vertrags'.",
+        "With prepositional verbs referring to things (never people), replace 'preposition + es/das' with 'da(r)- + prep' (darauf, damit) and questions with 'wo(r)- + prep' (worüber, worauf). Keep 'als' (single past event), 'wenn' (repeated/present/if), 'wann' (time question), and 'ob' (whether) distinct."
+      ],
+      "tables": [
+        {
+          "title": "Preposition Case Summary & Connectors",
+          "caption": "Match every preposition and connector to its exact case or verb position.",
+          "headers": [
+            "Group",
+            "Key Words",
+            "Case / Verb Rule"
+          ],
+          "rows": [
+            [
+              "Accusative",
+              "durch, für, gegen, ohne, um, bis",
+              "Always Accusative (den/einen)"
+            ],
+            [
+              "Dative",
+              "aus, außer, bei, mit, nach, seit, von, zu",
+              "Always Dative (dem/der/den -n)"
+            ],
+            [
+              "Two-Way",
+              "an, auf, hinter, in, neben, über, unter, vor, zwischen",
+              "Wohin? = Acc / Wo? = Dat"
+            ],
+            [
+              "Genitive",
+              "trotz, während, wegen, anstatt, innerhalb",
+              "Genitive (des -(e)s / der)"
+            ],
+            [
+              "Adverbial",
+              "deswegen, deshalb, trotzdem, dennoch",
+              "Position 1 → Verb Pos 2"
+            ]
+          ]
+        }
+      ],
+      "keyExamples": [
+        {
+          "german": "Ich weiß nicht, ob die Kaution schon überwiesen wurde.",
+          "english": "I don't know whether the deposit was already transferred.",
+          "note": "Indirect question → ob + verb final."
+        },
+        {
+          "german": "Worüber sprechen wir heute?",
+          "english": "What are we talking about today?",
+          "note": "wo + r + über for things."
+        }
+      ]
+    },
+    {
+      "unitId": "unit_21",
+      "title": "Notfälle & Reflexivverben — Guidebook",
+      "objectives": [
+        "Distinguish accusative (sich freuen) from dative (sich etwas kaufen) reflexives",
+        "Report theft, lost passports, or medical emergencies clearly and politely",
+        "Avoid embarrassing errors: Mir ist heiß/kalt, Ich bin satt, kennen vs. wissen"
+      ],
+      "explanationBlocks": [
+        "Reflexive verbs use accusative pronouns (mich/dich/sich/uns/euch/sich) by default: 'Ich freue mich.' When you add a separate direct object (accusative), 'ich' and 'du' shift to dative (mir/dir): 'Ich kaufe mir eine Karte.'",
+        "Emergency & politeness essentials: Dial 110 for police, 112 for fire/medical. Never say 'Ich bin heiß/kalt' (use 'Mir ist heiß/kalt') or 'Ich bin voll' (use 'Ich bin satt'). Address service staff with 'Entschuldigen Sie bitte!' rather than 'Kellner' or 'Fräulein'."
+      ],
+      "tables": [
+        {
+          "title": "Accusative vs. Dative Reflexive Pronouns",
+          "caption": "Only ich and du change form when an extra direct object is present.",
+          "headers": [
+            "Subject",
+            "Accusative Reflexive",
+            "Dative Reflexive (with object)"
+          ],
+          "rows": [
+            [
+              "ich",
+              "mich (Ich beeile mich.)",
+              "mir (Ich kaufe mir ein Ticket.)"
+            ],
+            [
+              "du",
+              "dich (Du entspannst dich.)",
+              "dir (Du merkst dir die PIN.)"
+            ],
+            [
+              "er / sie / es / Sie",
+              "sich",
+              "sich"
+            ],
+            [
+              "wir / ihr",
+              "uns / euch",
+              "uns / euch"
+            ]
+          ]
+        }
+      ],
+      "keyExamples": [
+        {
+          "german": "Mir ist kalt, es zieht!",
+          "english": "I feel cold, there's a draft!",
+          "note": "Classic idiomatic German."
+        },
+        {
+          "german": "Entschuldigen Sie, mein Pass wurde gestohlen.",
+          "english": "Excuse me, my passport was stolen.",
+          "note": "Clear emergency phrasing."
+        }
+      ]
+    }
+  ],
+  "stories": [
+    {
+      "id": "story_u19",
+      "titleGerman": "Der perfekte Kandidat",
+      "titleEnglish": "The Perfect Candidate",
+      "setting": "Two managers comparing final applicants in Stuttgart",
+      "xpReward": 40,
+      "lines": [
+        {
+          "speaker": "Sabine",
+          "german": "Die zweite Bewerberin macht einen sehr zuverlässigen Eindruck.",
+          "english": "The second applicant makes a very reliable impression.",
+          "grammarNote": "Mixed acc. masc.: einen zuverlässigen Eindruck."
+        },
+        {
+          "speaker": "Mark",
+          "german": "Stimmt! Sie spricht sogar noch klarer als der erste Kandidat.",
+          "english": "True! She even speaks clearer than the first candidate."
+        },
+        {
+          "speaker": "Sabine",
+          "german": "Je länger wir vergleichen, desto deutlicher wird der Unterschied.",
+          "english": "The longer we compare, the clearer the difference becomes."
+        },
+        {
+          "speaker": "Mark",
+          "german": "Dann nehmen wir die zuverlässigste und erfahrenste Person!",
+          "english": "Then let's hire the most reliable and experienced person!"
+        }
+      ],
+      "questions": [
+        {
+          "question": "What impression does the second applicant make?",
+          "options": [
+            "A nervous one",
+            "A very reliable one",
+            "A stubborn one"
+          ],
+          "correctIndex": 1,
+          "explanation": "Sabine says 'einen sehr zuverlässigen Eindruck'."
+        },
+        {
+          "question": "Which comparative structure connects 'longer' and 'clearer'?",
+          "options": [
+            "so...wie",
+            "je...desto",
+            "entweder...oder"
+          ],
+          "correctIndex": 1,
+          "explanation": "'Je länger ..., desto deutlicher ...'."
+        }
+      ],
+      "unitId": "unit_19",
+      "packId": "pack_b2_vanguard"
+    },
+    {
+      "id": "story_u20",
+      "titleGerman": "Der neue Mietvertrag",
+      "titleEnglish": "The New Lease Agreement",
+      "setting": "Reviewing a rental contract and deposit details at a bank in Frankfurt",
+      "xpReward": 40,
+      "lines": [
+        {
+          "speaker": "Berater",
+          "german": "Innerhalb einer Woche müssen Sie die Kaution überweisen.",
+          "english": "Within one week you must transfer the security deposit."
+        },
+        {
+          "speaker": "Elena",
+          "german": "Alles klar. Ich möchte zuerst ein deutsches Konto eröffnen, damit ich das erledigen kann.",
+          "english": "Got it. I want to open a German bank account first so that I can handle that.",
+          "grammarNote": "damit introduces purpose with verb at end."
+        },
+        {
+          "speaker": "Berater",
+          "german": "Trotz der vielen Formulare geht es bei uns ganz schnell.",
+          "english": "Despite the many forms it goes very quickly with us."
+        },
+        {
+          "speaker": "Elena",
+          "german": "Ich bin zwar etwas müde, aber ich freue mich sehr darauf!",
+          "english": "Admittedly I'm a bit tired, but I'm really looking forward to it!"
+        }
+      ],
+      "questions": [
+        {
+          "question": "When must the deposit be transferred?",
+          "options": [
+            "Within one month",
+            "Within one week",
+            "Today"
+          ],
+          "correctIndex": 1,
+          "explanation": "'Innerhalb einer Woche'."
+        },
+        {
+          "question": "Why is 'darauf' used instead of 'auf es'?",
+          "options": [
+            "Because it refers to a person",
+            "Because 'auf' refers to an idea/event",
+            "Genitive rule"
+          ],
+          "correctIndex": 1,
+          "explanation": "Inanimate prepositional objects use da(r)- compounds."
+        }
+      ],
+      "unitId": "unit_20",
+      "packId": "pack_b2_vanguard"
+    },
+    {
+      "id": "story_u21",
+      "titleGerman": "Hilfe am Geldautomaten",
+      "titleEnglish": "Help at the ATM",
+      "setting": "A busy station bank branch in Cologne after an ATM swallows a card",
+      "xpReward": 40,
+      "lines": [
+        {
+          "speaker": "Tarek",
+          "german": "Entschuldigen Sie bitte! Der Geldautomat hat meine Karte eingezogen.",
+          "english": "Excuse me please! The ATM swallowed my card."
+        },
+        {
+          "speaker": "Mitarbeiterin",
+          "german": "Keine Panik, ich helfe Ihnen sofort. Können Sie sich ausweisen?",
+          "english": "No panic, I'll help you right away. Can you show ID?",
+          "grammarNote": "sich ausweisen = accusative reflexive."
+        },
+        {
+          "speaker": "Tarek",
+          "german": "Ja, hier ist mein Pass. Ich merke mir immer meine Geheimzahl, aber die Taste klemmte.",
+          "english": "Yes, here is my passport. I always remember my PIN, but the key stuck.",
+          "grammarNote": "ich merke mir = dative reflexive."
+        },
+        {
+          "speaker": "Mitarbeiterin",
+          "german": "Alles klar, wir sperren sie kostenlos — es fällt keine Gebühr an.",
+          "english": "Got it, we'll block it for free — no fee applies."
+        }
+      ],
+      "questions": [
+        {
+          "question": "What happened to Tarek's card?",
+          "options": [
+            "It expired",
+            "The ATM kept it",
+            "It was stolen in a café"
+          ],
+          "correctIndex": 1,
+          "explanation": "He says 'Der Geldautomat hat meine Karte eingezogen'."
+        },
+        {
+          "question": "How much is the fee to block the card?",
+          "options": [
+            "10 euros",
+            "20 euros",
+            "No fee"
+          ],
+          "correctIndex": 2,
+          "explanation": "The employee says 'es fällt keine Gebühr an'."
+        }
+      ],
+      "unitId": "unit_21",
+      "packId": "pack_b2_vanguard"
+    }
+  ],
+  "radioEpisodes": [
+    {
+      "id": "radio_u19",
+      "unitId": "unit_19",
+      "packId": "pack_b2_vanguard",
+      "titleGerman": "Feine Unterschiede",
+      "titleEnglish": "Fine Differences",
+      "hostName": "Mila",
+      "topic": "Adjectives & je...desto",
+      "cefrLevel": "B2",
+      "durationMinutes": 5,
+      "xpReward": 40,
+      "lines": [
+        {
+          "speaker": "Mila",
+          "isHost": true,
+          "german": "Willkommen bei DeutschRadio B2! Heute vergleichen wir gute und großartige Lösungen.",
+          "english": "Welcome to DeutschRadio B2! Today we compare good and brilliant solutions.",
+          "grammarNote": null
+        },
+        {
+          "speaker": "Lukas",
+          "isHost": false,
+          "german": "Je präziser man Adjektive dekliniert, desto natürlicher klingt das gesamte Gespräch.",
+          "english": "The more precisely you decline adjectives, the more natural the whole conversation sounds.",
+          "grammarNote": "je...desto comparative structure."
+        },
+        {
+          "speaker": "Mila",
+          "isHost": true,
+          "german": "Am liebsten üben wir das mit echten Alltagssätzen.",
+          "english": "Most of all we practice that with real everyday sentences.",
+          "grammarNote": null
+        }
+      ],
+      "checkpoints": [
+        {
+          "question": "Which expression means 'most of all'?",
+          "options": [
+            "am liebsten",
+            "lieber",
+            "trotzdem"
+          ],
+          "correctIndex": 0,
+          "explanation": "am liebsten is the superlative of gern."
+        }
+      ]
+    },
+    {
+      "id": "radio_u20",
+      "unitId": "unit_20",
+      "packId": "pack_b2_vanguard",
+      "titleGerman": "Wohnungssuche & Verträge",
+      "titleEnglish": "Apartment Hunting & Leases",
+      "hostName": "Tobias",
+      "topic": "Genitive & Connectors",
+      "cefrLevel": "B2",
+      "durationMinutes": 5,
+      "xpReward": 40,
+      "lines": [
+        {
+          "speaker": "Tobias",
+          "isHost": true,
+          "german": "Viele Lernende stolpern über Kaution und Mietvertrag — aber mit Genitiv geht es leicht.",
+          "english": "Many learners trip over deposits and leases — but with Genitive it's easy.",
+          "grammarNote": null
+        },
+        {
+          "speaker": "Gast",
+          "isHost": false,
+          "german": "Trotz des engen Marktes habe ich innerhalb einer Woche eine Wohnung gefunden.",
+          "english": "Despite the tight market I found an apartment within one week.",
+          "grammarNote": "trotz + Genitive; innerhalb + Genitive."
+        },
+        {
+          "speaker": "Tobias",
+          "isHost": true,
+          "german": "Worauf sollte man zuerst achten? Natürlich auf die Nebenkosten!",
+          "english": "What should you watch out for first? Of course the utilities!",
+          "grammarNote": "worauf = wo + r + auf."
+        }
+      ],
+      "checkpoints": [
+        {
+          "question": "What does 'trotz des engen Marktes' show?",
+          "options": [
+            "Dative",
+            "Genitive",
+            "Accusative"
+          ],
+          "correctIndex": 1,
+          "explanation": "trotz triggers Genitive (des ... -es)."
+        }
+      ]
+    },
+    {
+      "id": "radio_u21",
+      "unitId": "unit_21",
+      "packId": "pack_b2_vanguard",
+      "titleGerman": "Sicher unterwegs",
+      "titleEnglish": "Safe on the Road",
+      "hostName": "Mila",
+      "topic": "Emergencies & Reflexives",
+      "cefrLevel": "B2",
+      "durationMinutes": 5,
+      "xpReward": 40,
+      "lines": [
+        {
+          "speaker": "Mila",
+          "isHost": true,
+          "german": "Zwei Nummern merken Sie sich bitte sofort: 110 für die Polizei, 112 für Feuerwehr und Notarzt.",
+          "english": "Please remember two numbers right away: 110 for police, 112 for fire and ambulance.",
+          "grammarNote": "merken sich = dative reflexive."
+        },
+        {
+          "speaker": "Gast",
+          "isHost": false,
+          "german": "Und bei der Bestellung nie 'Ich bin voll' sagen — sondern freundlich 'Ich bin satt'!",
+          "english": "And when dining never say 'Ich bin voll' — say politely 'Ich bin satt'!",
+          "grammarNote": null
+        }
+      ],
+      "checkpoints": [
+        {
+          "question": "Which number calls fire and ambulance in Germany?",
+          "options": [
+            "110",
+            "112",
+            "911"
+          ],
+          "correctIndex": 1,
+          "explanation": "112 reaches fire and medical emergencies."
+        }
+      ]
+    }
+  ],
+  "videoLessons": [
+    {
+      "id": "video_b2_adjectives",
+      "unitId": "unit_19",
+      "packId": "pack_b2_vanguard",
+      "titleGerman": "Über die Alpen: Vergleiche",
+      "titleEnglish": "Over the Alps: Comparisons",
+      "city": "Innsbruck",
+      "cefrLevel": "B2",
+      "durationSeconds": 12,
+      "assetVideoFile": "vid_alps_train.mp4",
+      "accentColorKey": "indigo",
+      "xpReward": 40,
+      "cues": [
+        {
+          "startMs": 0,
+          "endMs": 4000,
+          "speaker": "Sprecher",
+          "german": "Je höher der Zug steigt, desto kälter wird die klare Luft.",
+          "english": "The higher the train climbs, the colder the clear air gets.",
+          "ipa": "[jeː ˈhøːɐ̯ deːɐ̯ tsuːk ʃtaɪ̯kt]",
+          "keyVocabNote": "je...desto + weak nom."
+        },
+        {
+          "startMs": 4000,
+          "endMs": 8000,
+          "speaker": "Sprecherin",
+          "german": "Ein unvergesslicher Ausblick über schneebedeckte Gipfel!",
+          "english": "An unforgettable view across snow-covered peaks!",
+          "ipa": "[aɪ̯n ˈʊnfɛɐ̯ˌɡɛslɪçɐ ˈaʊ̯sblɪk]",
+          "keyVocabNote": "Mixed nom. masc. -er"
+        },
+        {
+          "startMs": 8000,
+          "endMs": 12000,
+          "speaker": "Sprecher",
+          "german": "Am liebsten reise ich mit dem schnellen Panoramazug.",
+          "english": "Most of all I love traveling by fast panorama train.",
+          "ipa": "[am ˈliːpstn̩ ˈʁaɪ̯zə ɪç]",
+          "keyVocabNote": "Weak dat. masc. -en"
+        }
+      ],
+      "checkpoints": [
+        {
+          "triggerMs": 8000,
+          "question": "Why does 'unvergesslicher' end in -er?",
+          "options": [
+            "Weak feminine",
+            "Mixed nominative masculine after 'ein'",
+            "Plural"
+          ],
+          "correctIndex": 1,
+          "explanation": "'ein' hides masculine gender, so the adjective adds -er."
+        }
+      ]
+    },
+    {
+      "id": "video_b2_connectors",
+      "unitId": "unit_20",
+      "packId": "pack_b2_vanguard",
+      "titleGerman": "Stadtkunst & Konnektoren",
+      "titleEnglish": "Street Art & Connectors",
+      "city": "Berlin",
+      "cefrLevel": "B2",
+      "durationSeconds": 12,
+      "assetVideoFile": "vid_berlin_street_art.mp4",
+      "accentColorKey": "indigo",
+      "xpReward": 40,
+      "cues": [
+        {
+          "startMs": 0,
+          "endMs": 4000,
+          "speaker": "Guide",
+          "german": "Trotz des Regens besuchen viele Gäste diese berühmte Mauer.",
+          "english": "Despite the rain many guests visit this famous wall.",
+          "ipa": "[tʁɔts dɛs ˈʁeːɡn̩s]",
+          "keyVocabNote": "trotz + Genitive"
+        },
+        {
+          "startMs": 4000,
+          "endMs": 8000,
+          "speaker": "Guide",
+          "german": "Sie ist zwar alt, aber trotzdem voller lebendiger Farbe.",
+          "english": "Admittedly it is old, yet still full of vivid color.",
+          "ipa": "[tsvaːɐ̯ alt ˈaːbɐ ˈtʁɔtsdeːm]",
+          "keyVocabNote": "zwar...aber"
+        },
+        {
+          "startMs": 8000,
+          "endMs": 12000,
+          "speaker": "Guide",
+          "german": "Deswegen fotografieren Besucher sie während ihres Spaziergangs.",
+          "english": "Therefore visitors photograph it during their walk.",
+          "ipa": "[ˈdɛsˌveːɡn̩ ... ˈvɛːʁənt]",
+          "keyVocabNote": "deswegen + V2"
+        }
+      ],
+      "checkpoints": [
+        {
+          "triggerMs": 8000,
+          "question": "What verb position follows 'deswegen' at the start of a clause?",
+          "options": [
+            "Verb last",
+            "Verb second (inversion)",
+            "No verb"
+          ],
+          "correctIndex": 1,
+          "explanation": "Adverbial connectors trigger V2 inversion."
+        }
+      ]
+    }
+  ]
+}

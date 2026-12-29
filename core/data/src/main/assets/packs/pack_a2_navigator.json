@@ -1,0 +1,2975 @@
+{
+  "packId": "pack_a2_navigator",
+  "version": 1,
+  "title": "Section 4: Navigator A2 Core (Units 12–15)",
+  "description": "Health & doctor, workplace calls, dative & two-way prepositions, and subordinate clauses.",
+  "cefrLevel": "A2",
+  "sections": [
+    {
+      "id": "sec_4",
+      "title": "Section 4: Navigator",
+      "subtitle": "A2 Core · Health, work, dative & subordinate clauses",
+      "cefrLevel": "A2",
+      "orderIndex": 4
+    }
+  ],
+  "units": [
+    {
+      "id": "unit_12",
+      "sectionId": "sec_4",
+      "packId": "pack_a2_navigator",
+      "title": "Health, Body & Doctor",
+      "titleGerman": "Gesundheit & Arzt",
+      "description": "Describe symptoms, name body parts, book doctor appointments, and give advice with sollen.",
+      "cefrLevel": "A2",
+      "orderIndex": 12,
+      "iconKey": "medical_services",
+      "objectives": [
+        "Name common body parts and illness symptoms",
+        "Give health advice using sollte/sollen",
+        "Use seit + Dative to describe symptom duration"
+      ],
+      "hasGuidebook": true,
+      "storyId": "story_u12",
+      "radioId": "radio_u12",
+      "videoId": "video_doctor_visit",
+      "roleplayId": "doctor_visit"
+    },
+    {
+      "id": "unit_13",
+      "sectionId": "sec_4",
+      "packId": "pack_a2_navigator",
+      "title": "Work, Office & Calls",
+      "titleGerman": "Arbeit & Büro",
+      "description": "Handle workplace conversations, reschedule meetings politely, and talk about professions and tasks.",
+      "cefrLevel": "A2",
+      "orderIndex": 13,
+      "iconKey": "work",
+      "objectives": [
+        "Name office items, job roles, and daily workplace tasks",
+        "Reschedule calls politely with könnten and würden",
+        "Use Präteritum of sein (war) and haben (hatte)"
+      ],
+      "hasGuidebook": true,
+      "storyId": "story_u13",
+      "radioId": "radio_u13",
+      "videoId": null,
+      "roleplayId": "office_call"
+    },
+    {
+      "id": "unit_14",
+      "sectionId": "sec_4",
+      "packId": "pack_a2_navigator",
+      "title": "Dative & Two-Way Prepositions",
+      "titleGerman": "Dativ & Orte",
+      "description": "Master indirect objects, dative verbs (helfen, danken, gehören), and Wo? vs. Wohin? prepositions.",
+      "cefrLevel": "A2",
+      "orderIndex": 14,
+      "iconKey": "alt_route",
+      "objectives": [
+        "Form dative articles (dem, der, dem, den + -n)",
+        "Use dative-only verbs: helfen, danken, gefallen, gehören",
+        "Contrast location (Wo? + Dative) vs. motion (Wohin? + Accusative)"
+      ],
+      "hasGuidebook": true,
+      "storyId": "story_u14",
+      "radioId": "radio_u14",
+      "videoId": "video_dative_city",
+      "roleplayId": "moving_day"
+    },
+    {
+      "id": "unit_15",
+      "sectionId": "sec_4",
+      "packId": "pack_a2_navigator",
+      "title": "Subordinate Clauses & Reflexives",
+      "titleGerman": "Weil, Dass & Alltag",
+      "description": "Connect ideas using weil, dass, wenn (verb-final order), comparative adjectives, and reflexive verbs.",
+      "cefrLevel": "A2",
+      "orderIndex": 15,
+      "iconKey": "hub",
+      "objectives": [
+        "Push the conjugated verb to the end after weil, dass, and wenn",
+        "Use reflexive verbs (sich freuen, sich entspannen, sich beeilen)",
+        "Compare things with größer, besser, and am liebsten"
+      ],
+      "hasGuidebook": true,
+      "storyId": "story_u15",
+      "radioId": null,
+      "videoId": null,
+      "roleplayId": null
+    }
+  ],
+  "lessons": [
+    {
+      "id": "u12_l1",
+      "unitId": "unit_12",
+      "title": "Body & Symptoms",
+      "type": "VOCABULARY",
+      "orderIndex": 1,
+      "xpReward": 20,
+      "estimatedMinutes": 4
+    },
+    {
+      "id": "u12_l2",
+      "unitId": "unit_12",
+      "title": "sollen & seit + Dative",
+      "type": "GRAMMAR",
+      "orderIndex": 2,
+      "xpReward": 25,
+      "estimatedMinutes": 5
+    },
+    {
+      "id": "u12_l3",
+      "unitId": "unit_12",
+      "title": "At the Clinic",
+      "type": "LISTENING_SPEAKING",
+      "orderIndex": 3,
+      "xpReward": 25,
+      "estimatedMinutes": 5
+    },
+    {
+      "id": "u13_l1",
+      "unitId": "unit_13",
+      "title": "Office & Roles",
+      "type": "VOCABULARY",
+      "orderIndex": 1,
+      "xpReward": 20,
+      "estimatedMinutes": 4
+    },
+    {
+      "id": "u13_l2",
+      "unitId": "unit_13",
+      "title": "war & hatte (Simple Past)",
+      "type": "GRAMMAR",
+      "orderIndex": 2,
+      "xpReward": 25,
+      "estimatedMinutes": 5
+    },
+    {
+      "id": "u13_l3",
+      "unitId": "unit_13",
+      "title": "Polite Phone Calls",
+      "type": "LISTENING_SPEAKING",
+      "orderIndex": 3,
+      "xpReward": 25,
+      "estimatedMinutes": 5
+    },
+    {
+      "id": "u14_l1",
+      "unitId": "unit_14",
+      "title": "City & Nature Landmarks",
+      "type": "VOCABULARY",
+      "orderIndex": 1,
+      "xpReward": 20,
+      "estimatedMinutes": 4
+    },
+    {
+      "id": "u14_l2",
+      "unitId": "unit_14",
+      "title": "Dative & Wechselpräpositionen",
+      "type": "GRAMMAR",
+      "orderIndex": 2,
+      "xpReward": 25,
+      "estimatedMinutes": 5
+    },
+    {
+      "id": "u14_l3",
+      "unitId": "unit_14",
+      "title": "Helping & Giving Directions",
+      "type": "LISTENING_SPEAKING",
+      "orderIndex": 3,
+      "xpReward": 25,
+      "estimatedMinutes": 5
+    },
+    {
+      "id": "u15_l1",
+      "unitId": "unit_15",
+      "title": "Conjunctions & Reflexives",
+      "type": "VOCABULARY",
+      "orderIndex": 1,
+      "xpReward": 20,
+      "estimatedMinutes": 4
+    },
+    {
+      "id": "u15_l2",
+      "unitId": "unit_15",
+      "title": "Verb-Final Nebensatz",
+      "type": "GRAMMAR",
+      "orderIndex": 2,
+      "xpReward": 25,
+      "estimatedMinutes": 5
+    },
+    {
+      "id": "u15_l3",
+      "unitId": "unit_15",
+      "title": "Opinions & Comparisons",
+      "type": "LISTENING_SPEAKING",
+      "orderIndex": 3,
+      "xpReward": 25,
+      "estimatedMinutes": 5
+    }
+  ],
+  "exercises": [
+    {
+      "type": "word_match",
+      "id": "u12_e1",
+      "lessonId": "u12_l1",
+      "prompt": "Match body parts",
+      "grammarHint": "Learn each noun with its article.",
+      "relatedVocabIds": [
+        "v12_kopf",
+        "v12_ruecken",
+        "v12_hand",
+        "v12_bein"
+      ],
+      "pairs": [
+        {
+          "german": "der Kopf",
+          "english": "head"
+        },
+        {
+          "german": "der Rücken",
+          "english": "back"
+        },
+        {
+          "german": "die Hand",
+          "english": "hand"
+        },
+        {
+          "german": "das Bein",
+          "english": "leg"
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u12_e2",
+      "lessonId": "u12_l1",
+      "prompt": "Where do you buy medicine with a prescription?",
+      "grammarHint": "Apotheke = pharmacy.",
+      "relatedVocabIds": [
+        "v12_apotheke"
+      ],
+      "options": [
+        "die Kasse",
+        "die Apotheke",
+        "der Bahnsteig",
+        "die Küche"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "die Apotheke"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u12_e3",
+      "lessonId": "u12_l1",
+      "prompt": "What does 'Gute Besserung!' mean?",
+      "grammarHint": "Said to someone who is ill.",
+      "relatedVocabIds": [],
+      "options": [
+        "Get well soon!",
+        "Safe travels!",
+        "Good luck!",
+        "See you tomorrow!"
+      ],
+      "correctIndex": 0,
+      "germanAudioText": "Gute Besserung!"
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u12_e4",
+      "lessonId": "u12_l1",
+      "prompt": "Complete 'I have an appointment'.",
+      "grammarHint": "der Termin -> einen Termin.",
+      "relatedVocabIds": [
+        "v12_termin"
+      ],
+      "sentenceTemplate": "Ich habe ___ Termin um zehn.",
+      "blankAnswer": "einen",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "masculine accusative"
+      ],
+      "translation": "I have an appointment at ten."
+    },
+    {
+      "type": "speaking",
+      "id": "u12_e5",
+      "lessonId": "u12_l1",
+      "prompt": "Say you have a cough and fever.",
+      "grammarHint": "Long u in Husten, long i in Fieber.",
+      "relatedVocabIds": [
+        "v12_husten",
+        "v12_fieber"
+      ],
+      "targetGerman": "Ich habe Husten und Fieber.",
+      "englishMeaning": "I have a cough and fever.",
+      "ipaHint": "[ɪç ˈhaːbə ˈhuːstn̩ ʊnt ˈfiːbɐ]",
+      "phoneticFocus": "Long u & ie='ee'"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u12_e6",
+      "lessonId": "u12_l2",
+      "prompt": "Which case follows 'seit'?",
+      "grammarHint": "'seit' (since / for) always takes dative.",
+      "relatedVocabIds": [],
+      "options": [
+        "seit zwei Tag",
+        "seit zwei Tagen",
+        "seit einen Tag",
+        "seit den Tag"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "seit zwei Tagen"
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u12_e7",
+      "lessonId": "u12_l2",
+      "prompt": "Complete the doctor's advice with 'sollen'.",
+      "grammarHint": "Sie sollen (formal).",
+      "relatedVocabIds": [],
+      "sentenceTemplate": "Sie ___ viel Tee trinken.",
+      "blankAnswer": "sollen",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "formal sollen"
+      ],
+      "translation": "You should drink lots of tea."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u12_e8",
+      "lessonId": "u12_l2",
+      "prompt": "Build: 'You should stay at home.'",
+      "grammarHint": "Modal 'sollst' in pos 2, infinitive 'bleiben' at end.",
+      "relatedVocabIds": [],
+      "englishPrompt": "You should stay at home.",
+      "targetGermanTokens": [
+        "Du",
+        "sollst",
+        "zu",
+        "Hause",
+        "bleiben."
+      ],
+      "distractorTokens": [
+        "bleibst",
+        "im",
+        "willst"
+      ],
+      "acceptedSentences": [
+        "Du sollst zu Hause bleiben"
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u12_e9",
+      "lessonId": "u12_l2",
+      "prompt": "Pick the correct body pain expression.",
+      "grammarHint": "weh|tun is separable.",
+      "relatedVocabIds": [
+        "v12_kopf"
+      ],
+      "options": [
+        "Mein Kopf tut weh.",
+        "Mein Kopf wehtut.",
+        "Mein Kopf ist weh.",
+        "Mein Kopf macht weh."
+      ],
+      "correctIndex": 0,
+      "germanAudioText": "Mein Kopf tut weh."
+    },
+    {
+      "type": "word_match",
+      "id": "u12_e10",
+      "lessonId": "u12_l2",
+      "prompt": "Match clinic terms",
+      "grammarHint": "Essential A2 medical vocabulary.",
+      "relatedVocabIds": [
+        "v12_arzt",
+        "v12_rezept",
+        "v12_tablette",
+        "v12_erkaeltung"
+      ],
+      "pairs": [
+        {
+          "german": "der Arzt",
+          "english": "doctor"
+        },
+        {
+          "german": "das Rezept",
+          "english": "prescription"
+        },
+        {
+          "german": "die Tablette",
+          "english": "pill"
+        },
+        {
+          "german": "die Erkältung",
+          "english": "cold"
+        }
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u12_e11",
+      "lessonId": "u12_l3",
+      "prompt": "Listen to the patient.",
+      "grammarHint": "How long has the pain lasted?",
+      "relatedVocabIds": [
+        "v12_ruecken",
+        "v12_schmerz"
+      ],
+      "audioGerman": "Seit drei Tagen habe ich starke Rückenschmerzen.",
+      "englishQuestion": "How long has the patient had back pain?",
+      "options": [
+        "One day",
+        "Two days",
+        "Three days",
+        "One week"
+      ],
+      "correctIndex": 2
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u12_e12",
+      "lessonId": "u12_l3",
+      "prompt": "What does 'Was fehlt Ihnen?' mean?",
+      "grammarHint": "Standard doctor greeting.",
+      "relatedVocabIds": [],
+      "options": [
+        "Where do you live?",
+        "What is troubling you?",
+        "When is your birthday?",
+        "What is your job?"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Was fehlt Ihnen?"
+    },
+    {
+      "type": "sentence_build",
+      "id": "u12_e13",
+      "lessonId": "u12_l3",
+      "prompt": "Build: 'Do I need a prescription?'",
+      "grammarHint": "Yes/no question with verb first.",
+      "relatedVocabIds": [
+        "v12_rezept"
+      ],
+      "englishPrompt": "Do I need a prescription?",
+      "targetGermanTokens": [
+        "Brauche",
+        "ich",
+        "ein",
+        "Rezept?"
+      ],
+      "distractorTokens": [
+        "einen",
+        "eine",
+        "haben"
+      ],
+      "acceptedSentences": [
+        "Brauche ich ein Rezept"
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u12_e14",
+      "lessonId": "u12_l3",
+      "prompt": "Listen to the pharmacist.",
+      "grammarHint": "How many pills per day?",
+      "relatedVocabIds": [
+        "v12_tablette"
+      ],
+      "audioGerman": "Nehmen Sie morgens und abends eine Tablette.",
+      "englishQuestion": "When should the patient take the pill?",
+      "options": [
+        "Only at night",
+        "Morning and evening",
+        "Once a week",
+        "Before driving"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "speaking",
+      "id": "u12_e15",
+      "lessonId": "u12_l3",
+      "prompt": "Ask for a doctor's appointment.",
+      "grammarHint": "Notice rounded 'ö' in möchte.",
+      "relatedVocabIds": [
+        "v12_termin"
+      ],
+      "targetGerman": "Ich möchte heute einen Termin vereinbaren.",
+      "englishMeaning": "I would like to schedule an appointment today.",
+      "ipaHint": "[ɪç ˈmœçtə ˈhɔɪ̯tə ˈaɪ̯nən tɛʁˈmiːn fɛɐ̯ˈʔaɪ̯nbaːʁən]",
+      "phoneticFocus": "Soft ch & rounded ö"
+    },
+    {
+      "type": "word_match",
+      "id": "u13_e1",
+      "lessonId": "u13_l1",
+      "prompt": "Match workplace nouns",
+      "grammarHint": "Keep articles attached.",
+      "relatedVocabIds": [
+        "v13_buero",
+        "v13_aufgabe",
+        "v13_vertrag",
+        "v13_firma"
+      ],
+      "pairs": [
+        {
+          "german": "das Büro",
+          "english": "office"
+        },
+        {
+          "german": "die Aufgabe",
+          "english": "task"
+        },
+        {
+          "german": "der Vertrag",
+          "english": "contract"
+        },
+        {
+          "german": "die Firma",
+          "english": "company"
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u13_e2",
+      "lessonId": "u13_l1",
+      "prompt": "What does 'verschieben' mean?",
+      "grammarHint": "Inseparable prefix ver-.",
+      "relatedVocabIds": [
+        "v13_verschieben"
+      ],
+      "options": [
+        "to sign",
+        "to postpone",
+        "to print",
+        "to call"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "verschieben"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u13_e3",
+      "lessonId": "u13_l1",
+      "prompt": "How do you ask someone's job politely?",
+      "grammarHint": "Classic A2 phrasing.",
+      "relatedVocabIds": [
+        "v13_beruf"
+      ],
+      "options": [
+        "Was sind Sie von Beruf?",
+        "Wo sind Sie Arbeit?",
+        "Wer machen Sie?",
+        "Wie Beruf haben Sie?"
+      ],
+      "correctIndex": 0,
+      "germanAudioText": "Was sind Sie von Beruf?"
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u13_e4",
+      "lessonId": "u13_l1",
+      "prompt": "Complete 'I send the email'.",
+      "grammarHint": "schicken = to send.",
+      "relatedVocabIds": [
+        "v13_schicken"
+      ],
+      "sentenceTemplate": "Ich ___ Ihnen die E-Mail.",
+      "blankAnswer": "schicke",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "ich form"
+      ],
+      "translation": "I send you the email."
+    },
+    {
+      "type": "speaking",
+      "id": "u13_e5",
+      "lessonId": "u13_l1",
+      "prompt": "Say you are in the office today.",
+      "grammarHint": "Rounded ü in Büro.",
+      "relatedVocabIds": [
+        "v13_buero"
+      ],
+      "targetGerman": "Ich bin heute den ganzen Tag im Büro.",
+      "englishMeaning": "I am in the office all day today.",
+      "ipaHint": "[ɪç bɪn ˈhɔɪ̯tə deːn ˈɡantsn̩ taːk ɪm byˈʁoː]",
+      "phoneticFocus": "Rounded ü & z='ts'"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u13_e6",
+      "lessonId": "u13_l2",
+      "prompt": "Choose the simple past (Präteritum) of 'sein' for 'ich'.",
+      "grammarHint": "Germans prefer 'war' over 'bin gewesen'.",
+      "relatedVocabIds": [],
+      "options": [
+        "ich bin",
+        "ich war",
+        "ich hatte",
+        "ich wäre"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "ich war"
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u13_e7",
+      "lessonId": "u13_l2",
+      "prompt": "Fill in Präteritum of 'haben' for 'wir'.",
+      "grammarHint": "wir hatten = we had.",
+      "relatedVocabIds": [],
+      "sentenceTemplate": "Gestern ___ wir drei Meetings.",
+      "blankAnswer": "hatten",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "past of haben"
+      ],
+      "translation": "Yesterday we had three meetings."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u13_e8",
+      "lessonId": "u13_l2",
+      "prompt": "Build: 'Yesterday I was in Munich.'",
+      "grammarHint": "Fronted 'Gestern' triggers V2 inversion.",
+      "relatedVocabIds": [],
+      "englishPrompt": "Yesterday I was in Munich.",
+      "targetGermanTokens": [
+        "Gestern",
+        "war",
+        "ich",
+        "in",
+        "München."
+      ],
+      "distractorTokens": [
+        "bin",
+        "hatte",
+        "nach"
+      ],
+      "acceptedSentences": [
+        "Gestern war ich in München"
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u13_e9",
+      "lessonId": "u13_l2",
+      "prompt": "Pick the correct accusative form.",
+      "grammarHint": "der Vertrag -> den Vertrag.",
+      "relatedVocabIds": [
+        "v13_vertrag"
+      ],
+      "options": [
+        "Ich lese der Vertrag.",
+        "Ich lese den Vertrag.",
+        "Ich lese dem Vertrag.",
+        "Ich lese ein Vertrag."
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Ich lese den Vertrag."
+    },
+    {
+      "type": "word_match",
+      "id": "u13_e10",
+      "lessonId": "u13_l2",
+      "prompt": "Match office roles & items",
+      "grammarHint": "Everyday business terms.",
+      "relatedVocabIds": [
+        "v13_chef",
+        "v13_kollege",
+        "v13_drucker",
+        "v13_gehalt"
+      ],
+      "pairs": [
+        {
+          "german": "der Chef",
+          "english": "boss"
+        },
+        {
+          "german": "der Kollege",
+          "english": "colleague"
+        },
+        {
+          "german": "der Drucker",
+          "english": "printer"
+        },
+        {
+          "german": "das Gehalt",
+          "english": "salary"
+        }
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u13_e11",
+      "lessonId": "u13_l3",
+      "prompt": "Listen to the phone message.",
+      "grammarHint": "Catch the new meeting time.",
+      "relatedVocabIds": [
+        "v13_besprechung",
+        "v13_verschieben"
+      ],
+      "audioGerman": "Können wir die Besprechung auf Donnerstag elf Uhr verschieben?",
+      "englishQuestion": "What day is proposed for the meeting?",
+      "options": [
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday"
+      ],
+      "correctIndex": 2
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u13_e12",
+      "lessonId": "u13_l3",
+      "prompt": "What does 'Schmidt am Apparat' mean?",
+      "grammarHint": "Standard phone greeting in German offices.",
+      "relatedVocabIds": [],
+      "options": [
+        "Schmidt is absent",
+        "Schmidt speaking",
+        "Please hold",
+        "Wrong number"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Schmidt am Apparat"
+    },
+    {
+      "type": "sentence_build",
+      "id": "u13_e13",
+      "lessonId": "u13_l3",
+      "prompt": "Build: 'Can we take a break?'",
+      "grammarHint": "Modal question.",
+      "relatedVocabIds": [
+        "v13_pause"
+      ],
+      "englishPrompt": "Can we take a break?",
+      "targetGermanTokens": [
+        "Können",
+        "wir",
+        "eine",
+        "Pause",
+        "machen?"
+      ],
+      "distractorTokens": [
+        "macht",
+        "einen",
+        "Pause."
+      ],
+      "acceptedSentences": [
+        "Können wir eine Pause machen"
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u13_e14",
+      "lessonId": "u13_l3",
+      "prompt": "Listen to the IT problem.",
+      "grammarHint": "What stopped working?",
+      "relatedVocabIds": [
+        "v13_drucker"
+      ],
+      "audioGerman": "Entschuldigung, der Drucker im dritten Stock funktioniert nicht.",
+      "englishQuestion": "What is broken?",
+      "options": [
+        "The phone",
+        "The printer on the third floor",
+        "The coffee machine",
+        "The computer"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "speaking",
+      "id": "u13_e15",
+      "lessonId": "u13_l3",
+      "prompt": "Politely request to move a meeting.",
+      "grammarHint": "Clear 'sp' = shp in Besprechung.",
+      "relatedVocabIds": [
+        "v13_besprechung",
+        "v13_verschieben"
+      ],
+      "targetGerman": "Können wir die Besprechung auf morgen verschieben?",
+      "englishMeaning": "Can we move the meeting to tomorrow?",
+      "ipaHint": "[ˈkœnən viːɐ̯ diː bəˈʃpʁɛçʊŋ aʊ̯f ˈmɔʁɡn̩ fɛɐ̯ˈʃiːbn̩]",
+      "phoneticFocus": "sp='shp' & ver-"
+    },
+    {
+      "type": "word_match",
+      "id": "u14_e1",
+      "lessonId": "u14_l1",
+      "prompt": "Match dative verbs",
+      "grammarHint": "These verbs always take a dative object.",
+      "relatedVocabIds": [
+        "v14_helfen",
+        "v14_danken",
+        "v14_gefallen",
+        "v14_gehoeren"
+      ],
+      "pairs": [
+        {
+          "german": "helfen",
+          "english": "to help"
+        },
+        {
+          "german": "danken",
+          "english": "to thank"
+        },
+        {
+          "german": "gefallen",
+          "english": "to please"
+        },
+        {
+          "german": "gehören",
+          "english": "to belong to"
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u14_e2",
+      "lessonId": "u14_l1",
+      "prompt": "What is 'die Haltestelle'?",
+      "grammarHint": "Where you wait for a bus or tram.",
+      "relatedVocabIds": [
+        "v14_haltestelle"
+      ],
+      "options": [
+        "bridge",
+        "transit stop",
+        "mountain",
+        "museum"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "die Haltestelle"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u14_e3",
+      "lessonId": "u14_l1",
+      "prompt": "Which noun means 'city hall'?",
+      "grammarHint": "Compound of Rat + Haus.",
+      "relatedVocabIds": [
+        "v14_rathaus"
+      ],
+      "options": [
+        "das Krankenhaus",
+        "das Rathaus",
+        "das Museum",
+        "der Berg"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "das Rathaus"
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u14_e4",
+      "lessonId": "u14_l1",
+      "prompt": "Complete with dative article after 'mit'.",
+      "grammarHint": "der Zug -> dem Zug.",
+      "relatedVocabIds": [],
+      "sentenceTemplate": "Ich fahre mit ___ Zug.",
+      "blankAnswer": "dem",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "dative masculine"
+      ],
+      "translation": "I travel by train."
+    },
+    {
+      "type": "speaking",
+      "id": "u14_e5",
+      "lessonId": "u14_l1",
+      "prompt": "Say you like this city.",
+      "grammarHint": "Use 'gefallen' + dative 'mir'.",
+      "relatedVocabIds": [
+        "v14_gefallen"
+      ],
+      "targetGerman": "Diese Stadt gefällt mir sehr gut!",
+      "englishMeaning": "I really like this city!",
+      "ipaHint": "[ˈdiːzə ʃtat ɡəˈfɛlt miːɐ̯ zeːɐ̯ ɡuːt]",
+      "phoneticFocus": "st='sht' & long e"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u14_e6",
+      "lessonId": "u14_l2",
+      "prompt": "Choose the static location (Wo? + Dative).",
+      "grammarHint": "Static location never takes accusative.",
+      "relatedVocabIds": [],
+      "options": [
+        "Die Lampe steht auf den Tisch.",
+        "Die Lampe steht auf dem Tisch.",
+        "Die Lampe steht auf der Tisch.",
+        "Die Lampe steht auf das Tisch."
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Die Lampe steht auf dem Tisch."
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u14_e7",
+      "lessonId": "u14_l2",
+      "prompt": "Fill in the dative article for feminine 'Kirche'.",
+      "grammarHint": "die -> der in dative.",
+      "relatedVocabIds": [
+        "v14_kirche"
+      ],
+      "sentenceTemplate": "Das Café liegt neben ___ Kirche.",
+      "blankAnswer": "der",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "dative feminine"
+      ],
+      "translation": "The café is next to the church."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u14_e8",
+      "lessonId": "u14_l2",
+      "prompt": "Build: 'The book belongs to the child.'",
+      "grammarHint": "das Kind -> dem Kind in dative.",
+      "relatedVocabIds": [
+        "v14_gehoeren"
+      ],
+      "englishPrompt": "The book belongs to the child.",
+      "targetGermanTokens": [
+        "Das",
+        "Buch",
+        "gehört",
+        "dem",
+        "Kind."
+      ],
+      "distractorTokens": [
+        "das",
+        "den",
+        "hat"
+      ],
+      "acceptedSentences": [
+        "Das Buch gehört dem Kind"
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u14_e9",
+      "lessonId": "u14_l2",
+      "prompt": "Choose motion toward a destination (Wohin? + Accusative).",
+      "grammarHint": "Direction triggers accusative.",
+      "relatedVocabIds": [],
+      "options": [
+        "Ich gehe in dem Park.",
+        "Ich gehe in den Park.",
+        "Ich gehe im Park.",
+        "Ich gehe in der Park."
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Ich gehe in den Park."
+    },
+    {
+      "type": "word_match",
+      "id": "u14_e10",
+      "lessonId": "u14_l2",
+      "prompt": "Match landmarks",
+      "grammarHint": "Notice gender pairs.",
+      "relatedVocabIds": [
+        "v14_fluss",
+        "v14_bruecke",
+        "v14_berg",
+        "v14_strand"
+      ],
+      "pairs": [
+        {
+          "german": "der Fluss",
+          "english": "river"
+        },
+        {
+          "german": "die Brücke",
+          "english": "bridge"
+        },
+        {
+          "german": "der Berg",
+          "english": "mountain"
+        },
+        {
+          "german": "der Strand",
+          "english": "beach"
+        }
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u14_e11",
+      "lessonId": "u14_l3",
+      "prompt": "Listen for where they are meeting.",
+      "grammarHint": "Notice 'vor dem' (dative).",
+      "relatedVocabIds": [
+        "v14_rathaus",
+        "v14_fluss"
+      ],
+      "audioGerman": "Wir treffen uns vor dem Rathaus am Fluss.",
+      "englishQuestion": "Where is the meeting spot?",
+      "options": [
+        "Inside the museum",
+        "In front of city hall by the river",
+        "At the beach",
+        "Behind the school"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u14_e12",
+      "lessonId": "u14_l3",
+      "prompt": "Pick the right pronoun after 'helfen'.",
+      "grammarHint": "helfen always governs dative.",
+      "relatedVocabIds": [
+        "v14_helfen"
+      ],
+      "options": [
+        "Ich helfe du.",
+        "Ich helfe dich.",
+        "Ich helfe dir.",
+        "Ich helfe dein."
+      ],
+      "correctIndex": 2,
+      "germanAudioText": "Ich helfe dir."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u14_e13",
+      "lessonId": "u14_l3",
+      "prompt": "Build: 'I help my friend with the move.'",
+      "grammarHint": "mit + dem Umzug.",
+      "relatedVocabIds": [
+        "v14_helfen",
+        "v14_umzug"
+      ],
+      "englishPrompt": "I help my friend with the move.",
+      "targetGermanTokens": [
+        "Ich",
+        "helfe",
+        "meinem",
+        "Freund",
+        "mit",
+        "dem",
+        "Umzug."
+      ],
+      "distractorTokens": [
+        "meinen",
+        "den",
+        "bei"
+      ],
+      "acceptedSentences": [
+        "Ich helfe meinem Freund mit dem Umzug"
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u14_e14",
+      "lessonId": "u14_l3",
+      "prompt": "Listen to the gift note.",
+      "grammarHint": "Catch who the gift is for.",
+      "relatedVocabIds": [
+        "v14_geschenk"
+      ],
+      "audioGerman": "Das Buch ist ein Geschenk für meine Schwester.",
+      "englishQuestion": "Who is the gift for?",
+      "options": [
+        "The neighbor",
+        "The boss",
+        "The sister",
+        "The child"
+      ],
+      "correctIndex": 2
+    },
+    {
+      "type": "speaking",
+      "id": "u14_e15",
+      "lessonId": "u14_l3",
+      "prompt": "Describe walking across the bridge.",
+      "grammarHint": "Clear rounded 'ü' in Brücke.",
+      "relatedVocabIds": [
+        "v14_bruecke"
+      ],
+      "targetGerman": "Wir stehen auf der alten Brücke.",
+      "englishMeaning": "We are standing on the old bridge.",
+      "ipaHint": "[viːɐ̯ ˈʃteːən aʊ̯f deːɐ̯ ˈaltn̩ ˈbʁʏkə]",
+      "phoneticFocus": "st='sht' & rounded ü"
+    },
+    {
+      "type": "word_match",
+      "id": "u15_e1",
+      "lessonId": "u15_l1",
+      "prompt": "Match subordinating conjunctions",
+      "grammarHint": "All three send the conjugated verb to the end.",
+      "relatedVocabIds": [
+        "v15_weil",
+        "v15_dass",
+        "v15_wenn",
+        "v15_lieber"
+      ],
+      "pairs": [
+        {
+          "german": "weil",
+          "english": "because"
+        },
+        {
+          "german": "dass",
+          "english": "that"
+        },
+        {
+          "german": "wenn",
+          "english": "if / when"
+        },
+        {
+          "german": "lieber",
+          "english": "preferably"
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u15_e2",
+      "lessonId": "u15_l1",
+      "prompt": "What is the reflexive pronoun for 'ich'?",
+      "grammarHint": "ich freue mich, wir freuen uns.",
+      "relatedVocabIds": [
+        "v15_freuen"
+      ],
+      "options": [
+        "dich",
+        "mich",
+        "sich",
+        "uns"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Ich freue mich"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u15_e3",
+      "lessonId": "u15_l1",
+      "prompt": "Choose the right comparison word.",
+      "grammarHint": "Use 'als' after comparatives (besser als).",
+      "relatedVocabIds": [
+        "v15_besser"
+      ],
+      "options": [
+        "besser wie",
+        "besser als",
+        "besser dann",
+        "besser für"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "besser als"
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u15_e4",
+      "lessonId": "u15_l1",
+      "prompt": "Complete 'I relax in the evening'.",
+      "grammarHint": "sich entspannen with ich -> mich.",
+      "relatedVocabIds": [
+        "v15_entspannen"
+      ],
+      "sentenceTemplate": "Abends entspanne ich ___.",
+      "blankAnswer": "mich",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "reflexive pronoun"
+      ],
+      "translation": "In the evening I relax."
+    },
+    {
+      "type": "speaking",
+      "id": "u15_e5",
+      "lessonId": "u15_l1",
+      "prompt": "Express excitement about the trip.",
+      "grammarHint": "Clear 'eu' = oy in freue.",
+      "relatedVocabIds": [
+        "v15_freuen"
+      ],
+      "targetGerman": "Ich freue mich auf die Reise!",
+      "englishMeaning": "I look forward to the trip!",
+      "ipaHint": "[ɪç ˈfʁɔɪ̯ə mɪç aʊ̯f diː ˈʁaɪ̯zə]",
+      "phoneticFocus": "eu='oy' & soft ch"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u15_e6",
+      "lessonId": "u15_l2",
+      "prompt": "Pick the grammatical 'weil' clause.",
+      "grammarHint": "Conjugated verb moves to the very end.",
+      "relatedVocabIds": [
+        "v15_weil"
+      ],
+      "options": [
+        "Ich bleibe hier, weil ich bin müde.",
+        "Ich bleibe hier, weil ich müde bin.",
+        "Ich bleibe hier, weil bin ich müde.",
+        "Ich bleibe hier, weil müde ich bin."
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Ich bleibe hier, weil ich müde bin."
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u15_e7",
+      "lessonId": "u15_l2",
+      "prompt": "Complete the verb-final 'dass' clause.",
+      "grammarHint": "'weiß' + dass ... verb at end.",
+      "relatedVocabIds": [
+        "v15_dass"
+      ],
+      "sentenceTemplate": "Ich weiß, dass du Deutsch ___.",
+      "blankAnswer": "lernst",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "du form of lernen"
+      ],
+      "translation": "I know that you learn German."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u15_e8",
+      "lessonId": "u15_l2",
+      "prompt": "Build: 'Because the weather is nice, ...'",
+      "grammarHint": "Verb 'ist' goes at the end of the weil-clause.",
+      "relatedVocabIds": [
+        "v15_weil"
+      ],
+      "englishPrompt": "because the weather is nice",
+      "targetGermanTokens": [
+        "weil",
+        "das",
+        "Wetter",
+        "schön",
+        "ist."
+      ],
+      "distractorTokens": [
+        "sind",
+        "den",
+        "war."
+      ],
+      "acceptedSentences": [
+        "weil das Wetter schön ist"
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u15_e9",
+      "lessonId": "u15_l2",
+      "prompt": "Which sentence starts cleanly with a 'wenn' clause?",
+      "grammarHint": "The entire Nebensatz is position 1, so the main verb follows the comma immediately!",
+      "relatedVocabIds": [
+        "v15_wenn"
+      ],
+      "options": [
+        "Wenn es regnet, ich bleibe zu Hause.",
+        "Wenn es regnet, bleibe ich zu Hause.",
+        "Wenn regnet es, bleibe ich zu Hause.",
+        "Wenn es regnet, zu Hause ich bleibe."
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Wenn es regnet, bleibe ich zu Hause."
+    },
+    {
+      "type": "word_match",
+      "id": "u15_e10",
+      "lessonId": "u15_l2",
+      "prompt": "Match A2 abstract nouns",
+      "grammarHint": "Useful for speaking about ideas.",
+      "relatedVocabIds": [
+        "v15_idee",
+        "v15_beispiel",
+        "v15_problem",
+        "v15_erfahrung"
+      ],
+      "pairs": [
+        {
+          "german": "die Idee",
+          "english": "idea"
+        },
+        {
+          "german": "das Beispiel",
+          "english": "example"
+        },
+        {
+          "german": "das Problem",
+          "english": "problem"
+        },
+        {
+          "german": "die Erfahrung",
+          "english": "experience"
+        }
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u15_e11",
+      "lessonId": "u15_l3",
+      "prompt": "Listen for the reason.",
+      "grammarHint": "Catch the verb-final weil-clause.",
+      "relatedVocabIds": [
+        "v15_weil"
+      ],
+      "audioGerman": "Ich lerne jeden Tag, weil ich bald in Berlin arbeite.",
+      "englishQuestion": "Why does the speaker study every day?",
+      "options": [
+        "For a test",
+        "Because they will soon work in Berlin",
+        "To watch movies",
+        "For school"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u15_e12",
+      "lessonId": "u15_l3",
+      "prompt": "What does 'Wir müssen uns beeilen' mean?",
+      "grammarHint": "Reflexive verb with wir -> uns.",
+      "relatedVocabIds": [
+        "v15_beeilen"
+      ],
+      "options": [
+        "We must relax",
+        "We must hurry",
+        "We must remember",
+        "We must apologize"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Wir müssen uns beeilen."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u15_e13",
+      "lessonId": "u15_l3",
+      "prompt": "Build: 'The language is very interesting.'",
+      "grammarHint": "Simple V2 main clause.",
+      "relatedVocabIds": [
+        "v15_sprache",
+        "v15_interessant"
+      ],
+      "englishPrompt": "The language is very interesting.",
+      "targetGermanTokens": [
+        "Die",
+        "Sprache",
+        "ist",
+        "sehr",
+        "interessant."
+      ],
+      "distractorTokens": [
+        "einfacher",
+        "sind",
+        "der"
+      ],
+      "acceptedSentences": [
+        "Die Sprache ist sehr interessant"
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u15_e14",
+      "lessonId": "u15_l3",
+      "prompt": "Listen to the comparison.",
+      "grammarHint": "Compare train vs car.",
+      "relatedVocabIds": [
+        "v15_lieber"
+      ],
+      "audioGerman": "Mit dem Zug reise ich lieber als mit dem Auto.",
+      "englishQuestion": "How does the speaker prefer to travel?",
+      "options": [
+        "By car",
+        "By train",
+        "By bike",
+        "On foot"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "speaking",
+      "id": "u15_e15",
+      "lessonId": "u15_l3",
+      "prompt": "Give a reason with 'weil'.",
+      "grammarHint": "Keep 'ist' at the end!",
+      "relatedVocabIds": [
+        "v15_weil",
+        "v15_einfach",
+        "v15_idee"
+      ],
+      "targetGerman": "Das ist eine gute Idee, weil es einfach ist.",
+      "englishMeaning": "That is a good idea because it is simple.",
+      "ipaHint": "[das ɪst ˈaɪ̯nə ˈɡuːtə iˈdeː vaɪ̯l ɛs ˈaɪ̯nfax ɪst]",
+      "phoneticFocus": "w='v' & hard ch"
+    }
+  ],
+  "vocabulary": [
+    {
+      "id": "v12_arzt",
+      "unitId": "unit_12",
+      "german": "Arzt",
+      "article": "DER",
+      "english": "doctor",
+      "ipa": "[aːɐ̯tst]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ich gehe zum Arzt.",
+      "exampleEnglish": "I am going to the doctor.",
+      "plural": "die Ärzte"
+    },
+    {
+      "id": "v12_praxis",
+      "unitId": "unit_12",
+      "german": "Praxis",
+      "article": "DIE",
+      "english": "clinic / practice",
+      "ipa": "[ˈpʁaksɪs]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die Praxis öffnet um acht.",
+      "exampleEnglish": "The clinic opens at eight.",
+      "plural": "die Praxen"
+    },
+    {
+      "id": "v12_apotheke",
+      "unitId": "unit_12",
+      "german": "Apotheke",
+      "article": "DIE",
+      "english": "pharmacy",
+      "ipa": "[apoˈteːkə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "In der Apotheke hole ich Tabletten.",
+      "exampleEnglish": "At the pharmacy I pick up pills.",
+      "plural": "die Apotheken"
+    },
+    {
+      "id": "v12_termin",
+      "unitId": "unit_12",
+      "german": "Termin",
+      "article": "DER",
+      "english": "appointment",
+      "ipa": "[tɛʁˈmiːn]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ich habe einen Termin um zehn.",
+      "exampleEnglish": "I have an appointment at ten.",
+      "plural": "die Termine"
+    },
+    {
+      "id": "v12_rezept",
+      "unitId": "unit_12",
+      "german": "Rezept",
+      "article": "DAS",
+      "english": "prescription / recipe",
+      "ipa": "[ʁeˈtsɛpt]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Brauche ich ein Rezept?",
+      "exampleEnglish": "Do I need a prescription?",
+      "plural": "die Rezepte"
+    },
+    {
+      "id": "v12_fieber",
+      "unitId": "unit_12",
+      "german": "Fieber",
+      "article": "DAS",
+      "english": "fever",
+      "ipa": "[ˈfiːbɐ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das Kind hat Fieber.",
+      "exampleEnglish": "The child has a fever."
+    },
+    {
+      "id": "v12_husten",
+      "unitId": "unit_12",
+      "german": "Husten",
+      "article": "DER",
+      "english": "cough",
+      "ipa": "[ˈhuːstn̩]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Er hat seit gestern Husten.",
+      "exampleEnglish": "He has had a cough since yesterday."
+    },
+    {
+      "id": "v12_schmerz",
+      "unitId": "unit_12",
+      "german": "Schmerz",
+      "article": "DER",
+      "english": "pain",
+      "ipa": "[ʃmɛʁts]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Schmerz ist stark.",
+      "exampleEnglish": "The pain is strong.",
+      "plural": "die Schmerzen"
+    },
+    {
+      "id": "v12_erkaeltung",
+      "unitId": "unit_12",
+      "german": "Erkältung",
+      "article": "DIE",
+      "english": "cold (illness)",
+      "ipa": "[ɛɐ̯ˈkɛltʊŋ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Es ist nur eine Erkältung.",
+      "exampleEnglish": "It is just a cold.",
+      "plural": "die Erkältungen"
+    },
+    {
+      "id": "v12_tablette",
+      "unitId": "unit_12",
+      "german": "Tablette",
+      "article": "DIE",
+      "english": "tablet / pill",
+      "ipa": "[taˈblɛtə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Nehmen Sie eine Tablette.",
+      "exampleEnglish": "Take one tablet.",
+      "plural": "die Tabletten"
+    },
+    {
+      "id": "v12_kopf",
+      "unitId": "unit_12",
+      "german": "Kopf",
+      "article": "DER",
+      "english": "head",
+      "ipa": "[kɔpf]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Mein Kopf tut weh.",
+      "exampleEnglish": "My head hurts.",
+      "plural": "die Köpfe"
+    },
+    {
+      "id": "v12_bauch",
+      "unitId": "unit_12",
+      "german": "Bauch",
+      "article": "DER",
+      "english": "stomach / belly",
+      "ipa": "[baʊ̯x]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Mein Bauch schmerzt.",
+      "exampleEnglish": "My stomach hurts.",
+      "plural": "die Bäuche"
+    },
+    {
+      "id": "v12_ruecken",
+      "unitId": "unit_12",
+      "german": "Rücken",
+      "article": "DER",
+      "english": "back",
+      "ipa": "[ˈʁʏkn̩]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Rücken tut weh.",
+      "exampleEnglish": "The back hurts.",
+      "plural": "die Rücken"
+    },
+    {
+      "id": "v12_hand",
+      "unitId": "unit_12",
+      "german": "Hand",
+      "article": "DIE",
+      "english": "hand",
+      "ipa": "[hant]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Meine Hand ist kalt.",
+      "exampleEnglish": "My hand is cold.",
+      "plural": "die Hände"
+    },
+    {
+      "id": "v12_bein",
+      "unitId": "unit_12",
+      "german": "Bein",
+      "article": "DAS",
+      "english": "leg",
+      "ipa": "[baɪ̯n]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das linke Bein tut weh.",
+      "exampleEnglish": "The left leg hurts.",
+      "plural": "die Beine"
+    },
+    {
+      "id": "v12_krankenhaus",
+      "unitId": "unit_12",
+      "german": "Krankenhaus",
+      "article": "DAS",
+      "english": "hospital",
+      "ipa": "[ˈkʁaŋkn̩ˌhaʊ̯s]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das Krankenhaus liegt nah.",
+      "exampleEnglish": "The hospital is nearby.",
+      "plural": "die Krankenhäuser"
+    },
+    {
+      "id": "v12_krank",
+      "unitId": "unit_12",
+      "german": "krank",
+      "article": "NONE",
+      "english": "sick / ill",
+      "ipa": "[kʁaŋk]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Heute bin ich krank.",
+      "exampleEnglish": "Today I am sick."
+    },
+    {
+      "id": "v12_gesund",
+      "unitId": "unit_12",
+      "german": "gesund",
+      "article": "NONE",
+      "english": "healthy",
+      "ipa": "[ɡəˈzʊnt]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Schlaf ist gesund.",
+      "exampleEnglish": "Sleep is healthy."
+    },
+    {
+      "id": "v13_arbeit",
+      "unitId": "unit_13",
+      "german": "Arbeit",
+      "article": "DIE",
+      "english": "work",
+      "ipa": "[ˈaʁbaɪ̯t]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die Arbeit beginnt um neun.",
+      "exampleEnglish": "Work starts at nine.",
+      "plural": "die Arbeiten"
+    },
+    {
+      "id": "v13_buero",
+      "unitId": "unit_13",
+      "german": "Büro",
+      "article": "DAS",
+      "english": "office",
+      "ipa": "[byˈʁoː]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ich bin heute im Büro.",
+      "exampleEnglish": "I am in the office today.",
+      "plural": "die Büros"
+    },
+    {
+      "id": "v13_beruf",
+      "unitId": "unit_13",
+      "german": "Beruf",
+      "article": "DER",
+      "english": "profession",
+      "ipa": "[bəˈʁuːf]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Was sind Sie von Beruf?",
+      "exampleEnglish": "What is your profession?",
+      "plural": "die Berufe"
+    },
+    {
+      "id": "v13_chef",
+      "unitId": "unit_13",
+      "german": "Chef",
+      "article": "DER",
+      "english": "boss",
+      "ipa": "[ʃɛf]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Chef ist im Meeting.",
+      "exampleEnglish": "The boss is in a meeting.",
+      "plural": "die Chefs"
+    },
+    {
+      "id": "v13_kollege",
+      "unitId": "unit_13",
+      "german": "Kollege",
+      "article": "DER",
+      "english": "colleague",
+      "ipa": "[kɔˈleːɡə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Mein Kollege hilft mir.",
+      "exampleEnglish": "My colleague helps me.",
+      "plural": "die Kollegen"
+    },
+    {
+      "id": "v13_besprechung",
+      "unitId": "unit_13",
+      "german": "Besprechung",
+      "article": "DIE",
+      "english": "meeting / discussion",
+      "ipa": "[bəˈʃpʁɛçʊŋ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die Besprechung dauert eine Stunde.",
+      "exampleEnglish": "The meeting lasts one hour.",
+      "plural": "die Besprechungen"
+    },
+    {
+      "id": "v13_aufgabe",
+      "unitId": "unit_13",
+      "german": "Aufgabe",
+      "article": "DIE",
+      "english": "task",
+      "ipa": "[ˈaʊ̯fˌɡaːbə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Diese Aufgabe ist wichtig.",
+      "exampleEnglish": "This task is important.",
+      "plural": "die Aufgaben"
+    },
+    {
+      "id": "v13_projekt",
+      "unitId": "unit_13",
+      "german": "Projekt",
+      "article": "DAS",
+      "english": "project",
+      "ipa": "[pʁoˈjɛkt]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Unser Projekt läuft gut.",
+      "exampleEnglish": "Our project is going well.",
+      "plural": "die Projekte"
+    },
+    {
+      "id": "v13_vertrag",
+      "unitId": "unit_13",
+      "german": "Vertrag",
+      "article": "DER",
+      "english": "contract",
+      "ipa": "[fɛɐ̯ˈtʁaːk]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ich lese den Vertrag.",
+      "exampleEnglish": "I read the contract.",
+      "plural": "die Verträge"
+    },
+    {
+      "id": "v13_gehalt",
+      "unitId": "unit_13",
+      "german": "Gehalt",
+      "article": "DAS",
+      "english": "salary",
+      "ipa": "[ɡəˈhalt]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das Gehalt kommt monatlich.",
+      "exampleEnglish": "The salary arrives monthly.",
+      "plural": "die Gehälter"
+    },
+    {
+      "id": "v13_pause",
+      "unitId": "unit_13",
+      "german": "Pause",
+      "article": "DIE",
+      "english": "break",
+      "ipa": "[ˈpaʊ̯zə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Wann machen wir Pause?",
+      "exampleEnglish": "When do we take a break?",
+      "plural": "die Pausen"
+    },
+    {
+      "id": "v13_drucker",
+      "unitId": "unit_13",
+      "german": "Drucker",
+      "article": "DER",
+      "english": "printer",
+      "ipa": "[ˈdʁʊkɐ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Drucker funktioniert nicht.",
+      "exampleEnglish": "The printer is not working.",
+      "plural": "die Drucker"
+    },
+    {
+      "id": "v13_computer",
+      "unitId": "unit_13",
+      "german": "Computer",
+      "article": "DER",
+      "english": "computer",
+      "ipa": "[kɔmˈpjuːtɐ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Computer ist neu.",
+      "exampleEnglish": "The computer is new.",
+      "plural": "die Computer"
+    },
+    {
+      "id": "v13_team",
+      "unitId": "unit_13",
+      "german": "Team",
+      "article": "DAS",
+      "english": "team",
+      "ipa": "[tiːm]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das Team arbeitet zusammen.",
+      "exampleEnglish": "The team works together.",
+      "plural": "die Teams"
+    },
+    {
+      "id": "v13_firma",
+      "unitId": "unit_13",
+      "german": "Firma",
+      "article": "DIE",
+      "english": "company",
+      "ipa": "[ˈfɪʁma]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die Firma wächst schnell.",
+      "exampleEnglish": "The company grows fast.",
+      "plural": "die Firmen"
+    },
+    {
+      "id": "v13_bewerbung",
+      "unitId": "unit_13",
+      "german": "Bewerbung",
+      "article": "DIE",
+      "english": "job application",
+      "ipa": "[bəˈvɛʁbʊŋ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Sie schickt eine Bewerbung.",
+      "exampleEnglish": "She sends a job application.",
+      "plural": "die Bewerbungen"
+    },
+    {
+      "id": "v13_verschieben",
+      "unitId": "unit_13",
+      "german": "verschieben",
+      "article": "NONE",
+      "english": "to postpone",
+      "ipa": "[fɛɐ̯ˈʃiːbn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Können wir den Termin verschieben?",
+      "exampleEnglish": "Can we postpone the appointment?"
+    },
+    {
+      "id": "v13_schicken",
+      "unitId": "unit_13",
+      "german": "schicken",
+      "article": "NONE",
+      "english": "to send",
+      "ipa": "[ˈʃɪkn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Ich schicke die E-Mail sofort.",
+      "exampleEnglish": "I send the email right away."
+    },
+    {
+      "id": "v14_helfen",
+      "unitId": "unit_14",
+      "german": "helfen",
+      "article": "NONE",
+      "english": "to help (+ Dative)",
+      "ipa": "[ˈhɛlfn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Ich helfe dem Nachbarn.",
+      "exampleEnglish": "I help the neighbor."
+    },
+    {
+      "id": "v14_danken",
+      "unitId": "unit_14",
+      "german": "danken",
+      "article": "NONE",
+      "english": "to thank (+ Dative)",
+      "ipa": "[ˈdaŋkn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Wir danken der Lehrerin.",
+      "exampleEnglish": "We thank the teacher."
+    },
+    {
+      "id": "v14_gefallen",
+      "unitId": "unit_14",
+      "german": "gefallen",
+      "article": "NONE",
+      "english": "to please (+ Dative)",
+      "ipa": "[ɡəˈfalən]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Die Stadt gefällt mir.",
+      "exampleEnglish": "I like the city."
+    },
+    {
+      "id": "v14_gehoeren",
+      "unitId": "unit_14",
+      "german": "gehören",
+      "article": "NONE",
+      "english": "to belong to (+ Dative)",
+      "ipa": "[ɡəˈhøːʁən]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Das Buch gehört dem Kind.",
+      "exampleEnglish": "The book belongs to the child."
+    },
+    {
+      "id": "v14_bruecke",
+      "unitId": "unit_14",
+      "german": "Brücke",
+      "article": "DIE",
+      "english": "bridge",
+      "ipa": "[ˈbʁʏkə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Wir stehen auf der Brücke.",
+      "exampleEnglish": "We are standing on the bridge.",
+      "plural": "die Brücken"
+    },
+    {
+      "id": "v14_fluss",
+      "unitId": "unit_14",
+      "german": "Fluss",
+      "article": "DER",
+      "english": "river",
+      "ipa": "[flʊs]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Park liegt am Fluss.",
+      "exampleEnglish": "The park lies by the river.",
+      "plural": "die Flüsse"
+    },
+    {
+      "id": "v14_kirche",
+      "unitId": "unit_14",
+      "german": "Kirche",
+      "article": "DIE",
+      "english": "church",
+      "ipa": "[ˈkɪʁçə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Neben der Kirche ist ein Café.",
+      "exampleEnglish": "Next to the church is a café.",
+      "plural": "die Kirchen"
+    },
+    {
+      "id": "v14_haltestelle",
+      "unitId": "unit_14",
+      "german": "Haltestelle",
+      "article": "DIE",
+      "english": "transit stop",
+      "ipa": "[ˈhaltəˌʃtɛlə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ich warte an der Haltestelle.",
+      "exampleEnglish": "I wait at the stop.",
+      "plural": "die Haltestellen"
+    },
+    {
+      "id": "v14_museum",
+      "unitId": "unit_14",
+      "german": "Museum",
+      "article": "DAS",
+      "english": "museum",
+      "ipa": "[muˈzeːʊm]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das Museum ist im Zentrum.",
+      "exampleEnglish": "The museum is in the center.",
+      "plural": "die Museen"
+    },
+    {
+      "id": "v14_theater",
+      "unitId": "unit_14",
+      "german": "Theater",
+      "article": "DAS",
+      "english": "theater",
+      "ipa": "[teˈaːtɐ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das Theater öffnet um sieben.",
+      "exampleEnglish": "The theater opens at seven.",
+      "plural": "die Theater"
+    },
+    {
+      "id": "v14_rathaus",
+      "unitId": "unit_14",
+      "german": "Rathaus",
+      "article": "DAS",
+      "english": "city hall",
+      "ipa": "[ˈʁaːtˌhaʊ̯s]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Vor dem Rathaus ist ein Markt.",
+      "exampleEnglish": "In front of city hall is a market.",
+      "plural": "die Rathäuser"
+    },
+    {
+      "id": "v14_berg",
+      "unitId": "unit_14",
+      "german": "Berg",
+      "article": "DER",
+      "english": "mountain",
+      "ipa": "[bɛʁk]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Auf dem Berg liegt Schnee.",
+      "exampleEnglish": "Snow lies on the mountain.",
+      "plural": "die Berge"
+    },
+    {
+      "id": "v14_strand",
+      "unitId": "unit_14",
+      "german": "Strand",
+      "article": "DER",
+      "english": "beach",
+      "ipa": "[ʃtʁant]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Wir fahren an den Strand.",
+      "exampleEnglish": "We drive to the beach.",
+      "plural": "die Strände"
+    },
+    {
+      "id": "v14_weg",
+      "unitId": "unit_14",
+      "german": "Weg",
+      "article": "DER",
+      "english": "path / way",
+      "ipa": "[veːk]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Weg führt durch den Park.",
+      "exampleEnglish": "The path leads through the park.",
+      "plural": "die Wege"
+    },
+    {
+      "id": "v14_nachbar",
+      "unitId": "unit_14",
+      "german": "Nachbar",
+      "article": "DER",
+      "english": "neighbor",
+      "ipa": "[ˈnaxbaːɐ̯]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Unser Nachbar ist freundlich.",
+      "exampleEnglish": "Our neighbor is friendly.",
+      "plural": "die Nachbarn"
+    },
+    {
+      "id": "v14_umzug",
+      "unitId": "unit_14",
+      "german": "Umzug",
+      "article": "DER",
+      "english": "move / relocation",
+      "ipa": "[ˈʊmˌtsuːk]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Umzug beginnt früh.",
+      "exampleEnglish": "The move starts early.",
+      "plural": "die Umzüge"
+    },
+    {
+      "id": "v14_schule",
+      "unitId": "unit_14",
+      "german": "Schule",
+      "article": "DIE",
+      "english": "school",
+      "ipa": "[ˈʃuːlə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die Schule ist hinter dem Park.",
+      "exampleEnglish": "The school is behind the park.",
+      "plural": "die Schulen"
+    },
+    {
+      "id": "v14_geschenk",
+      "unitId": "unit_14",
+      "german": "Geschenk",
+      "article": "DAS",
+      "english": "gift",
+      "ipa": "[ɡəˈʃɛŋk]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das Geschenk ist für meine Mutter.",
+      "exampleEnglish": "The gift is for my mother.",
+      "plural": "die Geschenke"
+    },
+    {
+      "id": "v15_weil",
+      "unitId": "unit_15",
+      "german": "weil",
+      "article": "NONE",
+      "english": "because",
+      "ipa": "[vaɪ̯l]",
+      "partOfSpeech": "conjunction",
+      "exampleGerman": "Ich lerne Deutsch, weil es Spaß macht.",
+      "exampleEnglish": "I learn German because it is fun."
+    },
+    {
+      "id": "v15_dass",
+      "unitId": "unit_15",
+      "german": "dass",
+      "article": "NONE",
+      "english": "that",
+      "ipa": "[das]",
+      "partOfSpeech": "conjunction",
+      "exampleGerman": "Ich weiß, dass er kommt.",
+      "exampleEnglish": "I know that he is coming."
+    },
+    {
+      "id": "v15_wenn",
+      "unitId": "unit_15",
+      "german": "wenn",
+      "article": "NONE",
+      "english": "if / whenever",
+      "ipa": "[vɛn]",
+      "partOfSpeech": "conjunction",
+      "exampleGerman": "Wenn es regnet, bleibe ich hier.",
+      "exampleEnglish": "If it rains, I stay here."
+    },
+    {
+      "id": "v15_freuen",
+      "unitId": "unit_15",
+      "german": "sich freuen",
+      "article": "NONE",
+      "english": "to be happy / look forward",
+      "ipa": "[zɪç ˈfʁɔɪ̯ən]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Ich freue mich auf morgen.",
+      "exampleEnglish": "I look forward to tomorrow."
+    },
+    {
+      "id": "v15_entspannen",
+      "unitId": "unit_15",
+      "german": "sich entspannen",
+      "article": "NONE",
+      "english": "to relax",
+      "ipa": "[zɪç ɛntˈʃpanən]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Abends entspanne ich mich.",
+      "exampleEnglish": "In the evening I relax."
+    },
+    {
+      "id": "v15_beeilen",
+      "unitId": "unit_15",
+      "german": "sich beeilen",
+      "article": "NONE",
+      "english": "to hurry",
+      "ipa": "[zɪç bəˈʔaɪ̯lən]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Wir müssen uns beeilen.",
+      "exampleEnglish": "We must hurry."
+    },
+    {
+      "id": "v15_erinnern",
+      "unitId": "unit_15",
+      "german": "sich erinnern",
+      "article": "NONE",
+      "english": "to remember",
+      "ipa": "[zɪç ɛɐ̯ˈʔɪnɐn]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Ich erinnere mich an dich.",
+      "exampleEnglish": "I remember you."
+    },
+    {
+      "id": "v15_besser",
+      "unitId": "unit_15",
+      "german": "besser",
+      "article": "NONE",
+      "english": "better",
+      "ipa": "[ˈbɛsɐ]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Kaffee ist besser als Tee.",
+      "exampleEnglish": "Coffee is better than tea."
+    },
+    {
+      "id": "v15_lieber",
+      "unitId": "unit_15",
+      "german": "lieber",
+      "article": "NONE",
+      "english": "rather / preferably",
+      "ipa": "[ˈliːbɐ]",
+      "partOfSpeech": "adverb",
+      "exampleGerman": "Ich fahre lieber Zug.",
+      "exampleEnglish": "I prefer taking the train."
+    },
+    {
+      "id": "v15_wichtig",
+      "unitId": "unit_15",
+      "german": "wichtig",
+      "article": "NONE",
+      "english": "important",
+      "ipa": "[ˈvɪçtɪç]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Zeit ist sehr wichtig.",
+      "exampleEnglish": "Time is very important."
+    },
+    {
+      "id": "v15_interessant",
+      "unitId": "unit_15",
+      "german": "interessant",
+      "article": "NONE",
+      "english": "interesting",
+      "ipa": "[ɪntəʁɛˈsant]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Das Buch ist interessant.",
+      "exampleEnglish": "The book is interesting."
+    },
+    {
+      "id": "v15_einfach",
+      "unitId": "unit_15",
+      "german": "einfach",
+      "article": "NONE",
+      "english": "simple / easy",
+      "ipa": "[ˈaɪ̯nfax]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Diese Regel ist einfach.",
+      "exampleEnglish": "This rule is simple."
+    },
+    {
+      "id": "v15_schwierig",
+      "unitId": "unit_15",
+      "german": "schwierig",
+      "article": "NONE",
+      "english": "difficult",
+      "ipa": "[ˈʃviːʁɪç]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Der Anfang ist schwierig.",
+      "exampleEnglish": "The beginning is difficult."
+    },
+    {
+      "id": "v15_sprache",
+      "unitId": "unit_15",
+      "german": "Sprache",
+      "article": "DIE",
+      "english": "language",
+      "ipa": "[ˈʃpʁaːxə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Deutsch ist eine schöne Sprache.",
+      "exampleEnglish": "German is a lovely language.",
+      "plural": "die Sprachen"
+    },
+    {
+      "id": "v15_erfahrung",
+      "unitId": "unit_15",
+      "german": "Erfahrung",
+      "article": "DIE",
+      "english": "experience",
+      "ipa": "[ɛɐ̯ˈfaːʁʊŋ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ich habe gute Erfahrung.",
+      "exampleEnglish": "I have good experience.",
+      "plural": "die Erfahrungen"
+    },
+    {
+      "id": "v15_idee",
+      "unitId": "unit_15",
+      "german": "Idee",
+      "article": "DIE",
+      "english": "idea",
+      "ipa": "[iˈdeː]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das ist eine tolle Idee!",
+      "exampleEnglish": "That is a great idea!",
+      "plural": "die Ideen"
+    },
+    {
+      "id": "v15_problem",
+      "unitId": "unit_15",
+      "german": "Problem",
+      "article": "DAS",
+      "english": "problem",
+      "ipa": "[pʁoˈbleːm]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Wir lösen das Problem.",
+      "exampleEnglish": "We solve the problem.",
+      "plural": "die Probleme"
+    },
+    {
+      "id": "v15_beispiel",
+      "unitId": "unit_15",
+      "german": "Beispiel",
+      "article": "DAS",
+      "english": "example",
+      "ipa": "[ˈbaɪ̯ʃpiːl]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Gib mir ein Beispiel.",
+      "exampleEnglish": "Give me an example.",
+      "plural": "die Beispiele"
+    }
+  ],
+  "grammarGuides": [
+    {
+      "unitId": "unit_12",
+      "title": "Gesundheit & Arzt — Guidebook",
+      "objectives": [
+        "Name common body parts and illness symptoms",
+        "Give health advice using sollte/sollen",
+        "Use seit + Dative to describe symptom duration"
+      ],
+      "explanationBlocks": [
+        "To say how long you have been experiencing something that is still going on, use Präsens + seit + Dative: 'Ich habe seit zwei Tagen Fieber' (NOT Perfekt!).",
+        "Plural dative nouns add -n if they don't already end in -n or -s: zwei Tage -> seit zwei Tagen."
+      ],
+      "tables": [
+        {
+          "title": "Health Advice with sollen",
+          "caption": "Doctors and friends use sollen to relay recommendations.",
+          "headers": [
+            "Subject",
+            "Form",
+            "Example"
+          ],
+          "rows": [
+            [
+              "du",
+              "sollst",
+              "Du sollst viel Wasser trinken."
+            ],
+            [
+              "er / sie",
+              "soll",
+              "Er soll im Bett bleiben."
+            ],
+            [
+              "Sie (formal)",
+              "sollen",
+              "Sie sollen eine Pause machen."
+            ]
+          ]
+        }
+      ],
+      "keyExamples": [
+        {
+          "german": "Mein Kopf tut weh.",
+          "english": "My head hurts.",
+          "note": "Singular: tut weh. Plural: Meine Beine tun weh."
+        },
+        {
+          "german": "Seit wann sind Sie krank?",
+          "english": "How long have you been sick?",
+          "note": "Literally: since when?"
+        }
+      ]
+    },
+    {
+      "unitId": "unit_13",
+      "title": "Arbeit & Büro — Guidebook",
+      "objectives": [
+        "Name office items, job roles, and daily workplace tasks",
+        "Reschedule calls politely with könnten and würden",
+        "Use Präteritum of sein (war) and haben (hatte)"
+      ],
+      "explanationBlocks": [
+        "Even in spoken German, use Präteritum (simple past) for sein and haben instead of Perfekt: 'Ich war im Büro', 'Wir hatten keine Zeit'.",
+        "On the phone, introduce yourself with '<Last Name> am Apparat' or 'Hier ist <Name>' and soften rescheduling with 'Können wir ... verschieben?'"
+      ],
+      "tables": [
+        {
+          "title": "Präteritum of sein & haben",
+          "caption": "Essential A2 storytelling past forms.",
+          "headers": [
+            "Pronoun",
+            "sein (was/were)",
+            "haben (had)"
+          ],
+          "rows": [
+            [
+              "ich / er / sie / es",
+              "war",
+              "hatte"
+            ],
+            [
+              "du",
+              "warst",
+              "hattest"
+            ],
+            [
+              "wir / Sie",
+              "waren",
+              "hatten"
+            ],
+            [
+              "ihr",
+              "wart",
+              "hattet"
+            ]
+          ]
+        }
+      ],
+      "keyExamples": [
+        {
+          "german": "Gestern war ich den ganzen Tag im Büro.",
+          "english": "Yesterday I was in the office all day.",
+          "note": "V2 inversion after Gestern."
+        },
+        {
+          "german": "Wir hatten eine lange Besprechung.",
+          "english": "We had a long meeting.",
+          "note": "hatten = simple past of haben."
+        }
+      ]
+    },
+    {
+      "unitId": "unit_14",
+      "title": "Dativ & Orte — Guidebook",
+      "objectives": [
+        "Form dative articles (dem, der, dem, den + -n)",
+        "Use dative-only verbs: helfen, danken, gefallen, gehören",
+        "Contrast location (Wo? + Dative) vs. motion (Wohin? + Accusative)"
+      ],
+      "explanationBlocks": [
+        "The Dative case marks indirect objects ('to/for whom?') and follows dative prepositions (aus, bei, mit, nach, seit, von, zu) and dative verbs (helfen, danken, gefallen, gehören): der -> dem, die -> der, das -> dem, plural -> den + -n.",
+        "Two-way prepositions (in, an, auf, neben, vor, hinter, über, unter, zwischen) take Dative for static location (Wo? — stehen, liegen, sein) and Accusative for motion toward a goal (Wohin? — stellen, legen, gehen)."
+      ],
+      "tables": [
+        {
+          "title": "Nominative vs. Accusative vs. Dative",
+          "caption": "Master the core three-case triangle for A2 fluency.",
+          "headers": [
+            "Case",
+            "der (m)",
+            "die (f)",
+            "das (n)",
+            "die (pl)"
+          ],
+          "rows": [
+            [
+              "Nominative",
+              "der",
+              "die",
+              "das",
+              "die"
+            ],
+            [
+              "Accusative",
+              "den",
+              "die",
+              "das",
+              "die"
+            ],
+            [
+              "Dative",
+              "dem",
+              "der",
+              "dem",
+              "den (+n)"
+            ]
+          ]
+        }
+      ],
+      "keyExamples": [
+        {
+          "german": "Der Tisch steht in der Küche.",
+          "english": "The table is standing in the kitchen.",
+          "note": "Wo? -> Dative (in der Küche)."
+        },
+        {
+          "german": "Wir stellen den Tisch in die Küche.",
+          "english": "We put the table into the kitchen.",
+          "note": "Wohin? -> Accusative (in die Küche)."
+        }
+      ]
+    },
+    {
+      "unitId": "unit_15",
+      "title": "Weil, Dass & Alltag — Guidebook",
+      "objectives": [
+        "Push the conjugated verb to the end after weil, dass, and wenn",
+        "Use reflexive verbs (sich freuen, sich entspannen, sich beeilen)",
+        "Compare things with größer, besser, and am liebsten"
+      ],
+      "explanationBlocks": [
+        "Subordinating conjunctions (weil, dass, wenn) kick the conjugated verb all the way to the end of the clause: 'Ich lerne Deutsch, weil ich in Wien arbeiten möchte.' Always place a comma before the conjunction.",
+        "Reflexive verbs always take a reflexive pronoun matching the subject: ich freue mich, du freust dich, er/sie/es freut sich, wir freuen uns, ihr freut euch."
+      ],
+      "tables": [
+        {
+          "title": "Reflexive Pronouns & Word Order",
+          "caption": "Verb moves to the end after weil/dass/wenn.",
+          "headers": [
+            "Subject",
+            "Reflexive",
+            "Nebensatz Example"
+          ],
+          "rows": [
+            [
+              "ich",
+              "mich",
+              "..., weil ich mich freue."
+            ],
+            [
+              "du",
+              "dich",
+              "..., dass du dich entspannst."
+            ],
+            [
+              "er / sie / es",
+              "sich",
+              "..., wenn er sich beeilt."
+            ],
+            [
+              "wir / ihr",
+              "uns / euch",
+              "..., weil wir uns erinnern."
+            ]
+          ]
+        }
+      ],
+      "keyExamples": [
+        {
+          "german": "Wenn es regnet, nehme ich den Bus.",
+          "english": "If it rains, I take the bus.",
+          "note": "Verb-comma-verb rule (Verb-Verb-Stellung)!"
+        },
+        {
+          "german": "Kaffee ist besser als Tee.",
+          "english": "Coffee is better than tea.",
+          "note": "gut -> besser -> am besten."
+        }
+      ]
+    }
+  ],
+  "stories": [
+    {
+      "id": "story_u12",
+      "titleGerman": "Beim Hausarzt in Dresden",
+      "titleEnglish": "At the Family Doctor in Dresden",
+      "setting": "Morning checkup at a neighborhood clinic",
+      "xpReward": 30,
+      "lines": [
+        {
+          "speaker": "Dr. Weber",
+          "german": "Guten Morgen! Was fehlt Ihnen denn?",
+          "english": "Good morning! What seems to be wrong?"
+        },
+        {
+          "speaker": "Klara",
+          "german": "Ich habe seit drei Tagen Husten und leichtes Fieber.",
+          "english": "I have had a cough and mild fever for three days.",
+          "grammarNote": "Present tense + seit + dative plural: seit drei Tagen."
+        },
+        {
+          "speaker": "Dr. Weber",
+          "german": "Das ist eine Erkältung. Sie sollen viel Tee trinken und zu Hause bleiben.",
+          "english": "That is a cold. You should drink lots of tea and stay home."
+        },
+        {
+          "speaker": "Klara",
+          "german": "Brauche ich ein Rezept für die Apotheke?",
+          "english": "Do I need a prescription for the pharmacy?"
+        },
+        {
+          "speaker": "Dr. Weber",
+          "german": "Ja, hier ist es. Gute Besserung!",
+          "english": "Yes, here it is. Get well soon!"
+        }
+      ],
+      "questions": [
+        {
+          "question": "How long has Klara had a cough?",
+          "options": [
+            "One day",
+            "Three days",
+            "A month"
+          ],
+          "correctIndex": 1,
+          "explanation": "She says 'seit drei Tagen'."
+        },
+        {
+          "question": "What does Dr. Weber advise?",
+          "options": [
+            "Running outside",
+            "Drinking tea and staying home",
+            "Going to work"
+          ],
+          "correctIndex": 1,
+          "explanation": "Dr. Weber says 'viel Tee trinken und zu Hause bleiben'."
+        }
+      ],
+      "unitId": "unit_12",
+      "packId": "pack_a2_navigator"
+    },
+    {
+      "id": "story_u13",
+      "titleGerman": "Ein ruhiger Tag im Büro?",
+      "titleEnglish": "A Quiet Day at the Office?",
+      "setting": "A busy Tuesday morning at a design agency in Stuttgart",
+      "xpReward": 30,
+      "lines": [
+        {
+          "speaker": "Markus",
+          "german": "Guten Morgen! Hast du das Projekt schon fertig?",
+          "english": "Good morning! Have you finished the project already?"
+        },
+        {
+          "speaker": "Leyla",
+          "german": "Fast! Gestern hatte ich leider wenig Zeit, weil der Drucker kaputt war.",
+          "english": "Almost! Yesterday I unfortunately had little time because the printer was broken.",
+          "grammarNote": "Both hatte and war are simple past forms."
+        },
+        {
+          "speaker": "Markus",
+          "german": "Kein Problem. Können wir die Besprechung auf zwei Uhr verschieben?",
+          "english": "No problem. Can we move the meeting to two o'clock?"
+        },
+        {
+          "speaker": "Leyla",
+          "german": "Ja, sehr gern! Ich schicke dem Team eine kurze E-Mail.",
+          "english": "Yes, gladly! I'll send the team a short email."
+        }
+      ],
+      "questions": [
+        {
+          "question": "Why did Leyla have little time yesterday?",
+          "options": [
+            "She was on vacation",
+            "The printer was broken",
+            "The bus was late"
+          ],
+          "correctIndex": 1,
+          "explanation": "She says 'weil der Drucker kaputt war'."
+        },
+        {
+          "question": "What time is the meeting moved to?",
+          "options": [
+            "11:00",
+            "2:00",
+            "4:00"
+          ],
+          "correctIndex": 1,
+          "explanation": "Markus asks 'auf zwei Uhr verschieben'."
+        }
+      ],
+      "unitId": "unit_13",
+      "packId": "pack_a2_navigator"
+    },
+    {
+      "id": "story_u14",
+      "titleGerman": "Umzugstag am Fluss",
+      "titleEnglish": "Moving Day by the River",
+      "setting": "Helping a friend carry furniture into a flat near the bridge",
+      "xpReward": 30,
+      "lines": [
+        {
+          "speaker": "Lukas",
+          "german": "Danke, dass du mir beim Umzug hilfst!",
+          "english": "Thanks for helping me with the move!",
+          "grammarNote": "helfen takes dative: mir."
+        },
+        {
+          "speaker": "Amira",
+          "german": "Gern! Wohin stellen wir das Sofa?",
+          "english": "Gladly! Where should we put the sofa?"
+        },
+        {
+          "speaker": "Lukas",
+          "german": "Stell es bitte ans Fenster neben das Regal.",
+          "english": "Please put it by the window next to the shelf.",
+          "grammarNote": "Wohin? + Accusative: neben das Regal."
+        },
+        {
+          "speaker": "Amira",
+          "german": "Und das Bild gehört an die Wand, oder?",
+          "english": "And the picture belongs on the wall, right?"
+        },
+        {
+          "speaker": "Lukas",
+          "german": "Ja! Die Wohnung gefällt mir jetzt schon riesig.",
+          "english": "Yes! I already love this apartment."
+        }
+      ],
+      "questions": [
+        {
+          "question": "Where should the sofa go?",
+          "options": [
+            "In the kitchen",
+            "By the window next to the shelf",
+            "In the hallway"
+          ],
+          "correctIndex": 1,
+          "explanation": "Lukas says 'ans Fenster neben das Regal'."
+        },
+        {
+          "question": "Which case does 'gefallen' trigger in 'Die Wohnung gefällt mir'?",
+          "options": [
+            "Nominative",
+            "Accusative",
+            "Dative"
+          ],
+          "correctIndex": 2,
+          "explanation": "gefallen always governs dative ('mir')."
+        }
+      ],
+      "unitId": "unit_14",
+      "packId": "pack_a2_navigator"
+    },
+    {
+      "id": "story_u15",
+      "titleGerman": "Warum lernst du Deutsch?",
+      "titleEnglish": "Why Are You Learning German?",
+      "setting": "Chatting at a language exchange café in Zurich",
+      "xpReward": 30,
+      "lines": [
+        {
+          "speaker": "Sam",
+          "german": "Ich freue mich, dass du heute gekommen bist!",
+          "english": "I'm glad that you came today!"
+        },
+        {
+          "speaker": "Elena",
+          "german": "Ich lerne Deutsch, weil ich bald in Zürich arbeite.",
+          "english": "I'm learning German because I'll soon work in Zurich.",
+          "grammarNote": "Verb 'arbeite' goes to the end after 'weil'."
+        },
+        {
+          "speaker": "Sam",
+          "german": "Das ist toll! Findest du die Grammatik schwierig?",
+          "english": "That's great! Do you find the grammar difficult?"
+        },
+        {
+          "speaker": "Elena",
+          "german": "Am Anfang schon, aber jetzt wird es jeden Tag einfacher.",
+          "english": "At first yes, but now it gets easier every day."
+        }
+      ],
+      "questions": [
+        {
+          "question": "Why is Elena learning German?",
+          "options": [
+            "For a concert",
+            "Because she'll soon work in Zurich",
+            "For a school trip"
+          ],
+          "correctIndex": 1,
+          "explanation": "She says 'weil ich bald in Zürich arbeite'."
+        },
+        {
+          "question": "Where does the verb sit in 'dass du heute gekommen bist'?",
+          "options": [
+            "Second position",
+            "First position",
+            "Very end"
+          ],
+          "correctIndex": 2,
+          "explanation": "Subordinating conjunctions send the conjugated verb to the end."
+        }
+      ],
+      "unitId": "unit_15",
+      "packId": "pack_a2_navigator"
+    }
+  ],
+  "radioEpisodes": [
+    {
+      "id": "radio_u12",
+      "unitId": "unit_12",
+      "packId": "pack_a2_navigator",
+      "titleGerman": "Gesund bleiben im Winter",
+      "titleEnglish": "Staying Healthy in Winter",
+      "hostName": "Mila",
+      "topic": "Health & Advice",
+      "cefrLevel": "A2",
+      "estimatedMinutes": 4,
+      "xpReward": 30,
+      "lines": [
+        {
+          "speaker": "Mila",
+          "isHost": true,
+          "german": "Heute sprechen wir über Erkältungen und Apotheken.",
+          "english": "Today we talk about colds and pharmacies.",
+          "focusNote": null
+        },
+        {
+          "speaker": "Ärztin",
+          "isHost": false,
+          "german": "Wenn Sie seit drei Tagen Fieber haben, sollten Sie zur Praxis kommen.",
+          "english": "If you have had a fever for three days, you should come to the clinic.",
+          "focusNote": "seit + dative plural: drei Tagen"
+        },
+        {
+          "speaker": "Mila",
+          "isHost": true,
+          "german": "Trinkt viel Tee und schlaft gut — gute Besserung!",
+          "english": "Drink lots of tea and sleep well — get well soon!",
+          "focusNote": null
+        }
+      ],
+      "checkpoints": [
+        {
+          "question": "When should someone visit the clinic?",
+          "options": [
+            "After 1 hour",
+            "After 3 days of fever",
+            "Never"
+          ],
+          "correctIndex": 1,
+          "explanation": "'seit drei Tagen Fieber'."
+        }
+      ]
+    },
+    {
+      "id": "radio_u13",
+      "unitId": "unit_13",
+      "packId": "pack_a2_navigator",
+      "titleGerman": "Büro-Geschichten",
+      "titleEnglish": "Office Stories",
+      "hostName": "Tobias",
+      "topic": "Workplace & Präteritum",
+      "cefrLevel": "A2",
+      "estimatedMinutes": 4,
+      "xpReward": 30,
+      "lines": [
+        {
+          "speaker": "Tobias",
+          "isHost": true,
+          "german": "Wie war euer Montag im Büro?",
+          "english": "How was your Monday at the office?",
+          "focusNote": "'war' = simple past of sein."
+        },
+        {
+          "speaker": "Katja",
+          "isHost": false,
+          "german": "Gestern hatte ich vier Besprechungen und keine Pause.",
+          "english": "Yesterday I had four meetings and no break.",
+          "focusNote": null
+        },
+        {
+          "speaker": "Tobias",
+          "isHost": true,
+          "german": "Oh je! Heute wird es hoffentlich ruhiger.",
+          "english": "Oh dear! Hopefully today will be calmer.",
+          "focusNote": null
+        }
+      ],
+      "checkpoints": [
+        {
+          "question": "How many meetings did Katja have yesterday?",
+          "options": [
+            "Two",
+            "Three",
+            "Four"
+          ],
+          "correctIndex": 2,
+          "explanation": "She says 'vier Besprechungen'."
+        }
+      ]
+    },
+    {
+      "id": "radio_u14",
+      "unitId": "unit_14",
+      "packId": "pack_a2_navigator",
+      "titleGerman": "Wohin oder Wo?",
+      "titleEnglish": "Where To or Where At?",
+      "hostName": "Mila",
+      "topic": "Two-Way Prepositions",
+      "cefrLevel": "A2",
+      "estimatedMinutes": 4,
+      "xpReward": 30,
+      "lines": [
+        {
+          "speaker": "Mila",
+          "isHost": true,
+          "german": "Die größte A2-Frage: Dativ oder Akkusativ nach in, auf, neben?",
+          "english": "The biggest A2 question: dative or accusative after in, on, next to?",
+          "focusNote": null
+        },
+        {
+          "speaker": "Tobias",
+          "isHost": false,
+          "german": "Ganz einfach: Bewegung ist Wohin plus Akkusativ. Ruhe ist Wo plus Dativ!",
+          "english": "Very simple: motion is Wohin plus accusative. Rest is Wo plus dative!",
+          "focusNote": null
+        },
+        {
+          "speaker": "Mila",
+          "isHost": true,
+          "german": "Ich lege das Buch auf den Tisch — und dann liegt es auf dem Tisch!",
+          "english": "I put the book onto the table — and then it lies on the table!",
+          "focusNote": null
+        }
+      ],
+      "checkpoints": [
+        {
+          "question": "Which case matches static location ('Wo?')?",
+          "options": [
+            "Accusative",
+            "Dative",
+            "Genitive"
+          ],
+          "correctIndex": 1,
+          "explanation": "Static location uses Dative ('auf dem Tisch')."
+        }
+      ]
+    }
+  ],
+  "videoLessons": [
+    {
+      "id": "video_doctor_visit",
+      "unitId": "unit_12",
+      "packId": "pack_a2_navigator",
+      "titleGerman": "In der Apotheke",
+      "titleEnglish": "At the Pharmacy",
+      "city": "Dresden",
+      "cefrLevel": "A2",
+      "durationSeconds": 12,
+      "assetVideoFile": "vid_doctor_visit.mp4",
+      "accentColorKey": "indigo",
+      "xpReward": 30,
+      "cues": [
+        {
+          "startMs": 0,
+          "endMs": 4000,
+          "speaker": "Kunde",
+          "german": "Ich habe seit zwei Tagen Husten.",
+          "english": "I have had a cough for two days.",
+          "ipa": "[zaɪ̯t tsvaɪ̯ ˈtaːɡn̩ ˈhuːstn̩]",
+          "keyVocabNote": "seit + Dative plural"
+        },
+        {
+          "startMs": 4000,
+          "endMs": 8000,
+          "speaker": "Apothekerin",
+          "german": "Haben Sie ein Rezept vom Arzt?",
+          "english": "Do you have a prescription from the doctor?",
+          "ipa": "[ˈhaːbn̩ ziː aɪ̯n ʁeˈtsɛpt fɔm aːɐ̯tst]",
+          "keyVocabNote": "vom = von dem"
+        },
+        {
+          "startMs": 8000,
+          "endMs": 12000,
+          "speaker": "Apothekerin",
+          "german": "Nehmen Sie die Tablette abends. Gute Besserung!",
+          "english": "Take the tablet in the evening. Get well soon!",
+          "ipa": "[ˈɡuːtə ˈbɛsəʁʊŋ]",
+          "keyVocabNote": "Polite imperative"
+        }
+      ],
+      "checkpoints": [
+        {
+          "triggerMs": 8000,
+          "question": "What does 'vom' contract?",
+          "options": [
+            "von dem",
+            "von der",
+            "vor dem"
+          ],
+          "correctIndex": 0,
+          "explanation": "vom = von + dem (dative masculine/neuter)."
+        }
+      ]
+    },
+    {
+      "id": "video_dative_city",
+      "unitId": "unit_14",
+      "packId": "pack_a2_navigator",
+      "titleGerman": "Spaziergang durch Köln",
+      "titleEnglish": "Walk Through Cologne",
+      "city": "Cologne",
+      "cefrLevel": "A2",
+      "durationSeconds": 12,
+      "assetVideoFile": "vid_dative_city.mp4",
+      "accentColorKey": "indigo",
+      "xpReward": 30,
+      "cues": [
+        {
+          "startMs": 0,
+          "endMs": 4000,
+          "speaker": "Amira",
+          "german": "Wir stehen direkt vor dem Dom.",
+          "english": "We are standing right in front of the cathedral.",
+          "ipa": "[diˈʁɛkt foːɐ̯ deːm doːm]",
+          "keyVocabNote": "Wo? -> Dative"
+        },
+        {
+          "startMs": 4000,
+          "endMs": 8000,
+          "speaker": "Lukas",
+          "german": "Gehen wir jetzt über die Brücke ans Ufer!",
+          "english": "Let's walk across the bridge to the riverbank!",
+          "ipa": "[ˈyːbɐ diː ˈbʁʏkə ans ˈuːfɐ]",
+          "keyVocabNote": "Wohin? -> Accusative"
+        },
+        {
+          "startMs": 8000,
+          "endMs": 12000,
+          "speaker": "Amira",
+          "german": "Diese Stadt gefällt mir richtig gut.",
+          "english": "I really like this city.",
+          "ipa": "[ˈdiːzə ʃtat ɡəˈfɛlt miːɐ̯]",
+          "keyVocabNote": "gefallen + Dative"
+        }
+      ],
+      "checkpoints": [
+        {
+          "triggerMs": 8000,
+          "question": "Is 'vor dem Dom' location or motion?",
+          "options": [
+            "Location (Wo?)",
+            "Motion (Wohin?)",
+            "Future tense"
+          ],
+          "correctIndex": 0,
+          "explanation": "Static position uses Dative (dem Dom)."
+        }
+      ]
+    }
+  ]
+}

@@ -27,6 +27,7 @@ import com.deutschpath.core.domain.repository.SrsRepository
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import com.deutschpath.core.domain.usecase.CompleteLessonUseCase
 import com.deutschpath.core.domain.usecase.ComputeCefrEstimateUseCase
+import com.deutschpath.core.domain.usecase.ComputeDailyQuestsUseCase
 import com.deutschpath.core.domain.usecase.EvaluateAchievementsUseCase
 import com.deutschpath.core.domain.usecase.EvaluateExerciseAnswerUseCase
 import com.deutschpath.core.domain.usecase.EvaluateSpeechAttemptUseCase
@@ -91,6 +92,7 @@ object DataProvidesModule {
             DeutschPathDatabase::class.java,
             name,
         )
+            .addMigrations(DeutschPathDatabase.MIGRATION_1_2)
             // Single-file DB avoids omitting -wal/-shm sidecars during Android Auto Backup.
             .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
             .build()
@@ -170,4 +172,7 @@ object DataProvidesModule {
 
     @Provides
     fun provideGetReviewAdviceUseCase() = GetReviewAdviceUseCase()
+
+    @Provides
+    fun provideComputeDailyQuestsUseCase() = ComputeDailyQuestsUseCase()
 }

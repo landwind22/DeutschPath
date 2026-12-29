@@ -142,6 +142,9 @@ class SpeechRecognizerEngineImpl internal constructor(
             listenJob.also { listenJob = null }
         }
         prevJob?.cancel()
+        if (_state.value is SttState.Listening) {
+            _state.value = SttState.Idle
+        }
         scope.launch {
             sessionMutex.withLock {
                 mlKitAdapter.stopListening()

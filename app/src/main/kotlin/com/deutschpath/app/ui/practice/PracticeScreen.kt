@@ -8,6 +8,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,13 +23,19 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoStories
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Spellcheck
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -47,6 +54,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -59,13 +68,18 @@ import com.deutschpath.core.domain.repository.LocalAudioShadowRecorder
 import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.SpeechRecognizerEngine
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
+import com.deutschpath.core.domain.repository.SrsRepository
 import com.deutschpath.core.domain.usecase.EvaluateSpeechAttemptUseCase
+import com.deutschpath.core.model.CefrLevel
 import com.deutschpath.core.model.PronunciationResult
+import com.deutschpath.core.model.RadioEpisode
 import com.deutschpath.core.model.RoleplayScenario
+import com.deutschpath.core.model.SrsCard
 import com.deutschpath.core.model.StoryDialogue
 import com.deutschpath.core.model.SttState
 import com.deutschpath.core.model.TtsSpeed
 import com.deutschpath.core.model.TtsState
+import com.deutschpath.core.model.VideoLesson
 import com.deutschpath.core.ui.components.AudioControlsRow
 import com.deutschpath.core.ui.components.LiveWaveformMeter
 import com.deutschpath.core.ui.components.PronunciationFeedbackCard
@@ -81,6 +95,7 @@ import kotlinx.coroutines.launch
 
 data class ShadowPhrase(
     val id: String,
+    val level: CefrLevel,
     val german: String,
     val english: String,
     val ipa: String,
@@ -88,16 +103,51 @@ data class ShadowPhrase(
 )
 
 private val shadowDrills = listOf(
-    ShadowPhrase("s1", "Ich möchte einen Kaffee, bitte.", "I would like a coffee, please.", "[ɪç ˈmœçtə ˈaɪ̯nən ˈkafe ˈbɪtə]", "Soft 'ch' & rounded 'ö'"),
-    ShadowPhrase("s2", "Vielen Dank und tschüss!", "Many thanks and bye!", "[ˈfiːlən daŋk ʊnt tʃʏs]", "v='f' & rounded 'ü'"),
-    ShadowPhrase("s3", "Entschuldigung, wo ist der Bahnhof?", "Excuse me, where is the station?", "[ɛntˈʃʊldɪɡʊŋ voː ɪst deːɐ̯ ˈbaːnhoːf]", "sch='sh' & w='v'"),
-    ShadowPhrase("s4", "Wir haben zwei Kinder und zwölf Bücher.", "We have two children and twelve books.", "[viːɐ̯ ˈhaːbn̩ tsvaɪ̯ ˈkɪndɐ ʊnt tsvœlf ˈbyːçɐ]", "z='ts', 'ei', 'ö', 'ü'"),
-    ShadowPhrase("s5", "Heute scheint die Sonne sehr schön.", "Today the sun is shining very nicely.", "[ˈhɔɪ̯tə ʃaɪ̯nt diː ˈzɔnə zeːɐ̯ ʃøːn]", "V2 word order & 'eu'/'ö'"),
+    ShadowPhrase("s1", CefrLevel.A1_INTRO, "Ich möchte einen Kaffee, bitte.", "I would like a coffee, please.", "[ɪç ˈmœçtə ˈaɪ̯nən ˈkafe ˈbɪtə]", "Soft 'ch' & rounded 'ö'"),
+    ShadowPhrase("s2", CefrLevel.A1_INTRO, "Vielen Dank und tschüss!", "Many thanks and bye!", "[ˈfiːlən daŋk ʊnt tʃʏs]", "v='f' & rounded 'ü'"),
+    ShadowPhrase("s3", CefrLevel.A1_INTRO, "Guten Morgen, wie heißen Sie?", "Good morning, what is your name?", "[ˈɡuːtn̩ ˈmɔʁɡn̩ viː ˈhaɪ̯sn̩ ziː]", "Formal Sie & sharp 'ß'"),
+    ShadowPhrase("s4", CefrLevel.A1_INTRO, "Wir haben zwei Kinder und zwölf Bücher.", "We have two children and twelve books.", "[viːɐ̯ ˈhaːbn̩ tsvaɪ̯ ˈkɪndɐ ʊnt tsvœlf ˈbyːçɐ]", "z='ts', 'ei', 'ö', 'ü'"),
+
+    ShadowPhrase("s5", CefrLevel.A1, "Entschuldigung, wo ist der Bahnhof?", "Excuse me, where is the station?", "[ɛntˈʃʊldɪɡʊŋ voː ɪst deːɐ̯ ˈbaːnhoːf]", "sch='sh' & w='v'"),
+    ShadowPhrase("s6", CefrLevel.A1, "Heute scheint die Sonne sehr schön.", "Today the sun is shining very nicely.", "[ˈhɔɪ̯tə ʃaɪ̯nt diː ˈzɔnə zeːɐ̯ ʃøːn]", "V2 word order & 'eu'/'ö'"),
+    ShadowPhrase("s7", CefrLevel.A1, "Ich brauche keine Kartoffeln, danke.", "I don't need potatoes, thanks.", "[ɪç ˈbʁaʊ̯xə ˈkaɪ̯nə kaʁˈtɔfl̩n ˈdaŋkə]", "Hard 'ch' & 'kein' negation"),
+    ShadowPhrase("s8", CefrLevel.A1, "Können wir hier mit Karte bezahlen?", "Can we pay by card here?", "[ˈkœnən viːɐ̯ hiːɐ̯ mɪt ˈkaʁtə bəˈtsaːlən]", "Modal verb bracket"),
+
+    ShadowPhrase("s9", CefrLevel.A1_A2_BRIDGE, "Ich stehe jeden Tag um halb sieben auf.", "I get up every day at six thirty.", "[ɪç ˈʃteːə ˈjeːdn̩ taːk ʊm halp ˈziːbn̩ aʊ̯f]", "Separable prefix at the end"),
+    ShadowPhrase("s10", CefrLevel.A1_A2_BRIDGE, "Gestern bin ich mit dem Zug gefahren.", "Yesterday I traveled by train.", "[ˈɡɛstɐn bɪn ɪç mɪt deːm tsuːk ɡəˈfaːʁən]", "Perfekt with 'sein'"),
+    ShadowPhrase("s11", CefrLevel.A1_A2_BRIDGE, "Hat der ICE nach München Verspätung?", "Is the ICE train to Munich delayed?", "[hat deːɐ̯ iːtseːˈeː naːx ˈmʏnçn̩ fɛɐ̯ˈʃpɛːtʊŋ]", "Station pronunciation & 'ä'"),
+    ShadowPhrase("s12", CefrLevel.A1_A2_BRIDGE, "Ich habe mein Zimmer schon reserviert.", "I have already reserved my room.", "[ɪç ˈhaːbə maɪ̯n ˈtsɪmɐ ʃoːn ʁezɛʁˈviːɐ̯t]", "-ieren participle without ge-"),
+
+    ShadowPhrase("s13", CefrLevel.A2, "Seit zwei Tagen habe ich starke Kopfschmerzen.", "I have had a bad headache for two days.", "[zaɪ̯t tsvaɪ̯ ˈtaːɡn̩ ˈhaːbə ɪç ˈʃtaʁkə ˈkɔpfʃmɛʁtsn̩]", "Compound noun stress & 'seit'"),
+    ShadowPhrase("s14", CefrLevel.A2, "Wir stehen direkt vor dem großen Dom.", "We are standing right in front of the cathedral.", "[viːɐ̯ ˈʃteːən diˈʁɛkt foːɐ̯ deːm ˈɡʁoːsn̩ doːm]", "Dative location phrasing"),
+    ShadowPhrase("s15", CefrLevel.A2, "Ich lerne Deutsch, weil ich in Wien arbeiten möchte.", "I'm learning German because I want to work in Vienna.", "[ɪç ˈlɛʁnə dɔɪ̯tʃ vaɪ̯l ɪç ɪn viːn ˈaʁbaɪ̯tn̩ ˈmœçtə]", "Verb-final 'weil' clause"),
+    ShadowPhrase("s16", CefrLevel.A2, "Könnten wir den Termin auf Freitag verschieben?", "Could we move the appointment to Friday?", "[ˈkœntn̩ viːɐ̯ deːn tɛʁˈmiːn aʊ̯f ˈfʁaɪ̯taːk fɛɐ̯ˈʃiːbn̩]", "Polite request rhythm"),
+
+    ShadowPhrase("s17", CefrLevel.B1, "Wenn ich mehr Zeit hätte, würde ich häufiger reisen.", "If I had more time, I would travel more often.", "[vɛn ɪç meːɐ̯ tsaɪ̯t ˈhɛtə ˈvʏʁdə ɪç ˈhɔɪ̯fɪɡɐ ˈʁaɪ̯zn̩]", "Konjunktiv II cadence"),
+    ShadowPhrase("s18", CefrLevel.B1, "Obwohl das Wetter wechselhaft ist, fahren viele Rad.", "Although the weather is changeable, many cycle.", "[ɔpˈvoːl das ˈvɛtɐ ˈvɛksl̩haft ɪst ˈfaːʁən ˈfiːlə ʁaːt]", "Concessive 'obwohl' intonation"),
+    ShadowPhrase("s19", CefrLevel.B1, "Der Vertrag wurde pünktlich von beiden Seiten unterschrieben.", "The contract was signed on time by both sides.", "[deːɐ̯ fɛɐ̯ˈtʁaːk ˈvʊʁdə ˈpʏŋktlɪç fɔn ˈbaɪ̯dn̩ ˈzaɪ̯tn̩ ʊntɐˈʃʁiːbn̩]", "Passive voice clarity"),
+    ShadowPhrase("s20", CefrLevel.B1, "Viele pendeln mit der Bahn, um Zeit zu sparen.", "Many commute by train in order to save time.", "[ˈfiːlə ˈpɛndl̩n mɪt deːɐ̯ baːn ʊm tsaɪ̯t tsuː ˈʃpaːʁən]", "'um ... zu' infinitive clause"),
+
+    ShadowPhrase("s21", CefrLevel.B2, "Je länger ich übe, desto sicherer spreche ich Deutsch.", "The longer I practice, the more confidently I speak German.", "[jeː ˈlɛŋɐ ɪç ˈyːbə ˈdɛsto ˈzɪçəʁɐ ˈʃpʁɛçə ɪç dɔɪ̯tʃ]", "je...desto cadence"),
+    ShadowPhrase("s22", CefrLevel.B2, "Trotz des schlechten Wetters fahren wir ans Meer.", "Despite the bad weather we are driving to the sea.", "[tʁɔts dɛs ˈʃlɛçtn̩ ˈvɛtɐs ˈfaːʁən viːɐ̯ ans meːɐ̯]", "trotz + Genitive"),
+    ShadowPhrase("s23", CefrLevel.B2, "Worüber sprecht ihr? Ich freue mich schon darauf.", "What are you talking about? I'm already looking forward to it.", "[voˈʁyːbɐ ʃpʁɛçt iːɐ̯ ˈdaːʁaʊ̯f]", "wo-/da-compounds"),
+    ShadowPhrase("s24", CefrLevel.B2, "Mir ist kalt — machen Sie bitte das Fenster zu, es zieht!", "I feel cold — please close the window, there's a draft!", "[miːɐ̯ ɪst kalt ɛs tsiːt]", "Dative sensation & idiom"),
+
+    ShadowPhrase("s25", CefrLevel.C1, "Das Problem ist bereits völlig geklärt worden.", "The problem has already been completely resolved.", "[das pʁoˈbleːm ɪst bəˈʁaɪ̯ts ˈfœlɪç ɡəˈklɛːɐ̯t ˈvɔʁdn̩]", "Perfekt passive worden"),
+    ShadowPhrase("s26", CefrLevel.C1, "Der Bericht wird pünktlich bestätigt werden müssen.", "The report will have to be confirmed on time.", "[deːɐ̯ bəˈʁɪçt vɪʁt bəˈʃtɛːtɪçt ˈveːɐ̯dn̩ ˈmʏsn̩]", "1-4-3-2 modal passive"),
+    ShadowPhrase("s27", CefrLevel.C1, "Ich hätte den Vertrag früher lesen sollen.", "I should have read the contract earlier.", "[ɪç ˈhɛtə deːn fɛɐ̯ˈtʁaːk ˈfʁyːɐ̯ ˈleːzn̩ ˈzɔlən]", "Past Konjunktiv II double inf."),
+    ShadowPhrase("s28", CefrLevel.C1, "Sie betonte, die Lage sei stabil und man arbeite daran.", "She emphasized the situation was stable and they were working on it.", "[ziː bəˈtoːntə diː ˈlaːɡə zaɪ̯ ʃtaˈbiːl]", "Konjunktiv I press style"),
 )
 
 data class PracticeUiState(
     val stories: List<StoryDialogue> = emptyList(),
     val completedStoryIds: Set<String> = emptySet(),
+    val radioEpisodes: List<RadioEpisode> = emptyList(),
+    val completedRadioIds: Set<String> = emptySet(),
+    val videoLessons: List<VideoLesson> = emptyList(),
+    val completedVideoIds: Set<String> = emptySet(),
+    val weakCards: List<SrsCard> = emptyList(),
+    val matchBlitzBestScore: Int = 0,
     val scenarios: List<RoleplayScenario> = emptyList(),
     val ttsSpeaking: Boolean = false,
     val sttState: SttState = SttState.Idle,
@@ -114,6 +164,7 @@ data class PracticeUiState(
 class PracticeViewModel @Inject constructor(
     curriculumRepository: CurriculumRepository,
     progressRepository: ProgressRepository,
+    srsRepository: SrsRepository,
     private val aiTutorEngine: LocalAiTutorEngine,
     private val ttsEngine: SpeechSynthesizerEngine,
     private val sttEngine: SpeechRecognizerEngine,
@@ -149,14 +200,31 @@ class PracticeViewModel @Inject constructor(
         combine(
             curriculumRepository.observeStories(),
             progressRepository.observeCompletedStoryIds(),
-        ) { stories, completed -> stories to completed },
-        ttsEngine.state,
-        sttEngine.state,
+            curriculumRepository.observeRadioEpisodes(),
+            progressRepository.observeCompletedRadioIds(),
+        ) { stories, storyIds, radios, radioIds ->
+            ContentPartA(stories, storyIds, radios, radioIds)
+        },
         combine(
+            curriculumRepository.observeVideoLessons(),
+            progressRepository.observeCompletedVideoIds(),
+            srsRepository.observeAllCards(),
+            progressRepository.observeUserProgress(),
+        ) { videos, videoIds, cards, progress ->
+            val weak = cards.filter { it.lapses > 0 || it.easeFactor < 2.2 }
+                .sortedWith(compareByDescending<SrsCard> { it.lapses }.thenBy { it.easeFactor })
+                .take(12)
+            ContentPartB(videos, videoIds, weak, progress.matchBlitzBestScore)
+        },
+        combine(
+            ttsEngine.state,
+            sttEngine.state,
             shadowRecorder.isRecording,
             shadowRecorder.rmsLevel,
             shadowRecorder.hasRecording,
-        ) { rec, rms, has -> Triple(rec, rms, has) },
+        ) { tts, stt, rec, rms, has ->
+            SpeechPart(tts, stt, rec, rms, has)
+        },
         combine(
             pronunciationFlow,
             aiTutorEngine.capabilities,
@@ -170,22 +238,50 @@ class PracticeViewModel @Inject constructor(
                 activeSttEngine = sttName,
             )
         },
-    ) { storyPair, tts, stt, shadow, meta ->
+    ) { partA, partB, speech, meta ->
         PracticeUiState(
-            stories = storyPair.first,
-            completedStoryIds = storyPair.second,
+            stories = partA.stories,
+            completedStoryIds = partA.completedStoryIds,
+            radioEpisodes = partA.radioEpisodes,
+            completedRadioIds = partA.completedRadioIds,
+            videoLessons = partB.videoLessons,
+            completedVideoIds = partB.completedVideoIds,
+            weakCards = partB.weakCards,
+            matchBlitzBestScore = partB.matchBlitzBestScore,
             scenarios = aiTutorEngine.roleplayScenarios(),
-            ttsSpeaking = tts is TtsState.Speaking,
-            sttState = stt,
-            isShadowRecording = shadow.first,
-            shadowRms = shadow.second,
-            hasShadowRecording = shadow.third,
+            ttsSpeaking = speech.tts is TtsState.Speaking,
+            sttState = speech.stt,
+            isShadowRecording = speech.isRecording,
+            shadowRms = speech.rms,
+            hasShadowRecording = speech.hasRecording,
             pronunciationResult = meta.pronunciationResult,
             activeAiBackend = meta.activeAiBackend,
             activeTtsEngine = meta.activeTtsEngine,
             activeSttEngine = meta.activeSttEngine,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PracticeUiState())
+
+    private data class ContentPartA(
+        val stories: List<StoryDialogue>,
+        val completedStoryIds: Set<String>,
+        val radioEpisodes: List<RadioEpisode>,
+        val completedRadioIds: Set<String>,
+    )
+
+    private data class ContentPartB(
+        val videoLessons: List<VideoLesson>,
+        val completedVideoIds: Set<String>,
+        val weakCards: List<SrsCard>,
+        val matchBlitzBestScore: Int,
+    )
+
+    private data class SpeechPart(
+        val tts: TtsState,
+        val stt: SttState,
+        val isRecording: Boolean,
+        val rms: Float,
+        val hasRecording: Boolean,
+    )
 
     private data class PracticeMeta(
         val pronunciationResult: PronunciationResult?,
@@ -246,16 +342,36 @@ class PracticeViewModel @Inject constructor(
 fun PracticeRoute(
     onOpenStory: (storyId: String) -> Unit,
     onOpenRoleplay: (scenarioId: String) -> Unit,
+    onOpenVideo: (videoId: String) -> Unit = {},
+    onOpenRadio: (episodeId: String) -> Unit = {},
+    onOpenMatchBlitz: (unitId: String?) -> Unit = {},
+    onOpenAlphabetLab: () -> Unit = {},
+    onOpenMasteryLab: () -> Unit = {},
     viewModel: PracticeViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var selectedDrillLevel by rememberSaveable { mutableStateOf<CefrLevel?>(null) }
+    var selectedScenarioLevel by rememberSaveable { mutableStateOf<CefrLevel?>(null) }
     var selectedIdx by rememberSaveable { mutableIntStateOf(0) }
     var micDeniedMessage by rememberSaveable { mutableStateOf<String?>(null) }
-    val selectedPhrase = shadowDrills[selectedIdx]
 
-    LaunchedEffect(selectedIdx) {
-        viewModel.selectPhrase(shadowDrills[selectedIdx])
+    val filteredDrills = if (selectedDrillLevel == null) {
+        shadowDrills
+    } else {
+        shadowDrills.filter { it.level == selectedDrillLevel }
+    }
+    val safeIdx = selectedIdx.coerceIn(0, (filteredDrills.size - 1).coerceAtLeast(0))
+    val selectedPhrase = filteredDrills.getOrNull(safeIdx) ?: shadowDrills.first()
+
+    val filteredScenarios = if (selectedScenarioLevel == null) {
+        state.scenarios
+    } else {
+        state.scenarios.filter { it.cefrLevel == selectedScenarioLevel }
+    }
+
+    LaunchedEffect(selectedPhrase.id) {
+        viewModel.selectPhrase(selectedPhrase)
     }
 
     DisposableEffect(Unit) {
@@ -295,10 +411,141 @@ fun PracticeRoute(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Practice Hub", style = MaterialTheme.typography.headlineMedium)
                 Text(
-                    "Speaking lab, stories & offline AI tutor (${state.activeAiBackend})",
+                    "Speaking lab, Match Blitz, videos, DeutschRadio, stories & offline AI (${state.activeAiBackend})",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+
+        item {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(30.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Match Blitz (60s)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Race the clock matching German ↔ English pairs · Best: ${state.matchBlitzBestScore}",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Button(
+                        onClick = { onOpenMatchBlitz(null) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Text("Play Match Blitz")
+                    }
+                }
+            }
+        }
+
+        item {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(Icons.Rounded.Spellcheck, contentDescription = null, modifier = Modifier.size(30.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Alphabet & Phonics Lab (A1.1)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "A–Z, ä/ö/ü/ß, Ich-Laut vs. Ach-Laut, 18-syllable test & 21 words",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Button(
+                        onClick = onOpenAlphabetLab,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Text("Open Alphabet Lab")
+                    }
+                }
+            }
+        }
+
+        item {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(Icons.Rounded.AutoStories, contentDescription = null, modifier = Modifier.size(30.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Mastery & Fluency Lab (B2–C1)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "24 false friends, 24 idioms, 8 cheat sheets & 90-day speaking sprint",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Button(
+                        onClick = onOpenMasteryLab,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Text("Open Mastery Lab")
+                    }
+                }
+            }
+        }
+
+        if (state.weakCards.isNotEmpty()) {
+            item {
+                Surface(
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                            Text("Mistakes & Weak-Words Lab", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
+                        Text(
+                            "Tap any tricky word from your SRS lapses to hear it again.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            state.weakCards.forEach { card ->
+                                AssistChip(
+                                    onClick = { viewModel.speak(card.frontGerman, TtsSpeed.SLOW) },
+                                    label = { Text("${card.frontGerman} (${card.lapses})") },
+                                    leadingIcon = {
+                                        Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    },
+                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -312,20 +559,46 @@ fun PracticeRoute(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Speaking & Shadowing Lab", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "TTS: ${state.activeTtsEngine} · STT: ${state.activeSttEngine}",
+                        "${shadowDrills.size} CEFR drills · TTS: ${state.activeTtsEngine} · STT: ${state.activeSttEngine}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
 
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(shadowDrills.size) { idx ->
+                        item(key = "drill_all") {
                             FilterChip(
-                                selected = selectedIdx == idx,
+                                selected = selectedDrillLevel == null,
+                                onClick = {
+                                    selectedDrillLevel = null
+                                    selectedIdx = 0
+                                },
+                                label = { Text("All (${shadowDrills.size})") },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            )
+                        }
+                        items(CefrLevel.entries, key = { it.name }) { level ->
+                            FilterChip(
+                                selected = selectedDrillLevel == level,
+                                onClick = {
+                                    selectedDrillLevel = level
+                                    selectedIdx = 0
+                                },
+                                label = { Text(level.code) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            )
+                        }
+                    }
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(filteredDrills.size, key = { idx -> filteredDrills[idx].id }) { idx ->
+                            val drill = filteredDrills[idx]
+                            FilterChip(
+                                selected = safeIdx == idx,
                                 onClick = {
                                     selectedIdx = idx
-                                    viewModel.selectPhrase(shadowDrills[idx])
+                                    viewModel.selectPhrase(drill)
                                 },
-                                label = { Text("Drill ${idx + 1}") },
+                                label = { Text("${drill.id.uppercase()} · ${drill.level.code}") },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             )
                         }
@@ -451,16 +724,114 @@ fun PracticeRoute(
                     Icon(Icons.Rounded.Spellcheck, contentDescription = null, modifier = Modifier.size(28.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Sentence Grammar Checker", style = MaterialTheme.typography.titleMedium)
-                        Text("Check noun gender, accusative case, sein/haben & V2 word order offline.", style = MaterialTheme.typography.bodySmall)
+                        Text("Check noun gender, accusative/dative case, 'weil' clauses & V2 word order offline.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+
+        if (state.videoLessons.isNotEmpty()) {
+            item {
+                Text("Video Lessons (${state.videoLessons.size})", style = MaterialTheme.typography.titleLarge)
+            }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(state.videoLessons, key = { it.id }) { video ->
+                        val isDone = video.id in state.completedVideoIds
+                        Surface(
+                            onClick = { onOpenVideo(video.id) },
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.width(220.dp),
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Rounded.Videocam, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    if (isDone) {
+                                        Icon(Icons.Rounded.CheckCircle, contentDescription = "Video completed", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                                Text(video.titleGerman, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    "${video.city} · ${video.cefrLevel.code} · +${video.xpReward} XP",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.radioEpisodes.isNotEmpty()) {
+            item {
+                Text("DeutschRadio (${state.radioEpisodes.size})", style = MaterialTheme.typography.titleLarge)
+            }
+            item {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(state.radioEpisodes, key = { it.id }) { episode ->
+                        val isDone = episode.id in state.completedRadioIds
+                        Surface(
+                            onClick = { onOpenRadio(episode.id) },
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.width(220.dp),
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(Icons.Rounded.Radio, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                                    if (isDone) {
+                                        Icon(Icons.Rounded.CheckCircle, contentDescription = "Radio completed", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                                Text(episode.titleGerman, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    "Host: ${episode.hostName} · ${episode.cefrLevel.code} · +${episode.xpReward} XP",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
             }
         }
 
         item {
-            Text("Interactive Roleplay Dialogues", style = MaterialTheme.typography.titleLarge)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Interactive Roleplay Dialogues", style = MaterialTheme.typography.titleLarge)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item(key = "scenario_all") {
+                        FilterChip(
+                            selected = selectedScenarioLevel == null,
+                            onClick = { selectedScenarioLevel = null },
+                            label = { Text("All (${state.scenarios.size})") },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        )
+                    }
+                    items(CefrLevel.entries, key = { it.name }) { level ->
+                        FilterChip(
+                            selected = selectedScenarioLevel == level,
+                            onClick = { selectedScenarioLevel = level },
+                            label = { Text(level.code) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        )
+                    }
+                }
+            }
         }
-        items(state.scenarios, key = { it.id }) { scenario ->
+        items(filteredScenarios, key = { it.id }) { scenario ->
             Surface(
                 onClick = { onOpenRoleplay(scenario.id) },
                 shape = MaterialTheme.shapes.medium,

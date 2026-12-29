@@ -1,0 +1,526 @@
+{
+  "packId": "pack_immersion_media",
+  "version": 1,
+  "title": "Immersion Media Pack (Stories, Radio & Video)",
+  "description": "Bonus standalone cultural stories, DeutschRadio episodes, and short city video lessons.",
+  "cefrLevel": "A1_A2_BRIDGE",
+  "sections": [],
+  "units": [],
+  "lessons": [],
+  "exercises": [],
+  "vocabulary": [],
+  "grammarGuides": [],
+  "stories": [
+    {
+      "id": "story_imm_1",
+      "unitId": "unit_1",
+      "packId": "pack_immersion_media",
+      "titleGerman": "Ein Abend am Elbufer",
+      "titleEnglish": "An Evening on the Elbe",
+      "setting": "Watching ships depart from Hamburg Landungsbrücken at sunset",
+      "xpReward": 25,
+      "lines": [
+        {
+          "speaker": "Tarek",
+          "german": "Moin! Die Schiffe sind heute riesig.",
+          "english": "Hi! The ships are huge today."
+        },
+        {
+          "speaker": "Ina",
+          "german": "Ja, Hamburg hat einen der größten Häfen Europas.",
+          "english": "Yes, Hamburg has one of the largest ports in Europe."
+        },
+        {
+          "speaker": "Tarek",
+          "german": "Wollen wir danach ein Fischbrötchen essen?",
+          "english": "Shall we eat a fish roll afterwards?"
+        }
+      ],
+      "questions": [
+        {
+          "question": "What is Hamburg famous for here?",
+          "options": [
+            "Its mountains",
+            "Its large port",
+            "Its desert"
+          ],
+          "correctIndex": 1,
+          "explanation": "Ina mentions 'einen der größten Häfen Europas'."
+        }
+      ]
+    },
+    {
+      "id": "story_imm_2",
+      "unitId": "unit_3",
+      "packId": "pack_immersion_media",
+      "titleGerman": "Sachertorte in Wien",
+      "titleEnglish": "Sachertorte in Vienna",
+      "setting": "Afternoon cake break near Stephansdom",
+      "xpReward": 25,
+      "lines": [
+        {
+          "speaker": "Sophie",
+          "german": "Grüß Gott! Gibt es noch Sachertorte?",
+          "english": "Hello! Is there still Sachertorte?"
+        },
+        {
+          "speaker": "Kellner",
+          "german": "Selbstverständlich — mit oder ohne Schlagobers?",
+          "english": "Of course — with or without whipped cream?",
+          "grammarNote": "Austrian 'Schlagobers' = German 'Sahne'."
+        },
+        {
+          "speaker": "Sophie",
+          "german": "Mit Schlagobers, bitte!",
+          "english": "With whipped cream, please!"
+        }
+      ],
+      "questions": [
+        {
+          "question": "What does Austrian 'Schlagobers' mean?",
+          "options": [
+            "Sugar",
+            "Whipped cream",
+            "Lemon"
+          ],
+          "correctIndex": 1,
+          "explanation": "Whipped cream is called Schlagobers in Austria."
+        }
+      ]
+    },
+    {
+      "id": "story_imm_3",
+      "unitId": "unit_5",
+      "packId": "pack_immersion_media",
+      "titleGerman": "Wandern im Schwarzwald",
+      "titleEnglish": "Hiking in the Black Forest",
+      "setting": "A sunny trail outside Freiburg",
+      "xpReward": 30,
+      "lines": [
+        {
+          "speaker": "Ben",
+          "german": "Heute scheint die Sonne — perfektes Wanderwetter!",
+          "english": "Today the sun shines — perfect hiking weather!"
+        },
+        {
+          "speaker": "Maya",
+          "german": "Der Weg ist zwar steil, aber die Aussicht lohnt sich.",
+          "english": "The path is steep, but the view is worth it."
+        },
+        {
+          "speaker": "Ben",
+          "german": "Oben machen wir Pause und essen Käsebrot.",
+          "english": "At the top we take a break and eat cheese bread."
+        }
+      ],
+      "questions": [
+        {
+          "question": "What will they eat at the top?",
+          "options": [
+            "Cake",
+            "Cheese bread",
+            "Soup"
+          ],
+          "correctIndex": 1,
+          "explanation": "Ben says 'essen Käsebrot'."
+        }
+      ]
+    },
+    {
+      "id": "story_imm_4",
+      "unitId": "unit_14",
+      "packId": "pack_immersion_media",
+      "titleGerman": "Mit der Tram durch Zürich",
+      "titleEnglish": "By Tram Through Zurich",
+      "setting": "Riding Tram 11 along Bahnhofstrasse toward Lake Zurich",
+      "xpReward": 30,
+      "lines": [
+        {
+          "speaker": "Reto",
+          "german": "Steig hier ein! Die Tram fährt direkt zum See.",
+          "english": "Get on here! The tram goes straight to the lake."
+        },
+        {
+          "speaker": "Nadia",
+          "german": "Die Berge hinter dem See sehen fantastisch aus.",
+          "english": "The mountains behind the lake look fantastic.",
+          "grammarNote": "hinter dem See = dative location."
+        },
+        {
+          "speaker": "Reto",
+          "german": "Bei klarem Himmel sieht man sogar Schnee im Sommer.",
+          "english": "With clear skies you can even see snow in summer."
+        }
+      ],
+      "questions": [
+        {
+          "question": "Where does the tram go?",
+          "options": [
+            "To the airport",
+            "Directly to the lake",
+            "To Munich"
+          ],
+          "correctIndex": 1,
+          "explanation": "Reto says 'direkt zum See'."
+        }
+      ]
+    }
+  ],
+  "radioEpisodes": [
+    {
+      "id": "radio_imm_1",
+      "unitId": "unit_1",
+      "packId": "pack_immersion_media",
+      "titleGerman": "Grüße in D-A-CH",
+      "titleEnglish": "Greetings Across D-A-CH",
+      "hostName": "Mila",
+      "topic": "Regional German",
+      "cefrLevel": "A1_INTRO",
+      "estimatedMinutes": 3,
+      "xpReward": 25,
+      "lines": [
+        {
+          "speaker": "Mila",
+          "isHost": true,
+          "german": "Wusstet ihr, dass man nicht überall einfach Hallo sagt?",
+          "english": "Did you know people don't just say Hallo everywhere?",
+          "focusNote": null
+        },
+        {
+          "speaker": "Lukas",
+          "isHost": false,
+          "german": "In Hamburg hört man oft Moin — sogar am Abend!",
+          "english": "In Hamburg you often hear Moin — even in the evening!",
+          "focusNote": null
+        },
+        {
+          "speaker": "Eva",
+          "isHost": false,
+          "german": "In München und Wien sagt man Servus oder Grüß Gott.",
+          "english": "In Munich and Vienna people say Servus or Grüß Gott.",
+          "focusNote": null
+        },
+        {
+          "speaker": "Reto",
+          "isHost": false,
+          "german": "Und in Zürich begrüßen wir uns mit Grüezi!",
+          "english": "And in Zurich we greet each other with Grüezi!",
+          "focusNote": null
+        }
+      ],
+      "checkpoints": [
+        {
+          "question": "Where do people commonly say 'Grüezi'?",
+          "options": [
+            "Hamburg",
+            "Zurich",
+            "Berlin"
+          ],
+          "correctIndex": 1,
+          "explanation": "Reto mentions Zurich."
+        }
+      ]
+    },
+    {
+      "id": "radio_imm_2",
+      "unitId": "unit_3",
+      "packId": "pack_immersion_media",
+      "titleGerman": "Wiener Kaffeehauskultur",
+      "titleEnglish": "Viennese Coffeehouse Culture",
+      "hostName": "Mila",
+      "topic": "Culture & Ordering",
+      "cefrLevel": "A1",
+      "estimatedMinutes": 3,
+      "xpReward": 25,
+      "lines": [
+        {
+          "speaker": "Mila",
+          "isHost": true,
+          "german": "In Wien bestellt man selten einfach nur 'einen Kaffee'.",
+          "english": "In Vienna you rarely order just 'a coffee'.",
+          "focusNote": null
+        },
+        {
+          "speaker": "Kellner",
+          "isHost": false,
+          "german": "Eine Melange oder ein Verlängerter, bitte?",
+          "english": "A Melange or a Verlängerter, please?",
+          "focusNote": null
+        },
+        {
+          "speaker": "Mila",
+          "isHost": true,
+          "german": "Eine Melange ist ähnlich wie ein Cappuccino — mit viel Milchschaum!",
+          "english": "A Melange is similar to a cappuccino — with lots of milk foam!",
+          "focusNote": null
+        }
+      ],
+      "checkpoints": [
+        {
+          "question": "What is a Viennese Melange similar to?",
+          "options": [
+            "Espresso",
+            "Cappuccino",
+            "Iced tea"
+          ],
+          "correctIndex": 1,
+          "explanation": "Mila compares it to a cappuccino."
+        }
+      ]
+    },
+    {
+      "id": "radio_imm_3",
+      "unitId": "unit_6",
+      "packId": "pack_immersion_media",
+      "titleGerman": "Pünktlichkeit & Termine",
+      "titleEnglish": "Punctuality & Appointments",
+      "hostName": "Tobias",
+      "topic": "Daily Culture",
+      "cefrLevel": "A1_A2_BRIDGE",
+      "estimatedMinutes": 4,
+      "xpReward": 30,
+      "lines": [
+        {
+          "speaker": "Tobias",
+          "isHost": true,
+          "german": "Ein kleiner Kultur-Tipp: In Deutschland plant man Termine gern genau.",
+          "english": "A quick culture tip: In Germany people like planning appointments precisely.",
+          "focusNote": null
+        },
+        {
+          "speaker": "Hanna",
+          "isHost": false,
+          "german": "Fünf Minuten vor dem Termin da zu sein gilt als ideal!",
+          "english": "Arriving five minutes before the appointment is considered ideal!",
+          "focusNote": null
+        },
+        {
+          "speaker": "Tobias",
+          "isHost": true,
+          "german": "Und wenn der Bus Verspätung hat, schreib einfach kurz Bescheid.",
+          "english": "And if the bus is late, just send a quick note.",
+          "focusNote": null
+        }
+      ],
+      "checkpoints": [
+        {
+          "question": "What arrival time is considered ideal?",
+          "options": [
+            "15 minutes late",
+            "5 minutes early",
+            "1 hour early"
+          ],
+          "correctIndex": 1,
+          "explanation": "Hanna says 'Fünf Minuten vor dem Termin'."
+        }
+      ]
+    },
+    {
+      "id": "radio_imm_4",
+      "unitId": "unit_16",
+      "packId": "pack_immersion_media",
+      "titleGerman": "Fahrradstädte in Europa",
+      "titleEnglish": "Bike Cities in Europe",
+      "hostName": "Tobias",
+      "topic": "Sustainability & Culture",
+      "cefrLevel": "B1",
+      "estimatedMinutes": 4,
+      "xpReward": 35,
+      "lines": [
+        {
+          "speaker": "Tobias",
+          "isHost": true,
+          "german": "Städte wie Münster, Freiburg und Basel setzen stark aufs Fahrrad.",
+          "english": "Cities like Münster, Freiburg and Basel rely heavily on cycling.",
+          "focusNote": null
+        },
+        {
+          "speaker": "Expertin",
+          "isHost": false,
+          "german": "Gute Radwege sorgen dafür, dass mehr Menschen das Auto stehen lassen.",
+          "english": "Good bike lanes ensure more people leave the car at home.",
+          "focusNote": null
+        }
+      ],
+      "checkpoints": [
+        {
+          "question": "Which German city is highlighted as bicycle-friendly?",
+          "options": [
+            "Münster",
+            "Frankfurt",
+            "Essen"
+          ],
+          "correctIndex": 0,
+          "explanation": "Tobias mentions Münster, Freiburg, and Basel."
+        }
+      ]
+    }
+  ],
+  "videoLessons": [
+    {
+      "id": "video_imm_berlin_art",
+      "unitId": "unit_1",
+      "packId": "pack_immersion_media",
+      "titleGerman": "Straßenkunst in Berlin",
+      "titleEnglish": "Street Art in Berlin",
+      "city": "Berlin",
+      "cefrLevel": "A1",
+      "durationSeconds": 12,
+      "assetVideoFile": "vid_berlin_street_art.mp4",
+      "accentColorKey": "forest",
+      "xpReward": 30,
+      "cues": [
+        {
+          "startMs": 0,
+          "endMs": 4000,
+          "speaker": "Guide",
+          "german": "Hier in Berlin sieht man überall bunte Kunst.",
+          "english": "Here in Berlin you see colorful art everywhere.",
+          "ipa": "[ˈyːbɐʔal ˈbʊntə kʊnst]",
+          "keyVocabNote": "überall = everywhere"
+        },
+        {
+          "startMs": 4000,
+          "endMs": 8000,
+          "speaker": "Guide",
+          "german": "Die Mauern erzählen viele Geschichten.",
+          "english": "The walls tell many stories.",
+          "ipa": "[ɛɐ̯ˈtsɛːlən ˈfiːlə ɡəˈʃɪçtn̩]",
+          "keyVocabNote": "erzählen = to tell"
+        },
+        {
+          "startMs": 8000,
+          "endMs": 12000,
+          "speaker": "Guide",
+          "german": "Fotografieren ist natürlich erlaubt!",
+          "english": "Taking photos is of course allowed!",
+          "ipa": "[naˈtyːɐ̯lɪç ɛɐ̯ˈlaʊ̯pt]",
+          "keyVocabNote": "erlaubt = permitted"
+        }
+      ],
+      "checkpoints": [
+        {
+          "triggerMs": 8000,
+          "question": "What does 'überall' mean?",
+          "options": [
+            "Nowhere",
+            "Everywhere",
+            "Sometimes"
+          ],
+          "correctIndex": 1,
+          "explanation": "überall = everywhere."
+        }
+      ]
+    },
+    {
+      "id": "video_imm_vienna_cafe",
+      "unitId": "unit_3",
+      "packId": "pack_immersion_media",
+      "titleGerman": "Kaffeehaus in Wien",
+      "titleEnglish": "Coffeehouse in Vienna",
+      "city": "Vienna",
+      "cefrLevel": "A1_A2_BRIDGE",
+      "durationSeconds": 12,
+      "assetVideoFile": "vid_vienna_coffeehouse.mp4",
+      "accentColorKey": "amber",
+      "xpReward": 30,
+      "cues": [
+        {
+          "startMs": 0,
+          "endMs": 4000,
+          "speaker": "Ober",
+          "german": "Grüß Gott! Eine Melange oder einen Verlängerten?",
+          "english": "Hello! A Melange or a Verlängerter?",
+          "ipa": "[ɡʁyːs ɡɔt ˈaɪ̯nə meˈlɑ̃ːʒ]",
+          "keyVocabNote": "Austrian greeting"
+        },
+        {
+          "startMs": 4000,
+          "endMs": 8000,
+          "speaker": "Gast",
+          "german": "Eine Melange und ein Glas Wasser, bitte.",
+          "english": "A Melange and a glass of water, please.",
+          "ipa": "[aɪ̯n ɡlaːs ˈvasɐ ˈbɪtə]",
+          "keyVocabNote": "Classic Vienna pairing"
+        },
+        {
+          "startMs": 8000,
+          "endMs": 12000,
+          "speaker": "Ober",
+          "german": "Kommt gleich — genießen Sie die Zeitung!",
+          "english": "Coming right up — enjoy the newspaper!",
+          "ipa": "[ɡəˈniːsn̩ ziː diː ˈtsaɪ̯tʊŋ]",
+          "keyVocabNote": "Relaxed pace"
+        }
+      ],
+      "checkpoints": [
+        {
+          "triggerMs": 8000,
+          "question": "What greeting is typical in Vienna?",
+          "options": [
+            "Moin!",
+            "Grüß Gott!",
+            "Grüezi!"
+          ],
+          "correctIndex": 1,
+          "explanation": "Grüß Gott is classic in Austria and Bavaria."
+        }
+      ]
+    },
+    {
+      "id": "video_imm_alps_train",
+      "unitId": "unit_10",
+      "packId": "pack_immersion_media",
+      "titleGerman": "Mit dem Zug durch die Alpen",
+      "titleEnglish": "By Train Through the Alps",
+      "city": "Zurich–Innsbruck",
+      "cefrLevel": "A2",
+      "durationSeconds": 12,
+      "assetVideoFile": "vid_alps_train.mp4",
+      "accentColorKey": "teal",
+      "xpReward": 35,
+      "cues": [
+        {
+          "startMs": 0,
+          "endMs": 4000,
+          "speaker": "Erzähler",
+          "german": "Der Zug fährt hoch durch die verschneiten Berge.",
+          "english": "The train travels high through the snowy mountains.",
+          "ipa": "[dʊʁç diː fɛɐ̯ˈʃnaɪ̯tn̩ ˈbɛʁɡə]",
+          "keyVocabNote": "durch + Accusative"
+        },
+        {
+          "startMs": 4000,
+          "endMs": 8000,
+          "speaker": "Erzähler",
+          "german": "Rechts liegt ein klarer blauer Bergsee.",
+          "english": "On the right lies a clear blue mountain lake.",
+          "ipa": "[ˈklaːʁɐ ˈblaʊ̯ɐ ˈbɛʁkzeː]",
+          "keyVocabNote": "Wo? -> static verb liegt"
+        },
+        {
+          "startMs": 8000,
+          "endMs": 12000,
+          "speaker": "Erzähler",
+          "german": "Eine unvergessliche Fahrt für jeden Reisenden!",
+          "english": "An unforgettable journey for every traveler!",
+          "ipa": "[ˈʊnfɛɐ̯ˌɡɛslɪçə faːɐ̯t]",
+          "keyVocabNote": "Compound adjective"
+        }
+      ],
+      "checkpoints": [
+        {
+          "triggerMs": 8000,
+          "question": "Which case follows 'durch'?",
+          "options": [
+            "Dative",
+            "Accusative",
+            "Genitive"
+          ],
+          "correctIndex": 1,
+          "explanation": "durch is always an accusative preposition."
+        }
+      ]
+    }
+  ]
+}

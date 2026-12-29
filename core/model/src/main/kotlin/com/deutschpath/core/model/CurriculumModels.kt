@@ -7,6 +7,10 @@ enum class CefrLevel(val code: String, val label: String) {
     A1_INTRO("A1.1", "Rookie · A1 Intro"),
     A1("A1.2", "Explorer · A1"),
     A1_A2_BRIDGE("A1–A2", "Traveler · A1–A2 Bridge"),
+    A2("A2", "Navigator · A2 Core"),
+    B1("B1", "Champion · B1 Intermediate"),
+    B2("B2", "Vanguard · B2 Upper-Int"),
+    C1("C1", "Master · C1 Fluency"),
 }
 
 @Serializable
@@ -50,6 +54,9 @@ data class LearningUnit(
     val lessons: List<Lesson> = emptyList(),
     val hasGuidebook: Boolean = true,
     val storyId: String? = null,
+    val radioId: String? = null,
+    val videoId: String? = null,
+    val roleplayId: String? = null,
 )
 
 @Serializable
@@ -129,6 +136,7 @@ data class ComprehensionQuestion(
 data class StoryDialogue(
     val id: String,
     val unitId: String,
+    val packId: String = "pack_a1_core",
     val titleGerman: String,
     val titleEnglish: String,
     val setting: String,

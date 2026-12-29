@@ -42,6 +42,18 @@ interface CurriculumDao {
     @Query("SELECT * FROM stories WHERE id = :storyId")
     fun observeStory(storyId: String): Flow<StoryEntity?>
 
+    @Query("SELECT * FROM radio_episodes ORDER BY id ASC")
+    fun observeRadioEpisodes(): Flow<List<RadioEpisodeEntity>>
+
+    @Query("SELECT * FROM radio_episodes WHERE id = :episodeId")
+    fun observeRadioEpisode(episodeId: String): Flow<RadioEpisodeEntity?>
+
+    @Query("SELECT * FROM video_lessons ORDER BY id ASC")
+    fun observeVideoLessons(): Flow<List<VideoLessonEntity>>
+
+    @Query("SELECT * FROM video_lessons WHERE id = :videoId")
+    fun observeVideoLesson(videoId: String): Flow<VideoLessonEntity?>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSections(items: List<SectionEntity>)
 
@@ -61,10 +73,25 @@ interface CurriculumDao {
     suspend fun upsertStories(items: List<StoryEntity>)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRadioEpisodes(items: List<RadioEpisodeEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertVideoLessons(items: List<VideoLessonEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertVocabulary(items: List<VocabEntity>)
 
     @Query("DELETE FROM units WHERE packId = :packId")
     suspend fun deleteUnitsByPack(packId: String)
+
+    @Query("DELETE FROM stories WHERE packId = :packId")
+    suspend fun deleteStoriesByPack(packId: String)
+
+    @Query("DELETE FROM radio_episodes WHERE packId = :packId")
+    suspend fun deleteRadioByPack(packId: String)
+
+    @Query("DELETE FROM video_lessons WHERE packId = :packId")
+    suspend fun deleteVideosByPack(packId: String)
 
     @Query("DELETE FROM sections WHERE id NOT IN (SELECT DISTINCT sectionId FROM units)")
     suspend fun deleteOrphanSections()
@@ -81,9 +108,6 @@ interface CurriculumDao {
     @Query("DELETE FROM grammar_guides WHERE unitId NOT IN (SELECT id FROM units)")
     suspend fun deleteOrphanGrammarGuides()
 
-    @Query("DELETE FROM stories WHERE unitId NOT IN (SELECT id FROM units)")
-    suspend fun deleteOrphanStories()
-
     @Transaction
     suspend fun replacePackContent(
         packId: String,
@@ -94,26 +118,32 @@ interface CurriculumDao {
         vocabulary: List<VocabEntity>,
         grammarGuides: List<GrammarGuideEntity>,
         stories: List<StoryEntity>,
+        radioEpisodes: List<RadioEpisodeEntity> = emptyList(),
+        videoLessons: List<VideoLessonEntity> = emptyList(),
     ) {
         removePackContent(packId)
-        upsertSections(sections)
-        upsertUnits(units)
-        upsertLessons(lessons)
-        upsertExercises(exercises)
-        upsertVocabulary(vocabulary)
-        upsertGrammarGuides(grammarGuides)
-        upsertStories(stories)
+        if (sections.isNotEmpty()) upsertSections(sections)
+        if (units.isNotEmpty()) upsertUnits(units)
+        if (lessons.isNotEmpty()) upsertLessons(lessons)
+        if (exercises.isNotEmpty()) upsertExercises(exercises)
+        if (vocabulary.isNotEmpty()) upsertVocabulary(vocabulary)
+        if (grammarGuides.isNotEmpty()) upsertGrammarGuides(grammarGuides)
+        if (stories.isNotEmpty()) upsertStories(stories)
+        if (radioEpisodes.isNotEmpty()) upsertRadioEpisodes(radioEpisodes)
+        if (videoLessons.isNotEmpty()) upsertVideoLessons(videoLessons)
     }
 
     @Transaction
     suspend fun removePackContent(packId: String) {
         deleteUnitsByPack(packId)
+        deleteStoriesByPack(packId)
+        deleteRadioByPack(packId)
+        deleteVideosByPack(packId)
         deleteOrphanSections()
         deleteOrphanLessons()
         deleteOrphanExercises()
         deleteOrphanVocabulary()
         deleteOrphanGrammarGuides()
-        deleteOrphanStories()
     }
 }
 
@@ -232,6 +262,63 @@ interface ProgressDao {
 
     @Query("DELETE FROM story_completions")
     suspend fun clearStoryCompletions()
+
+    @Query("SELECT episodeId FROM radio_completions")
+    fun observeCompletedRadioIds(): Flow<List<String>>
+
+    @Query("SELECT * FROM radio_completions")
+    suspend fun getRadioCompletionsOnce(): List<RadioCompletionEntity>
+
+    @Query("SELECT * FROM radio_completions WHERE episodeId = :episodeId")
+    suspend fun getRadioCompletion(episodeId: String): RadioCompletionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRadioCompletion(entity: RadioCompletionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRadioCompletions(items: List<RadioCompletionEntity>)
+
+    @Query("DELETE FROM radio_completions")
+    suspend fun clearRadioCompletions()
+
+    @Query("SELECT videoId FROM video_completions")
+    fun observeCompletedVideoIds(): Flow<List<String>>
+
+    @Query("SELECT * FROM video_completions")
+    suspend fun getVideoCompletionsOnce(): List<VideoCompletionEntity>
+
+    @Query("SELECT * FROM video_completions WHERE videoId = :videoId")
+    suspend fun getVideoCompletion(videoId: String): VideoCompletionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertVideoCompletion(entity: VideoCompletionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertVideoCompletions(items: List<VideoCompletionEntity>)
+
+    @Query("DELETE FROM video_completions")
+    suspend fun clearVideoCompletions()
+
+    @Query("SELECT questId FROM quest_claims WHERE epochDay = :epochDay")
+    fun observeClaimedQuestIds(epochDay: Long): Flow<List<String>>
+
+    @Query("SELECT questId FROM quest_claims")
+    fun observeAllClaimedQuestIds(): Flow<List<String>>
+
+    @Query("SELECT * FROM quest_claims")
+    suspend fun getQuestClaimsOnce(): List<QuestClaimEntity>
+
+    @Query("SELECT * FROM quest_claims WHERE questId = :questId")
+    suspend fun getQuestClaim(questId: String): QuestClaimEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertQuestClaimIgnore(entity: QuestClaimEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertQuestClaims(items: List<QuestClaimEntity>)
+
+    @Query("DELETE FROM quest_claims")
+    suspend fun clearQuestClaims()
 }
 
 @Dao

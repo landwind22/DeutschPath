@@ -8,6 +8,9 @@ data class DeutschPathBackup(
     val exportedAtEpochMs: Long,
     val completedLessonIds: List<String>,
     val completedStoryIds: List<String> = emptyList(),
+    val completedRadioIds: List<String> = emptyList(),
+    val completedVideoIds: List<String> = emptyList(),
+    val claimedQuestIds: List<String> = emptyList(),
     val lessonBestScores: Map<String, Int>,
     val dailyActivities: List<DailyActivity>,
     val srsCards: List<SrsCard>,
@@ -16,9 +19,10 @@ data class DeutschPathBackup(
     val preferences: UserPreferences,
     val bestSpeakingScore: Int = 0,
     val storiesCompleted: Int = 0,
+    val matchBlitzBestScore: Int = 0,
     val heartsRemaining: Int = 5,
 ) {
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 1
+        const val CURRENT_SCHEMA_VERSION = 2
     }
 }

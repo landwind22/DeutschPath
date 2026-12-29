@@ -1,0 +1,272 @@
+package com.deutschpath.core.domain.phonics
+
+import com.deutschpath.core.model.GrammaticalGender
+import com.deutschpath.core.model.VocabEntry
+
+data class AlphabetLetter(
+    val symbol: String,
+    val ipa: String,
+    val spokenName: String,
+    val ttsPrompt: String,
+    val englishTip: String,
+    val exampleWord: String,
+    val isUmlaut: Boolean = false,
+    val isSpecial: Boolean = false,
+)
+
+data class PhonicsSyllable(
+    val text: String,
+    val ipa: String,
+    val ttsPrompt: String = text,
+)
+
+data class PhonicsRuleModule(
+    val id: String,
+    val title: String,
+    val badge: String,
+    val summary: String,
+    val contrastTip: String,
+    val syllables: List<PhonicsSyllable>,
+)
+
+data class SyllableSelfTestItem(
+    val id: String,
+    val syllable: String,
+    val ipa: String,
+    val ttsPrompt: String,
+    val ruleHint: String,
+)
+
+data class PhonicsAnchorWord(
+    val id: String,
+    val german: String,
+    val article: GrammaticalGender,
+    val english: String,
+    val ipa: String,
+    val ruleSpotlight: String,
+    val exampleGerman: String,
+    val exampleEnglish: String,
+    val notes: String? = null,
+) {
+    val displayGerman: String
+        get() = if (article == GrammaticalGender.NONE) german else "${article.article} $german"
+
+    fun toVocabEntry(): VocabEntry = VocabEntry(
+        id = id,
+        unitId = ALPHABET_UNIT_ID,
+        german = german,
+        article = article,
+        english = english,
+        ipa = ipa,
+        partOfSpeech = "noun",
+        exampleGerman = exampleGerman,
+        exampleEnglish = exampleEnglish,
+        notes = notes ?: ruleSpotlight,
+    )
+}
+
+const val ALPHABET_UNIT_ID = "alphabet_a1_1"
+
+object GermanAlphabetCurriculum {
+    val letters: List<AlphabetLetter> = listOf(
+        AlphabetLetter("A", "[aː]", "A", "A", "Like 'a' in 'father', open and clear.", "das Auto"),
+        AlphabetLetter("B", "[beː]", "Be", "Be", "Like English 'b', sounds like 'p' at the end of a word.", "das Buch"),
+        AlphabetLetter("C", "[tseː]", "Ce", "Ce", "Named 'tsay'. Often appears in 'ch', 'ck', or 'sch'.", "das Café"),
+        AlphabetLetter("D", "[deː]", "De", "De", "Like English 'd', hardens to 't' at the end of a word.", "die Dusche"),
+        AlphabetLetter("E", "[eː]", "E", "E", "Like 'ay' in 'say' without the glide, never English 'ee'.", "das Eis"),
+        AlphabetLetter("F", "[ɛf]", "Eff", "Eff", "Same crisp 'f' sound as in English.", "der Finger"),
+        AlphabetLetter("G", "[ɡeː]", "Ge", "Ge", "Always a hard 'g' as in 'go'.", "der Gürtel"),
+        AlphabetLetter("H", "[haː]", "Ha", "Ha", "Aspirated at the start of syllables; silent when lengthening a vowel.", "das Handy"),
+        AlphabetLetter("I", "[iː]", "I", "I", "Like 'ee' in 'see', never English 'eye'.", "ich"),
+        AlphabetLetter("J", "[jɔt]", "Jott", "Jott", "Named 'yot'. Pronounced like English 'y' in 'yes'.", "die Jacke"),
+        AlphabetLetter("K", "[kaː]", "Ka", "Ka", "Crisp 'k' sound as in English 'kite'.", "der Käse"),
+        AlphabetLetter("L", "[ɛl]", "Ell", "Ell", "Light, forward 'l' made right behind the top teeth.", "der Löffel"),
+        AlphabetLetter("M", "[ɛm]", "Emm", "Emm", "Same 'm' sound as in English.", "der Mund"),
+        AlphabetLetter("N", "[ɛn]", "Enn", "Enn", "Same 'n' sound as in English.", "nie"),
+        AlphabetLetter("O", "[oː]", "O", "O", "Pure rounded 'o' without gliding toward 'w'.", "oben"),
+        AlphabetLetter("P", "[peː]", "Pe", "Pe", "Crisp 'p' sound; combines in 'pf'.", "das Papier"),
+        AlphabetLetter("Q", "[kuː]", "Ku", "Ku", "Always paired with 'u' and pronounced [kv], not English 'kw'.", "der Quark"),
+        AlphabetLetter("R", "[ɛʁ]", "Err", "Err", "Uvular 'r' in the back of the throat; softens to [ɐ] in final '-er'.", "der Regen"),
+        AlphabetLetter("S", "[ɛs]", "Ess", "Ess", "Z-like [z] before vowels, crisp [s] at the end, [ʃ] in initial 'sp'/'st'.", "sie"),
+        AlphabetLetter("T", "[teː]", "Te", "Te", "Crisp 't' sound as in English 'top'.", "der Tisch"),
+        AlphabetLetter("U", "[uː]", "U", "U", "Pure rounded 'oo' as in 'food'.", "das Buch"),
+        AlphabetLetter("V", "[faʊ̯]", "Vau", "Vau", "Named 'fow'. Almost always pronounced like 'f' in native German words.", "viele"),
+        AlphabetLetter("W", "[veː]", "We", "We", "Named 'vay'. Pronounced like English 'v' in 'van'.", "wir"),
+        AlphabetLetter("X", "[ɪks]", "Ix", "Ix", "Always pronounced [ks] like 'ks' in 'books'.", "das Taxi"),
+        AlphabetLetter("Y", "[ˈʏpsilɔn]", "Ypsilon", "Ypsilon", "Usually sounds like German 'ü' [y] or English 'y' in loanwords.", "das System"),
+        AlphabetLetter("Z", "[tsɛt]", "Zett", "Zett", "Always pronounced [ts] like 'ts' in 'cats'.", "der Zug"),
+        AlphabetLetter("ß", "[ɛsˈtsɛt]", "Eszett", "Eszett", "Sharp 's' after a long vowel or diphthong (never at word start).", "der Fuß", isSpecial = true),
+        AlphabetLetter("Ä", "[ɛː]", "Ä", "Ä", "Open 'eh' sound, similar to 'e' in 'bed' held longer.", "der Käse", isUmlaut = true),
+        AlphabetLetter("Ö", "[øː]", "Ö", "Ö", "Say 'ay'/'e' while keeping your lips tightly rounded like 'o'.", "der Löffel", isUmlaut = true),
+        AlphabetLetter("Ü", "[yː]", "Ü", "Ü", "Say 'ee' while keeping your lips tightly rounded like 'oo'.", "der Gürtel", isUmlaut = true),
+    )
+
+    val ruleModules: List<PhonicsRuleModule> = listOf(
+        PhonicsRuleModule(
+            id = "rule_umlaute",
+            title = "Die Umlaute (ä / ö / ü)",
+            badge = "Vowels",
+            summary = "Two dots over A, O, or U shift the tongue forward while keeping vowel lip shape distinctive.",
+            contrastTip = "Hold 'e' and round lips for ö; hold 'ee' and round lips for ü.",
+            syllables = listOf(
+                PhonicsSyllable("tä", "[tɛː]"),
+                PhonicsSyllable("tö", "[tøː]"),
+                PhonicsSyllable("tü", "[tyː]"),
+                PhonicsSyllable("mä", "[mɛː]"),
+                PhonicsSyllable("mö", "[møː]"),
+                PhonicsSyllable("mü", "[myː]"),
+                PhonicsSyllable("rä", "[ʁɛː]"),
+                PhonicsSyllable("rö", "[ʁøː]"),
+                PhonicsSyllable("rü", "[ʁyː]"),
+            ),
+        ),
+        PhonicsRuleModule(
+            id = "rule_doppellaute",
+            title = "Die Doppellaute (au / eu / äu / ei / ie)",
+            badge = "Diphthongs",
+            summary = "German vowel pairs follow fixed, reliable sounds: 'au' = [aʊ̯], 'eu' & 'äu' = [ɔɪ̯], 'ei' = [aɪ̯], 'ie' = long [iː].",
+            contrastTip = "'eu' and 'äu' sound identical (like 'oy' in 'boy'). Never confuse 'ei' ('eye') with 'ie' ('ee').",
+            syllables = listOf(
+                PhonicsSyllable("mau", "[maʊ̯]"),
+                PhonicsSyllable("sau", "[zaʊ̯]"),
+                PhonicsSyllable("fau", "[faʊ̯]"),
+                PhonicsSyllable("hau", "[haʊ̯]"),
+                PhonicsSyllable("meu", "[mɔɪ̯]"),
+                PhonicsSyllable("seu", "[zɔɪ̯]"),
+                PhonicsSyllable("feu", "[fɔɪ̯]"),
+                PhonicsSyllable("heu", "[hɔɪ̯]"),
+                PhonicsSyllable("mäu", "[mɔɪ̯]"),
+                PhonicsSyllable("säu", "[zɔɪ̯]"),
+                PhonicsSyllable("fäu", "[fɔɪ̯]"),
+                PhonicsSyllable("häu", "[hɔɪ̯]"),
+                PhonicsSyllable("mei", "[maɪ̯]"),
+                PhonicsSyllable("sei", "[zaɪ̯]"),
+                PhonicsSyllable("fei", "[faɪ̯]"),
+                PhonicsSyllable("hei", "[haɪ̯]"),
+                PhonicsSyllable("mie", "[miː]"),
+                PhonicsSyllable("sie", "[ziː]"),
+                PhonicsSyllable("fie", "[fiː]"),
+                PhonicsSyllable("hie", "[hiː]"),
+            ),
+        ),
+        PhonicsRuleModule(
+            id = "rule_sch_sp_st",
+            title = "sch / sp / st → [ʃ]",
+            badge = "Clusters",
+            summary = "'sch' is always [ʃ] ('sh'). At the start of a word or stem, 'sp' sounds like [ʃp] and 'st' sounds like [ʃt].",
+            contrastTip = "Say 'sh-t' for Stuhl and 'sh-p' for sprechen, never English 'st' or 'sp'.",
+            syllables = listOf(
+                PhonicsSyllable("scha", "[ʃa]"),
+                PhonicsSyllable("schu", "[ʃu]"),
+                PhonicsSyllable("schi", "[ʃi]"),
+                PhonicsSyllable("spa", "[ʃpa]"),
+                PhonicsSyllable("spu", "[ʃpu]"),
+                PhonicsSyllable("spi", "[ʃpi]"),
+                PhonicsSyllable("sta", "[ʃta]"),
+                PhonicsSyllable("stu", "[ʃtu]"),
+                PhonicsSyllable("sti", "[ʃti]"),
+            ),
+        ),
+        PhonicsRuleModule(
+            id = "rule_ch",
+            title = "ch: Ich-Laut [ç] vs. Ach-Laut [x]",
+            badge = "Consonants",
+            summary = "After front vowels (e, i, ä, ö, ü, eu, ei) 'ch' is a soft palatal [ç]. After back vowels (a, o, u, au) it is a deeper [x].",
+            contrastTip = "Light front vowel → soft hiss (Milch). Dark back vowel → throaty friction (Buch).",
+            syllables = listOf(
+                PhonicsSyllable("ech", "[ɛç]"),
+                PhonicsSyllable("ich", "[ɪç]"),
+                PhonicsSyllable("äch", "[ɛç]"),
+                PhonicsSyllable("öch", "[œç]"),
+                PhonicsSyllable("üch", "[ʏç]"),
+                PhonicsSyllable("euch", "[ɔɪ̯ç]"),
+                PhonicsSyllable("eich", "[aɪ̯ç]"),
+                PhonicsSyllable("ach", "[ax]"),
+                PhonicsSyllable("och", "[ɔx]"),
+                PhonicsSyllable("uch", "[ʊx]"),
+                PhonicsSyllable("auch", "[aʊ̯x]"),
+            ),
+        ),
+        PhonicsRuleModule(
+            id = "rule_special",
+            title = "Special Letters & Position Rules",
+            badge = "Rules",
+            summary = "x = [ks], unstressed final -er = [ɐ], final -d = [t] (devoicing), qu = [kv], ck = [k], pf = [pf], and z = [ts].",
+            contrastTip = "German final -d hardens to 't' (Mund → 'Munt'), and 'qu' uses a 'v' lip sound (Quark).",
+            syllables = listOf(
+                PhonicsSyllable("xa", "[ksa]"),
+                PhonicsSyllable("xi", "[ksi]"),
+                PhonicsSyllable("-er", "[ɐ]", "er"),
+                PhonicsSyllable("od", "[ɔt]"),
+                PhonicsSyllable("ud", "[ʊt]"),
+                PhonicsSyllable("qua", "[kva]"),
+                PhonicsSyllable("que", "[kve]"),
+                PhonicsSyllable("Zug", "[tsuːk]", "Zug"),
+                PhonicsSyllable("Apfel", "[ˈapfl̩]", "Apfel"),
+            ),
+        ),
+        PhonicsRuleModule(
+            id = "rule_sz_ss",
+            title = "Vowel Length: ß (Long) vs. ss (Short)",
+            badge = "Length",
+            summary = "The spelling tells you vowel length: vowels before 'ß' are held long, while vowels before 'ss' are clipped short.",
+            contrastTip = "Compare der Fuß [fuːs] (long 'oo' + ß) with der Fluss [flʊs] (short 'u' + ss).",
+            syllables = listOf(
+                PhonicsSyllable("aß", "[aːs]"),
+                PhonicsSyllable("äß", "[ɛːs]"),
+                PhonicsSyllable("oß", "[oːs]"),
+                PhonicsSyllable("uß", "[uːs]"),
+                PhonicsSyllable("ieß", "[iːs]"),
+                PhonicsSyllable("ass", "[as]"),
+                PhonicsSyllable("ess", "[ɛs]"),
+                PhonicsSyllable("oss", "[ɔs]"),
+                PhonicsSyllable("uss", "[ʊs]"),
+            ),
+        ),
+    )
+
+    val selfTestItems: List<SyllableSelfTestItem> = listOf(
+        SyllableSelfTestItem("st_01", "er", "[eːɐ̯]", "er", "Standalone 'er' is [eːɐ̯]; unstressed final '-er' softens to [ɐ]."),
+        SyllableSelfTestItem("st_02", "xa", "[ksa]", "xa", "x is always pronounced [ks]."),
+        SyllableSelfTestItem("st_03", "stu", "[ʃtu]", "stu", "Initial st is pronounced [ʃt] ('sh-t')."),
+        SyllableSelfTestItem("st_04", "meu", "[mɔɪ̯]", "meu", "eu sounds like 'oy' [ɔɪ̯]."),
+        SyllableSelfTestItem("st_05", "gö", "[ɡøː]", "gö", "Hard g followed by rounded umlaut ö."),
+        SyllableSelfTestItem("st_06", "qua", "[kva]", "qua", "qu is always pronounced [kv], not 'kw'."),
+        SyllableSelfTestItem("st_07", "uß", "[uːs]", "uß", "ß signals a long vowel [uː] before sharp s."),
+        SyllableSelfTestItem("st_08", "scha", "[ʃa]", "scha", "sch always makes a single [ʃ] sound."),
+        SyllableSelfTestItem("st_09", "ich", "[ɪç]", "ich", "Front vowel i triggers the soft Ich-Laut [ç]."),
+        SyllableSelfTestItem("st_10", "keu", "[kɔɪ̯]", "keu", "eu sounds like 'oy' [ɔɪ̯]."),
+        SyllableSelfTestItem("st_11", "ad", "[at]", "ad", "Final d devoices to [t] (Auslautverhärtung)."),
+        SyllableSelfTestItem("st_12", "ess", "[ɛs]", "ess", "Double ss signals a short, clipped vowel [ɛ]."),
+        SyllableSelfTestItem("st_13", "bei", "[baɪ̯]", "bei", "ei sounds like 'eye' [aɪ̯]."),
+        SyllableSelfTestItem("st_14", "tä", "[tɛː]", "tä", "ä produces an open 'eh' sound [ɛː]."),
+        SyllableSelfTestItem("st_15", "lau", "[laʊ̯]", "lau", "au sounds like 'ow' in 'now' [aʊ̯]."),
+        SyllableSelfTestItem("st_16", "ach", "[ax]", "ach", "Back vowel a triggers the deeper Ach-Laut [x]."),
+        SyllableSelfTestItem("st_17", "nie", "[niː]", "nie", "ie is a long [iː] ('ee') sound."),
+        SyllableSelfTestItem("st_18", "zü", "[tsyː]", "zü", "z = [ts] combined with rounded umlaut ü."),
+    )
+
+    val anchorWords: List<PhonicsAnchorWord> = listOf(
+        PhonicsAnchorWord("alpha_finger", "Finger", GrammaticalGender.DER, "finger", "[ˈfɪŋɐ]", "-er → [ɐ]", "Mein Finger tut weh.", "My finger hurts."),
+        PhonicsAnchorWord("alpha_buch", "Buch", GrammaticalGender.DAS, "book", "[buːx]", "u + ch → Ach-Laut [x]", "Das Buch ist sehr gut.", "The book is very good."),
+        PhonicsAnchorWord("alpha_fuss", "Fuß", GrammaticalGender.DER, "foot", "[fuːs]", "ß → long uː", "Mein rechter Fuß ist kalt.", "My right foot is cold."),
+        PhonicsAnchorWord("alpha_loeffel", "Löffel", GrammaticalGender.DER, "spoon", "[ˈlœfl̩]", "ö umlaut", "Ich brauche einen Löffel.", "I need a spoon."),
+        PhonicsAnchorWord("alpha_dusche", "Dusche", GrammaticalGender.DIE, "shower", "[ˈduːʃə]", "sch → [ʃ]", "Die Dusche ist warm.", "The shower is warm."),
+        PhonicsAnchorWord("alpha_milch", "Milch", GrammaticalGender.DIE, "milk", "[mɪlç]", "i + ch → Ich-Laut [ç]", "Kaffee mit Milch, bitte.", "Coffee with milk, please."),
+        PhonicsAnchorWord("alpha_handy", "Handy", GrammaticalGender.DAS, "cell phone", "[ˈhɛndi]", "False friend", "Wo ist mein Handy?", "Where is my cell phone?", "German loanword meaning mobile phone, not 'useful'."),
+        PhonicsAnchorWord("alpha_jacke", "Jacke", GrammaticalGender.DIE, "jacket", "[ˈjakə]", "ck → [k]", "Die Jacke ist neu.", "The jacket is new."),
+        PhonicsAnchorWord("alpha_eis", "Eis", GrammaticalGender.DAS, "ice / ice cream", "[aɪ̯s]", "ei → [aɪ̯]", "Ich möchte ein Eis.", "I would like an ice cream."),
+        PhonicsAnchorWord("alpha_kaese", "Käse", GrammaticalGender.DER, "cheese", "[ˈkɛːzə]", "ä umlaut", "Der Käse schmeckt gut.", "The cheese tastes good."),
+        PhonicsAnchorWord("alpha_zug", "Zug", GrammaticalGender.DER, "train", "[tsuːk]", "z → [ts]", "Der Zug kommt bald.", "The train arrives soon."),
+        PhonicsAnchorWord("alpha_auto", "Auto", GrammaticalGender.DAS, "car", "[ˈaʊ̯to]", "au → [aʊ̯]", "Das Auto ist schnell.", "The car is fast."),
+        PhonicsAnchorWord("alpha_apfel", "Apfel", GrammaticalGender.DER, "apple", "[ˈapfl̩]", "pf affricate", "Ich esse einen Apfel.", "I am eating an apple."),
+        PhonicsAnchorWord("alpha_mund", "Mund", GrammaticalGender.DER, "mouth", "[mʊnt]", "final -d → [t]", "Mach den Mund auf.", "Open your mouth."),
+        PhonicsAnchorWord("alpha_baeume", "Bäume", GrammaticalGender.DIE, "trees", "[ˈbɔɪ̯mə]", "äu → [ɔɪ̯]", "Die Bäume sind grün.", "The trees are green.", "Plural of der Baum."),
+        PhonicsAnchorWord("alpha_euro", "Euro", GrammaticalGender.DER, "euro", "[ˈɔɪ̯ʁo]", "eu → [ɔɪ̯]", "Das kostet zehn Euro.", "That costs ten euros."),
+        PhonicsAnchorWord("alpha_fluss", "Fluss", GrammaticalGender.DER, "river", "[flʊs]", "ss → short ʊ", "Der Fluss ist breit.", "The river is wide.", "Short vowel contrast to der Fuß."),
+        PhonicsAnchorWord("alpha_stuhl", "Stuhl", GrammaticalGender.DER, "chair", "[ʃtuːl]", "initial st → [ʃt]", "Der Stuhl ist frei.", "The chair is free."),
+        PhonicsAnchorWord("alpha_quark", "Quark", GrammaticalGender.DER, "quark / curd cheese", "[kvaʁk]", "qu → [kv]", "Wir kaufen frischen Quark.", "We are buying fresh quark."),
+        PhonicsAnchorWord("alpha_guertel", "Gürtel", GrammaticalGender.DER, "belt", "[ˈɡʏʁtl̩]", "ü umlaut", "Der Gürtel ist schwarz.", "The belt is black."),
+        PhonicsAnchorWord("alpha_schwein", "Schwein", GrammaticalGender.DAS, "pig", "[ʃvaɪ̯n]", "sch + ei", "Das Schwein ist rosa.", "The pig is pink."),
+    )
+}

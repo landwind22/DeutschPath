@@ -43,13 +43,17 @@ class DeutschPathEmulatorRegressionTest {
         verifyGuidebookFlow()
         verifyReviewDictionaryFlow()
         verifyStoryCompletionPersists()
-        verifyRoleplayMultiTurnFlow()
+        verifyRoleplayAndVoiceCallFlow()
+        verifyVideoRadioAndMatchBlitzFlows()
+        verifyAlphabetPhonicsLabFlow()
+        verifyMasteryLabFlow()
         verifyOptionalPackInstallAndRemove()
     }
 
     private fun verifyRoadmapAndLessonFlow() {
-        waitForText("Unit 1 · Hallo & Willkommen")
+        waitForText("DeutschPath")
         composeRule.onNodeWithText("DeutschPath").assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Unit 1 · Hallo & Willkommen"))
         composeRule.onNodeWithText("Section 1: Rookie", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Unit 1 · Hallo & Willkommen").assertIsDisplayed()
 
@@ -57,8 +61,11 @@ class DeutschPathEmulatorRegressionTest {
         if (firstRunNodes.isNotEmpty()) {
             composeRule.onAllNodesWithText("Start Lesson 1", substring = true).onFirst().performClick()
         } else {
-            composeRule.onNodeWithText("Unit 1 · Hallo & Willkommen").performClick()
-            waitForText("Hello & Introductions")
+            if (composeRule.onAllNodesWithText("Hello & Introductions").fetchSemanticsNodes().isEmpty()) {
+                composeRule.onNodeWithText("Unit 1 · Hallo & Willkommen").performClick()
+                waitForText("Hello & Introductions")
+            }
+            composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Hello & Introductions"))
             composeRule.onAllNodesWithText("Hello & Introductions").onFirst().performClick()
         }
         waitForText("1 of 5", substring = true)
@@ -73,6 +80,7 @@ class DeutschPathEmulatorRegressionTest {
         if (collapsedNodes.isNotEmpty()) {
             composeRule.onNodeWithContentDescription("Open guidebook for Greetings & First Steps").performClick()
         } else {
+            composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Guidebook"))
             composeRule.onNodeWithText("Guidebook").performClick()
         }
         waitForText("Learning Objectives")
@@ -130,7 +138,7 @@ class DeutschPathEmulatorRegressionTest {
         composeRule.onAllNodes(completedStoryMatcher).onFirst().assertIsDisplayed()
     }
 
-    private fun verifyRoleplayMultiTurnFlow() {
+    private fun verifyRoleplayAndVoiceCallFlow() {
         composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Im Café bestellen"))
         composeRule.onNodeWithText("Im Café bestellen").performClick()
         waitForText("Guten Tag! Was möchten Sie trinken?")
@@ -138,50 +146,158 @@ class DeutschPathEmulatorRegressionTest {
         waitForText("Sehr gern!", substring = true)
         composeRule.onNodeWithText("Haben Sie auch Kuchen?").performClick()
         waitForText("Apfelkuchen", substring = true)
+        composeRule.onNodeWithContentDescription("Switch to voice call").performClick()
+        waitForText("End Call")
+        composeRule.onNodeWithText("Switch to Chat").performClick()
+        waitForGone("End Call")
+        waitForText("Write in German...")
         composeRule.onNodeWithContentDescription("Back").performClick()
-        waitForGone("Guten Tag! Was möchten Sie trinken?")
+        waitForGone("Write in German...")
         waitForText("Im Café bestellen")
     }
 
+    private fun verifyVideoRadioAndMatchBlitzFlows() {
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Match Blitz (60s)"))
+        composeRule.onNodeWithText("Play Match Blitz").performClick()
+        waitForText("Finish")
+        composeRule.onNodeWithText("Finish").performClick()
+        waitForText("Zeit ist um!")
+        composeRule.onNodeWithText("Back to Practice").performClick()
+        waitForGone("Zeit ist um!")
+        waitForText("Match Blitz (60s)")
+
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Video Lessons (", substring = true))
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Hallo aus Berlin!"))
+        composeRule.onNodeWithText("Hallo aus Berlin!").performClick()
+        waitForText("Interactive Subtitles", substring = true)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText("0:12", substring = true).fetchSemanticsNodes().isNotEmpty() ||
+                composeRule.onAllNodesWithText("could not play", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue(composeRule.onAllNodesWithText("could not play", substring = true).fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        waitForGone("Interactive Subtitles", substring = true)
+        waitForText("Video Lessons (", substring = true)
+
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("DeutschRadio (", substring = true))
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Host:", substring = true))
+        composeRule.onAllNodesWithText("Host:", substring = true).onFirst().performClick()
+        waitForText("Play Show")
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        waitForGone("Play Show")
+        waitForText("DeutschRadio (", substring = true)
+    }
+
+    private fun verifyAlphabetPhonicsLabFlow() {
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Alphabet & Phonics Lab (A1.1)"))
+        composeRule.onNodeWithText("Open Alphabet Lab").performClick()
+        waitForText("Das Alphabet · Phonics Lab")
+        composeRule.onNodeWithText("Ä").performClick()
+        composeRule.onNodeWithText("Rules").performClick()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Ich-Laut", substring = true))
+        waitForText("Ich-Laut", substring = true)
+        composeRule.onNodeWithText("Test").performClick()
+        waitForText("1 / 18")
+        composeRule.onNodeWithText("Reveal & Listen").performClick()
+        waitForText("Got It")
+        composeRule.onNodeWithText("Words").performClick()
+        waitForText("Finger")
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        waitForGone("Das Alphabet · Phonics Lab")
+        waitForText("Practice Hub")
+    }
+
+    private fun verifyMasteryLabFlow() {
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Mastery & Fluency Lab (B2–C1)"))
+        composeRule.onNodeWithText("Open Mastery Lab").performClick()
+        waitForText("Mastery & Fluency Lab")
+        waitForText("bekommen", substring = true)
+        composeRule.onNodeWithText("Idioms").performClick()
+        waitForText("Alles klar!")
+        composeRule.onNodeWithText("Charts").performClick()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("1. Noun Gender Signals", substring = true))
+        waitForText("1. Noun Gender Signals", substring = true)
+        composeRule.onNodeWithText("90-Day").performClick()
+        waitForText("Reveal Answer")
+        composeRule.onNodeWithContentDescription("Back").performClick()
+        waitForGone("Mastery & Fluency Lab")
+        waitForText("Practice Hub")
+    }
+
     private fun verifyOptionalPackInstallAndRemove() {
-        val packTitle = "Traveler: A1–A2 Bridge (Unit 6)"
-        val removeDesc = "Remove $packTitle"
+        val bridgePackTitle = "Section 3: Traveler A1–A2 (Units 9–11)"
+        val bridgeInstallDesc = "Install $bridgePackTitle"
+        val bridgeRemoveDesc = "Remove $bridgePackTitle"
+        val immersionTitle = "Immersion Media Pack (Stories, Radio & Video)"
+        val immersionInstallDesc = "Install $immersionTitle"
+        val immersionRemoveDesc = "Remove $immersionTitle"
 
         composeRule.onNodeWithText("Profile").performClick()
         waitForText("Profile & Offline Lab")
         composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("6 GB RAM & On-Device AI Governor"))
         composeRule.onNodeWithText("6 GB RAM & On-Device AI Governor").assertIsDisplayed()
-        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(packTitle))
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(bridgePackTitle))
 
-        var installedByTest = false
+        var installedBridge = false
+        var installedImmersion = false
         var primaryFailure: Throwable? = null
         try {
-            if (composeRule.onAllNodesWithContentDescription(removeDesc).fetchSemanticsNodes().isEmpty()) {
-                composeRule.onAllNodesWithText("Install").onFirst().performClick()
-                installedByTest = true
-                composeRule.waitUntil(timeoutMillis = 20_000L) {
-                    composeRule.onAllNodesWithContentDescription(removeDesc).fetchSemanticsNodes().isNotEmpty()
+            if (composeRule.onAllNodesWithContentDescription(bridgeRemoveDesc).fetchSemanticsNodes().isEmpty()) {
+                composeRule.onNodeWithContentDescription(bridgeInstallDesc).performClick()
+                installedBridge = true
+                composeRule.waitUntil(timeoutMillis = 25_000L) {
+                    composeRule.onAllNodesWithContentDescription(bridgeRemoveDesc).fetchSemanticsNodes().isNotEmpty()
                 }
             }
+            composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(immersionTitle))
+            if (composeRule.onAllNodesWithContentDescription(immersionRemoveDesc).fetchSemanticsNodes().isEmpty()) {
+                composeRule.onNodeWithContentDescription(immersionInstallDesc).performClick()
+                installedImmersion = true
+                composeRule.waitUntil(timeoutMillis = 25_000L) {
+                    composeRule.onAllNodesWithContentDescription(immersionRemoveDesc).fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+            if (installedImmersion) {
+                composeRule.onNodeWithContentDescription(immersionRemoveDesc).performClick()
+                composeRule.waitUntil(timeoutMillis = 15_000L) {
+                    composeRule.onAllNodesWithContentDescription(immersionRemoveDesc).fetchSemanticsNodes().isEmpty()
+                }
+                installedImmersion = false
+            }
+
             composeRule.onNodeWithText("Path").performClick()
-            composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Unit 6", substring = true))
-            composeRule.onAllNodesWithText("Unit 6", substring = true).onFirst().assertIsDisplayed()
+            composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("DeutschPath"))
+            waitForText("DeutschPath")
+            composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Unit 1 · Hallo & Willkommen"))
+            composeRule.onNodeWithText("Unit 1 · Hallo & Willkommen").assertIsDisplayed()
+            composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Unit 9", substring = true))
+            composeRule.onAllNodesWithText("Unit 9", substring = true).onFirst().assertIsDisplayed()
         } catch (t: Throwable) {
             primaryFailure = t
             throw t
         } finally {
-            if (installedByTest) {
+            if (installedBridge || installedImmersion) {
                 try {
                     composeRule.onNodeWithText("Profile").performClick()
                     waitForText("Profile & Offline Lab")
-                    composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(packTitle))
-                    composeRule.waitUntil(timeoutMillis = 20_000L) {
-                        composeRule.onAllNodesWithContentDescription(removeDesc).fetchSemanticsNodes().isNotEmpty() ||
-                            composeRule.onAllNodesWithText("Install").fetchSemanticsNodes().isNotEmpty()
+                    if (installedImmersion) {
+                        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(immersionTitle))
+                        if (composeRule.onAllNodesWithContentDescription(immersionRemoveDesc).fetchSemanticsNodes().isNotEmpty()) {
+                            composeRule.onNodeWithContentDescription(immersionRemoveDesc).performClick()
+                        }
                     }
-                    if (composeRule.onAllNodesWithContentDescription(removeDesc).fetchSemanticsNodes().isNotEmpty()) {
-                        composeRule.onNodeWithContentDescription(removeDesc).performClick()
-                        waitForText("Install")
+                    if (installedBridge) {
+                        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(bridgePackTitle))
+                        composeRule.waitUntil(timeoutMillis = 20_000L) {
+                            composeRule.onAllNodesWithContentDescription(bridgeRemoveDesc).fetchSemanticsNodes().isNotEmpty() ||
+                                composeRule.onAllNodesWithContentDescription(bridgeInstallDesc).fetchSemanticsNodes().isNotEmpty()
+                        }
+                        if (composeRule.onAllNodesWithContentDescription(bridgeRemoveDesc).fetchSemanticsNodes().isNotEmpty()) {
+                            composeRule.onNodeWithContentDescription(bridgeRemoveDesc).performClick()
+                            composeRule.waitUntil(timeoutMillis = 15_000L) {
+                                composeRule.onAllNodesWithContentDescription(bridgeInstallDesc).fetchSemanticsNodes().isNotEmpty()
+                            }
+                        }
                     }
                 } catch (cleanupError: Throwable) {
                     if (primaryFailure == null) throw cleanupError else primaryFailure.addSuppressed(cleanupError)

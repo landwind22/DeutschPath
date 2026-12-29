@@ -1,14 +1,14 @@
 {
   "packId": "pack_a2_bridge",
-  "version": 1,
-  "title": "Traveler: A1–A2 Bridge",
-  "description": "Unit 6 expansion pack covering daily routines, separable verbs, telling time, travel, and the Perfekt past tense.",
+  "version": 2,
+  "title": "Section 3: Traveler A1–A2 (Units 9–11)",
+  "description": "Daily routines, separable verbs, train travel, hotels, cooking & Perfekt past tense.",
   "cefrLevel": "A1_A2_BRIDGE",
   "sections": [
     {
       "id": "sec_3",
       "title": "Section 3: Traveler",
-      "subtitle": "Daily routines, time, travel & Perfekt past tense (A1–A2 Bridge)",
+      "subtitle": "A1–A2 Bridge · Routines, trains, cooking & Perfekt (Units 9–11)",
       "cefrLevel": "A1_A2_BRIDGE",
       "orderIndex": 3
     }
@@ -22,7 +22,7 @@
       "titleGerman": "Alltag, Zeit & Perfekt",
       "description": "Talk about your daily schedule with separable verbs, tell time, navigate travel, and narrate past events in the Perfekt.",
       "cefrLevel": "A1_A2_BRIDGE",
-      "orderIndex": 6,
+      "orderIndex": 9,
       "iconKey": "train",
       "objectives": [
         "Split separable verbs (aufstehen, einkaufen, ankommen) in main clauses.",
@@ -31,7 +31,52 @@
       ],
       "isUnlocked": false,
       "hasGuidebook": true,
-      "storyId": "story_u6"
+      "storyId": "story_u6",
+      "radioId": "radio_u6",
+      "videoId": "video_daily_routine",
+      "roleplayId": "berlin_travel"
+    },
+    {
+      "id": "unit_10",
+      "sectionId": "sec_3",
+      "packId": "pack_a2_bridge",
+      "title": "Trains, Hotels & Tickets",
+      "titleGerman": "Reisen & Bahnhof",
+      "description": "Buy ICE tickets, understand platform announcements, pack luggage, and handle hotel bookings.",
+      "cefrLevel": "A1_A2_BRIDGE",
+      "orderIndex": 10,
+      "iconKey": "train",
+      "objectives": [
+        "Read departure/arrival announcements and track numbers",
+        "Ask about delays, transfers, and round-trip tickets",
+        "Use Perfekt with sein for travel verbs (fahren, fliegen, ankommen)"
+      ],
+      "hasGuidebook": true,
+      "storyId": "story_u10",
+      "radioId": "radio_u10",
+      "videoId": "video_bahn_booking",
+      "roleplayId": "bahn_ticket"
+    },
+    {
+      "id": "unit_11",
+      "sectionId": "sec_3",
+      "packId": "pack_a2_bridge",
+      "title": "Food, Cooking & Dining Out",
+      "titleGerman": "Küche & Restaurant",
+      "description": "Read menus, talk about recipes and table settings, and order politely with Perfekt and adjectives.",
+      "cefrLevel": "A1_A2_BRIDGE",
+      "orderIndex": 11,
+      "iconKey": "restaurant",
+      "objectives": [
+        "Name utensils, ingredients, and dishes accurately",
+        "Read a German Speisekarte and give food compliments",
+        "Use the imperative (Hol den Topf! / Probier mal!)"
+      ],
+      "hasGuidebook": true,
+      "storyId": "story_u11",
+      "radioId": null,
+      "videoId": null,
+      "roleplayId": "cooking_dinner"
     }
   ],
   "lessons": [
@@ -61,6 +106,60 @@
       "orderIndex": 3,
       "xpReward": 30,
       "estimatedMinutes": 5
+    },
+    {
+      "id": "u10_l1",
+      "unitId": "unit_10",
+      "title": "At the Station",
+      "type": "VOCABULARY",
+      "orderIndex": 1,
+      "xpReward": 20,
+      "estimatedMinutes": 4
+    },
+    {
+      "id": "u10_l2",
+      "unitId": "unit_10",
+      "title": "Travel Perfekt with sein",
+      "type": "GRAMMAR",
+      "orderIndex": 2,
+      "xpReward": 25,
+      "estimatedMinutes": 5
+    },
+    {
+      "id": "u10_l3",
+      "unitId": "unit_10",
+      "title": "Delays & Boarding",
+      "type": "LISTENING_SPEAKING",
+      "orderIndex": 3,
+      "xpReward": 25,
+      "estimatedMinutes": 5
+    },
+    {
+      "id": "u11_l1",
+      "unitId": "unit_11",
+      "title": "Kitchen & Ingredients",
+      "type": "VOCABULARY",
+      "orderIndex": 1,
+      "xpReward": 20,
+      "estimatedMinutes": 4
+    },
+    {
+      "id": "u11_l2",
+      "unitId": "unit_11",
+      "title": "Imperative & Preferences",
+      "type": "GRAMMAR",
+      "orderIndex": 2,
+      "xpReward": 25,
+      "estimatedMinutes": 5
+    },
+    {
+      "id": "u11_l3",
+      "unitId": "unit_11",
+      "title": "Ordering at Dinner",
+      "type": "LISTENING_SPEAKING",
+      "orderIndex": 3,
+      "xpReward": 25,
+      "estimatedMinutes": 5
     }
   ],
   "exercises": [
@@ -70,9 +169,16 @@
       "lessonId": "u6_l1",
       "prompt": "What does 'aufstehen' mean?",
       "grammarHint": "'aufstehen' is a separable verb: Ich stehe um sieben Uhr auf.",
-      "relatedVocabIds": ["v_aufstehen"],
+      "relatedVocabIds": [
+        "v_aufstehen"
+      ],
       "germanAudioText": "aufstehen",
-      "options": ["to get up", "to go to sleep", "to arrive", "to shop"],
+      "options": [
+        "to get up",
+        "to go to sleep",
+        "to arrive",
+        "to shop"
+      ],
       "correctIndex": 0
     },
     {
@@ -81,12 +187,29 @@
       "lessonId": "u6_l1",
       "prompt": "Match the travel and routine vocabulary.",
       "grammarHint": "Notice 'das Ticket', 'der Zug', and 'die Zeit'.",
-      "relatedVocabIds": ["v_zug", "v_ticket", "v_zeit", "v_fruehstueck"],
+      "relatedVocabIds": [
+        "v_zug",
+        "v_ticket",
+        "v_zeit",
+        "v_fruehstueck"
+      ],
       "pairs": [
-        { "german": "der Zug", "english": "the train" },
-        { "german": "das Ticket", "english": "the ticket" },
-        { "german": "die Zeit", "english": "the time" },
-        { "german": "das Frühstück", "english": "breakfast" }
+        {
+          "german": "der Zug",
+          "english": "the train"
+        },
+        {
+          "german": "das Ticket",
+          "english": "the ticket"
+        },
+        {
+          "german": "die Zeit",
+          "english": "the time"
+        },
+        {
+          "german": "das Frühstück",
+          "english": "breakfast"
+        }
       ]
     },
     {
@@ -95,9 +218,16 @@
       "lessonId": "u6_l1",
       "prompt": "What time is 'halb acht' in German?",
       "grammarHint": "Watch out! 'halb acht' looks ahead to 8:00 — it means halfway to eight (7:30).",
-      "relatedVocabIds": ["v_uhr"],
+      "relatedVocabIds": [
+        "v_uhr"
+      ],
       "germanAudioText": "Es ist halb acht.",
-      "options": ["7:30", "8:30", "7:15", "8:15"],
+      "options": [
+        "7:30",
+        "8:30",
+        "7:15",
+        "8:15"
+      ],
       "correctIndex": 0
     },
     {
@@ -106,11 +236,19 @@
       "lessonId": "u6_l1",
       "prompt": "Complete the sentence with the train word.",
       "grammarHint": "'Zug' is masculine (der Zug).",
-      "relatedVocabIds": ["v_zug"],
+      "relatedVocabIds": [
+        "v_zug"
+      ],
       "sentenceTemplate": "Der ___ fährt um neun Uhr ab.",
       "blankAnswer": "Zug",
-      "acceptedAnswers": ["zug"],
-      "wordHints": ["Zug", "Hotel", "Zeit"],
+      "acceptedAnswers": [
+        "zug"
+      ],
+      "wordHints": [
+        "Zug",
+        "Hotel",
+        "Zeit"
+      ],
       "translation": "The train departs at nine o'clock."
     },
     {
@@ -119,10 +257,23 @@
       "lessonId": "u6_l1",
       "prompt": "Build: 'I have a ticket for Berlin.'",
       "grammarHint": "Use 'ein Ticket' (neuter accusative matches nominative).",
-      "relatedVocabIds": ["v_ticket"],
+      "relatedVocabIds": [
+        "v_ticket"
+      ],
       "englishPrompt": "I have a ticket for Berlin.",
-      "targetGermanTokens": ["Ich", "habe", "ein", "Ticket", "für", "Berlin."],
-      "distractorTokens": ["bin", "einen", "nach"]
+      "targetGermanTokens": [
+        "Ich",
+        "habe",
+        "ein",
+        "Ticket",
+        "für",
+        "Berlin."
+      ],
+      "distractorTokens": [
+        "bin",
+        "einen",
+        "nach"
+      ]
     },
     {
       "type": "fill_in_blank",
@@ -130,11 +281,17 @@
       "lessonId": "u6_l2",
       "prompt": "Put the separable prefix at the end of the clause.",
       "grammarHint": "With 'aufstehen', 'stehe' stays in position 2 and 'auf' moves to the end.",
-      "relatedVocabIds": ["v_aufstehen"],
+      "relatedVocabIds": [
+        "v_aufstehen"
+      ],
       "sentenceTemplate": "Ich stehe jeden Tag um sieben Uhr ___.",
       "blankAnswer": "auf",
       "acceptedAnswers": [],
-      "wordHints": ["auf", "an", "ein"],
+      "wordHints": [
+        "auf",
+        "an",
+        "ein"
+      ],
       "translation": "I get up every day at seven o'clock."
     },
     {
@@ -143,9 +300,16 @@
       "lessonId": "u6_l2",
       "prompt": "Choose the correct Perfekt auxiliary for 'ankommen' (to arrive).",
       "grammarHint": "Verbs of movement or change of state form the Perfekt with 'sein' (ich bin angekommen).",
-      "relatedVocabIds": ["v_ankommen"],
+      "relatedVocabIds": [
+        "v_ankommen"
+      ],
       "germanAudioText": "Ich bin in Berlin angekommen.",
-      "options": ["Ich bin in Berlin angekommen.", "Ich habe in Berlin angekommen.", "Ich bin in Berlin ankommen.", "Ich habe in Berlin ankommen."],
+      "options": [
+        "Ich bin in Berlin angekommen.",
+        "Ich habe in Berlin angekommen.",
+        "Ich bin in Berlin ankommen.",
+        "Ich habe in Berlin ankommen."
+      ],
       "correctIndex": 0
     },
     {
@@ -154,10 +318,23 @@
       "lessonId": "u6_l2",
       "prompt": "Build the sentence bracket: 'Today I bought bread.'",
       "grammarHint": "Conjugated 'habe' sits in position 2; past participle 'gekauft' closes the bracket at the end.",
-      "relatedVocabIds": ["v_einkaufen", "v_kaufen"],
+      "relatedVocabIds": [
+        "v_einkaufen",
+        "v_kaufen"
+      ],
       "englishPrompt": "Today I bought bread.",
-      "targetGermanTokens": ["Heute", "habe", "ich", "Brot", "gekauft."],
-      "distractorTokens": ["er", "bin", "kaufen"]
+      "targetGermanTokens": [
+        "Heute",
+        "habe",
+        "ich",
+        "Brot",
+        "gekauft."
+      ],
+      "distractorTokens": [
+        "er",
+        "bin",
+        "kaufen"
+      ]
     },
     {
       "type": "multiple_choice",
@@ -165,8 +342,15 @@
       "lessonId": "u6_l2",
       "prompt": "What is the Partizip II of 'machen' (to do/make)?",
       "grammarHint": "Regular verbs form Partizip II with ge- + stem + -t: mach- -> gemacht.",
-      "relatedVocabIds": ["v_machen"],
-      "options": ["gemacht", "gemachen", "machte", "gemach"],
+      "relatedVocabIds": [
+        "v_machen"
+      ],
+      "options": [
+        "gemacht",
+        "gemachen",
+        "machte",
+        "gemach"
+      ],
       "correctIndex": 0
     },
     {
@@ -175,12 +359,28 @@
       "lessonId": "u6_l2",
       "prompt": "Match each infinitive with its Perfekt form.",
       "grammarHint": "Movement verbs take 'sein'; regular action verbs take 'haben'.",
-      "relatedVocabIds": ["v_ankommen", "v_aufstehen", "v_fahren"],
+      "relatedVocabIds": [
+        "v_ankommen",
+        "v_aufstehen",
+        "v_fahren"
+      ],
       "pairs": [
-        { "german": "ankommen", "english": "ist angekommen" },
-        { "german": "aufstehen", "english": "ist aufgestanden" },
-        { "german": "kaufen", "english": "hat gekauft" },
-        { "german": "fahren", "english": "ist gefahren" }
+        {
+          "german": "ankommen",
+          "english": "ist angekommen"
+        },
+        {
+          "german": "aufstehen",
+          "english": "ist aufgestanden"
+        },
+        {
+          "german": "kaufen",
+          "english": "hat gekauft"
+        },
+        {
+          "german": "fahren",
+          "english": "ist gefahren"
+        }
       ]
     },
     {
@@ -189,10 +389,18 @@
       "lessonId": "u6_l3",
       "prompt": "Listen carefully to the arrival time.",
       "grammarHint": "'Viertel nach zwei' is 2:15 (a quarter past two).",
-      "relatedVocabIds": ["v_ankommen", "v_uhr"],
+      "relatedVocabIds": [
+        "v_ankommen",
+        "v_uhr"
+      ],
       "audioGerman": "Der Zug ist um Viertel nach zwei angekommen.",
       "englishQuestion": "When did the train arrive?",
-      "options": ["2:15", "1:45", "2:30", "3:15"],
+      "options": [
+        "2:15",
+        "1:45",
+        "2:30",
+        "3:15"
+      ],
       "correctIndex": 0
     },
     {
@@ -201,7 +409,9 @@
       "lessonId": "u6_l3",
       "prompt": "Say when you arrived in Berlin.",
       "grammarHint": "Notice the sentence bracket: 'bin' in position 2, 'angekommen' at the end.",
-      "relatedVocabIds": ["v_ankommen"],
+      "relatedVocabIds": [
+        "v_ankommen"
+      ],
       "targetGerman": "Ich bin um zwei Uhr angekommen.",
       "englishMeaning": "I arrived at two o'clock.",
       "ipaHint": "[ɪç bɪn ʊm tsvaɪ̯ uːɐ̯ ˈanɡəˌkɔmən]",
@@ -213,10 +423,18 @@
       "lessonId": "u6_l3",
       "prompt": "Listen to the weekend plan.",
       "grammarHint": "'einkaufen' splits into 'kaufe ... ein' or becomes 'eingekauft' in Perfekt.",
-      "relatedVocabIds": ["v_einkaufen", "v_supermarkt"],
+      "relatedVocabIds": [
+        "v_einkaufen",
+        "v_supermarkt"
+      ],
       "audioGerman": "Am Samstag habe ich im Supermarkt eingekauft.",
       "englishQuestion": "What did the speaker do on Saturday?",
-      "options": ["Shopped at the supermarket", "Visited the train station", "Slept until noon", "Took a plane"],
+      "options": [
+        "Shopped at the supermarket",
+        "Visited the train station",
+        "Slept until noon",
+        "Took a plane"
+      ],
       "correctIndex": 0
     },
     {
@@ -225,7 +443,10 @@
       "lessonId": "u6_l3",
       "prompt": "Practice a daily-routine sentence.",
       "grammarHint": "Hold the vowel in 'früh' with rounded lips [yː].",
-      "relatedVocabIds": ["v_fruehstueck", "v_aufstehen"],
+      "relatedVocabIds": [
+        "v_fruehstueck",
+        "v_aufstehen"
+      ],
       "targetGerman": "Morgens stehe ich früh auf.",
       "englishMeaning": "In the mornings I get up early.",
       "ipaHint": "[ˈmɔʁɡn̩s ˈʃteːə ɪç fʁyː aʊ̯f]",
@@ -237,12 +458,632 @@
       "lessonId": "u6_l3",
       "prompt": "Complete the Perfekt sentence about the trip.",
       "grammarHint": "Use 'bin' with 'fahren' (movement verb).",
-      "relatedVocabIds": ["v_zug", "v_fahren"],
+      "relatedVocabIds": [
+        "v_zug",
+        "v_fahren"
+      ],
       "sentenceTemplate": "Ich ___ mit dem Zug nach Berlin gefahren.",
       "blankAnswer": "bin",
       "acceptedAnswers": [],
-      "wordHints": ["bin", "habe", "ist"],
+      "wordHints": [
+        "bin",
+        "habe",
+        "ist"
+      ],
       "translation": "I traveled to Berlin by train."
+    },
+    {
+      "type": "word_match",
+      "id": "u10_e1",
+      "lessonId": "u10_l1",
+      "prompt": "Match train station vocabulary",
+      "grammarHint": "Look out for Abfahrt/Ankunft on station boards.",
+      "relatedVocabIds": [
+        "v10_gleis",
+        "v10_abfahrt",
+        "v10_ankunft",
+        "v10_verspaetung"
+      ],
+      "pairs": [
+        {
+          "german": "das Gleis",
+          "english": "platform/track"
+        },
+        {
+          "german": "die Abfahrt",
+          "english": "departure"
+        },
+        {
+          "german": "die Ankunft",
+          "english": "arrival"
+        },
+        {
+          "german": "die Verspätung",
+          "english": "delay"
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u10_e2",
+      "lessonId": "u10_l1",
+      "prompt": "What does 'umsteigen' mean?",
+      "grammarHint": "Separable verb used on multi-leg trips.",
+      "relatedVocabIds": [
+        "v10_umsteigen"
+      ],
+      "options": [
+        "to sit down",
+        "to transfer",
+        "to pay",
+        "to sleep"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "umsteigen"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u10_e3",
+      "lessonId": "u10_l1",
+      "prompt": "How do you ask for a round-trip ticket?",
+      "grammarHint": "Literally 'there and back'.",
+      "relatedVocabIds": [
+        "v10_hin"
+      ],
+      "options": [
+        "nur hin",
+        "hin und zurück",
+        "mit Gepäck",
+        "ohne Sitzplatz"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "hin und zurück"
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u10_e4",
+      "lessonId": "u10_l1",
+      "prompt": "Complete the word for 'suitcase'.",
+      "grammarHint": "Masculine noun.",
+      "relatedVocabIds": [
+        "v10_koffer"
+      ],
+      "sentenceTemplate": "Mein ___ ist sehr schwer.",
+      "blankAnswer": "Koffer",
+      "acceptedAnswers": [
+        "koffer"
+      ],
+      "wordHints": [
+        "suitcase"
+      ],
+      "translation": "My suitcase is very heavy."
+    },
+    {
+      "type": "speaking",
+      "id": "u10_e5",
+      "lessonId": "u10_l1",
+      "prompt": "Ask which platform the train leaves from.",
+      "grammarHint": "Note rounded 'ei' in Gleis and 'ch' in welchem.",
+      "relatedVocabIds": [
+        "v10_gleis"
+      ],
+      "targetGerman": "Auf welchem Gleis fährt der Zug ab?",
+      "englishMeaning": "On which platform does the train depart?",
+      "ipaHint": "[aʊ̯f ˈvɛlçm̩ ɡlaɪ̯s fɛːɐ̯t deːɐ̯ tsuːk ap]",
+      "phoneticFocus": "Soft ch & z='ts'"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u10_e6",
+      "lessonId": "u10_l2",
+      "prompt": "Which auxiliary forms Perfekt with 'fahren'?",
+      "grammarHint": "Verbs of movement/change of location take 'sein'.",
+      "relatedVocabIds": [],
+      "options": [
+        "Ich habe nach Wien gefahren.",
+        "Ich bin nach Wien gefahren.",
+        "Ich werde nach Wien gefahren.",
+        "Ich hat nach Wien gefahren."
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Ich bin nach Wien gefahren."
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u10_e7",
+      "lessonId": "u10_l2",
+      "prompt": "Fill in the auxiliary for 'angekommen'.",
+      "grammarHint": "Movement verb -> sein.",
+      "relatedVocabIds": [
+        "v10_ankunft"
+      ],
+      "sentenceTemplate": "Der Zug ___ um 10 Uhr angekommen.",
+      "blankAnswer": "ist",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "sein form"
+      ],
+      "translation": "The train arrived at 10 o'clock."
+    },
+    {
+      "type": "sentence_build",
+      "id": "u10_e8",
+      "lessonId": "u10_l2",
+      "prompt": "Build: 'We flew to Zurich.'",
+      "grammarHint": "sein in position 2, participle 'geflogen' at the end.",
+      "relatedVocabIds": [
+        "v10_flugzeug"
+      ],
+      "englishPrompt": "We flew to Zurich.",
+      "targetGermanTokens": [
+        "Wir",
+        "sind",
+        "nach",
+        "Zürich",
+        "geflogen."
+      ],
+      "distractorTokens": [
+        "haben",
+        "in",
+        "fliegen"
+      ],
+      "acceptedSentences": [
+        "Wir sind nach Zürich geflogen"
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u10_e9",
+      "lessonId": "u10_l2",
+      "prompt": "Which verb stays with 'haben' in Perfekt?",
+      "grammarHint": "'buchen' does not express movement.",
+      "relatedVocabIds": [
+        "v10_buchen"
+      ],
+      "options": [
+        "reisen",
+        "fliegen",
+        "buchen",
+        "ankommen"
+      ],
+      "correctIndex": 2,
+      "germanAudioText": "buchen"
+    },
+    {
+      "type": "word_match",
+      "id": "u10_e10",
+      "lessonId": "u10_l2",
+      "prompt": "Match travel nouns",
+      "grammarHint": "Notice gender differences.",
+      "relatedVocabIds": [
+        "v10_pass",
+        "v10_gepaeck",
+        "v10_fahrkarte",
+        "v10_sitzplatz"
+      ],
+      "pairs": [
+        {
+          "german": "der Pass",
+          "english": "passport"
+        },
+        {
+          "german": "das Gepäck",
+          "english": "luggage"
+        },
+        {
+          "german": "die Fahrkarte",
+          "english": "ticket"
+        },
+        {
+          "german": "der Sitzplatz",
+          "english": "seat"
+        }
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u10_e11",
+      "lessonId": "u10_l3",
+      "prompt": "Listen to the DB announcement.",
+      "grammarHint": "Catch platform and delay minutes.",
+      "relatedVocabIds": [
+        "v10_gleis",
+        "v10_verspaetung"
+      ],
+      "audioGerman": "Der ICE nach München auf Gleis sieben hat zehn Minuten Verspätung.",
+      "englishQuestion": "How late is the train to Munich?",
+      "options": [
+        "5 minutes",
+        "10 minutes",
+        "15 minutes",
+        "On time"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u10_e12",
+      "lessonId": "u10_l3",
+      "prompt": "What does 'Bitte einsteigen!' mean?",
+      "grammarHint": "Heard right before doors close.",
+      "relatedVocabIds": [
+        "v10_einsteigen"
+      ],
+      "options": [
+        "Please exit!",
+        "Please board!",
+        "Please wait!",
+        "Please pay!"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Bitte einsteigen!"
+    },
+    {
+      "type": "sentence_build",
+      "id": "u10_e13",
+      "lessonId": "u10_l3",
+      "prompt": "Build: 'You must transfer in Frankfurt.'",
+      "grammarHint": "Modal 'müssen' in position 2, 'umsteigen' at end.",
+      "relatedVocabIds": [
+        "v10_umsteigen"
+      ],
+      "englishPrompt": "You must transfer in Frankfurt.",
+      "targetGermanTokens": [
+        "Sie",
+        "müssen",
+        "in",
+        "Frankfurt",
+        "umsteigen."
+      ],
+      "distractorTokens": [
+        "steigen",
+        "nach",
+        "können"
+      ],
+      "acceptedSentences": [
+        "Sie müssen in Frankfurt umsteigen"
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u10_e14",
+      "lessonId": "u10_l3",
+      "prompt": "Listen to the hotel desk.",
+      "grammarHint": "Check for reservation.",
+      "relatedVocabIds": [
+        "v10_reservierung"
+      ],
+      "audioGerman": "Haben Sie eine Reservierung für zwei Nächte?",
+      "englishQuestion": "What does the clerk ask?",
+      "options": [
+        "If you want breakfast",
+        "If you have a reservation for two nights",
+        "Where your suitcase is",
+        "Your seat number"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "speaking",
+      "id": "u10_e15",
+      "lessonId": "u10_l3",
+      "prompt": "Confirm your train is on time.",
+      "grammarHint": "Rounded 'ü' in pünktlich and soft 'ch' at the end.",
+      "relatedVocabIds": [
+        "v10_puenktlich"
+      ],
+      "targetGerman": "Unser Zug ist heute pünktlich!",
+      "englishMeaning": "Our train is on time today!",
+      "ipaHint": "[ˈʊnzɐ tsuːk ɪst ˈhɔɪ̯tə ˈpʏŋktlɪç]",
+      "phoneticFocus": "Rounded ü & -lich"
+    },
+    {
+      "type": "word_match",
+      "id": "u11_e1",
+      "lessonId": "u11_l1",
+      "prompt": "Match tableware items",
+      "grammarHint": "Notice der Löffel, die Gabel, das Messer.",
+      "relatedVocabIds": [
+        "v11_loeffel",
+        "v11_gabel",
+        "v11_messer",
+        "v11_teller"
+      ],
+      "pairs": [
+        {
+          "german": "der Löffel",
+          "english": "spoon"
+        },
+        {
+          "german": "die Gabel",
+          "english": "fork"
+        },
+        {
+          "german": "das Messer",
+          "english": "knife"
+        },
+        {
+          "german": "der Teller",
+          "english": "plate"
+        }
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u11_e2",
+      "lessonId": "u11_l1",
+      "prompt": "What is 'die Speisekarte'?",
+      "grammarHint": "Ask the waiter for this first.",
+      "relatedVocabIds": [
+        "v11_speisekarte"
+      ],
+      "options": [
+        "bill",
+        "menu",
+        "napkin",
+        "fork"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "die Speisekarte"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u11_e3",
+      "lessonId": "u11_l1",
+      "prompt": "Which noun means 'vegetables'?",
+      "grammarHint": "Always singular neuter in German.",
+      "relatedVocabIds": [
+        "v11_gemuese"
+      ],
+      "options": [
+        "das Fleisch",
+        "das Gemüse",
+        "die Suppe",
+        "das Salz"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "das Gemüse"
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u11_e4",
+      "lessonId": "u11_l1",
+      "prompt": "Fill in the article for 'Topf'.",
+      "grammarHint": "'Topf' is masculine.",
+      "relatedVocabIds": [
+        "v11_topf"
+      ],
+      "sentenceTemplate": "Kannst du ___ Topf holen?",
+      "blankAnswer": "den",
+      "acceptedAnswers": [],
+      "wordHints": [
+        "masculine accusative"
+      ],
+      "translation": "Can you get the pot?"
+    },
+    {
+      "type": "speaking",
+      "id": "u11_e5",
+      "lessonId": "u11_l1",
+      "prompt": "Say the food tastes delicious.",
+      "grammarHint": "Pronounce 'sch' = sh in schmeckt.",
+      "relatedVocabIds": [
+        "v11_schmecken",
+        "v11_lecker"
+      ],
+      "targetGerman": "Das schmeckt wirklich sehr lecker!",
+      "englishMeaning": "That really tastes very delicious!",
+      "ipaHint": "[das ʃmɛkt ˈvɪʁklɪç zeːɐ̯ ˈlɛkɐ]",
+      "phoneticFocus": "sch='sh', w='v'"
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u11_e6",
+      "lessonId": "u11_l2",
+      "prompt": "Choose the polite (Sie) imperative.",
+      "grammarHint": "Verb comes first, followed by 'Sie'.",
+      "relatedVocabIds": [
+        "v11_salz"
+      ],
+      "options": [
+        "Geben du mir das Salz!",
+        "Geben Sie mir bitte das Salz!",
+        "Sie geben mir das Salz!",
+        "Gibt Sie mir das Salz!"
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Geben Sie mir bitte das Salz!"
+    },
+    {
+      "type": "fill_in_blank",
+      "id": "u11_e7",
+      "lessonId": "u11_l2",
+      "prompt": "Form the informal (du) command for 'kochen'.",
+      "grammarHint": "Drop -st ending from du-form.",
+      "relatedVocabIds": [
+        "v11_kochen"
+      ],
+      "sentenceTemplate": "___ heute eine Suppe!",
+      "blankAnswer": "Koch",
+      "acceptedAnswers": [
+        "koch",
+        "Koche",
+        "koche"
+      ],
+      "wordHints": [
+        "du imperative"
+      ],
+      "translation": "Cook a soup today!"
+    },
+    {
+      "type": "sentence_build",
+      "id": "u11_e8",
+      "lessonId": "u11_l2",
+      "prompt": "Build: 'I do not eat meat.'",
+      "grammarHint": "Use 'kein' directly before 'Fleisch' (no article).",
+      "relatedVocabIds": [
+        "v11_fleisch"
+      ],
+      "englishPrompt": "I do not eat meat.",
+      "targetGermanTokens": [
+        "Ich",
+        "esse",
+        "kein",
+        "Fleisch."
+      ],
+      "distractorTokens": [
+        "nicht",
+        "eine",
+        "trinke"
+      ],
+      "acceptedSentences": [
+        "Ich esse kein Fleisch"
+      ]
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u11_e9",
+      "lessonId": "u11_l2",
+      "prompt": "Pick the correct accusative phrase.",
+      "grammarHint": "der Löffel -> einen Löffel.",
+      "relatedVocabIds": [
+        "v11_loeffel"
+      ],
+      "options": [
+        "Ich brauche ein Löffel.",
+        "Ich brauche einen Löffel.",
+        "Ich brauche eine Löffel.",
+        "Ich brauche dem Löffel."
+      ],
+      "correctIndex": 1,
+      "germanAudioText": "Ich brauche einen Löffel."
+    },
+    {
+      "type": "word_match",
+      "id": "u11_e10",
+      "lessonId": "u11_l2",
+      "prompt": "Match cooking words",
+      "grammarHint": "Essential kitchen verbs and cookware.",
+      "relatedVocabIds": [
+        "v11_topf",
+        "v11_pfanne",
+        "v11_kochen",
+        "v11_bestellen"
+      ],
+      "pairs": [
+        {
+          "german": "der Topf",
+          "english": "pot"
+        },
+        {
+          "german": "die Pfanne",
+          "english": "pan"
+        },
+        {
+          "german": "kochen",
+          "english": "to cook"
+        },
+        {
+          "german": "bestellen",
+          "english": "to order"
+        }
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u11_e11",
+      "lessonId": "u11_l3",
+      "prompt": "Listen to the dinner request.",
+      "grammarHint": "Focus on the spice preference.",
+      "relatedVocabIds": [
+        "v11_scharf"
+      ],
+      "audioGerman": "Bitte nicht zu scharf, ich esse lieber mild.",
+      "englishQuestion": "How does the speaker prefer their food?",
+      "options": [
+        "Very spicy",
+        "Extra salty",
+        "Not too spicy / mild",
+        "Cold"
+      ],
+      "correctIndex": 2
+    },
+    {
+      "type": "multiple_choice",
+      "id": "u11_e12",
+      "lessonId": "u11_l3",
+      "prompt": "How do you say 'Enjoy your meal!' in German?",
+      "grammarHint": "Said before eating.",
+      "relatedVocabIds": [],
+      "options": [
+        "Guten Appetit!",
+        "Gute Reise!",
+        "Gute Besserung!",
+        "Alles Gute!"
+      ],
+      "correctIndex": 0,
+      "germanAudioText": "Guten Appetit!"
+    },
+    {
+      "type": "sentence_build",
+      "id": "u11_e13",
+      "lessonId": "u11_l3",
+      "prompt": "Build: 'Can we order the soup?'",
+      "grammarHint": "Modal question with infinitive at the end.",
+      "relatedVocabIds": [
+        "v11_suppe",
+        "v11_bestellen"
+      ],
+      "englishPrompt": "Can we order the soup?",
+      "targetGermanTokens": [
+        "Können",
+        "wir",
+        "die",
+        "Suppe",
+        "bestellen?"
+      ],
+      "distractorTokens": [
+        "bestellt",
+        "den",
+        "kochen"
+      ],
+      "acceptedSentences": [
+        "Können wir die Suppe bestellen"
+      ]
+    },
+    {
+      "type": "listening",
+      "id": "u11_e14",
+      "lessonId": "u11_l3",
+      "prompt": "Listen to the roommate cooking.",
+      "grammarHint": "Identify what ingredient is missing.",
+      "relatedVocabIds": [
+        "v11_salz",
+        "v11_zwiebel"
+      ],
+      "audioGerman": "Wir brauchen noch Salz und zwei Zwiebeln.",
+      "englishQuestion": "What do they still need?",
+      "options": [
+        "Cheese and bread",
+        "Salt and two onions",
+        "Pepper and meat",
+        "Plates and forks"
+      ],
+      "correctIndex": 1
+    },
+    {
+      "type": "speaking",
+      "id": "u11_e15",
+      "lessonId": "u11_l3",
+      "prompt": "Ask politely for the menu.",
+      "grammarHint": "Pronounce sp = 'shp' in Speisekarte.",
+      "relatedVocabIds": [
+        "v11_speisekarte"
+      ],
+      "targetGerman": "Können wir die Speisekarte haben, bitte?",
+      "englishMeaning": "Can we have the menu, please?",
+      "ipaHint": "[ˈkœnən viːɐ̯ diː ˈʃpaɪ̯zəˌkaʁtə ˈhaːbn̩ ˈbɪtə]",
+      "phoneticFocus": "sp='shp' & rounded ö"
     }
   ],
   "vocabulary": [
@@ -457,6 +1298,423 @@
       "partOfSpeech": "noun",
       "exampleGerman": "Ich gehe kurz in den Supermarkt.",
       "exampleEnglish": "I am popping into the supermarket."
+    },
+    {
+      "id": "v10_fahrkarte",
+      "unitId": "unit_10",
+      "german": "Fahrkarte",
+      "article": "DIE",
+      "english": "ticket",
+      "ipa": "[ˈfaːɐ̯ˌkaʁtə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ich kaufe eine Fahrkarte.",
+      "exampleEnglish": "I buy a ticket.",
+      "plural": "die Fahrkarten"
+    },
+    {
+      "id": "v10_gleis",
+      "unitId": "unit_10",
+      "german": "Gleis",
+      "article": "DAS",
+      "english": "platform / track",
+      "ipa": "[ɡlaɪ̯s]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Zug fährt von Gleis 4.",
+      "exampleEnglish": "The train leaves from platform 4.",
+      "plural": "die Gleise"
+    },
+    {
+      "id": "v10_abfahrt",
+      "unitId": "unit_10",
+      "german": "Abfahrt",
+      "article": "DIE",
+      "english": "departure",
+      "ipa": "[ˈapfaːɐ̯t]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die Abfahrt ist um 9 Uhr.",
+      "exampleEnglish": "Departure is at 9 o'clock.",
+      "plural": "die Abfahrten"
+    },
+    {
+      "id": "v10_ankunft",
+      "unitId": "unit_10",
+      "german": "Ankunft",
+      "article": "DIE",
+      "english": "arrival",
+      "ipa": "[ˈankʊnft]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die Ankunft ist pünktlich.",
+      "exampleEnglish": "Arrival is on time.",
+      "plural": "die Ankünfte"
+    },
+    {
+      "id": "v10_verspaetung",
+      "unitId": "unit_10",
+      "german": "Verspätung",
+      "article": "DIE",
+      "english": "delay",
+      "ipa": "[fɛɐ̯ˈʃpɛːtʊŋ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der ICE hat Verspätung.",
+      "exampleEnglish": "The ICE has a delay.",
+      "plural": "die Verspätungen"
+    },
+    {
+      "id": "v10_koffer",
+      "unitId": "unit_10",
+      "german": "Koffer",
+      "article": "DER",
+      "english": "suitcase",
+      "ipa": "[ˈkɔfɐ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Mein Koffer ist schwer.",
+      "exampleEnglish": "My suitcase is heavy.",
+      "plural": "die Koffer"
+    },
+    {
+      "id": "v10_gepaeck",
+      "unitId": "unit_10",
+      "german": "Gepäck",
+      "article": "DAS",
+      "english": "luggage",
+      "ipa": "[ɡəˈpɛk]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Hast du viel Gepäck?",
+      "exampleEnglish": "Do you have a lot of luggage?"
+    },
+    {
+      "id": "v10_pass",
+      "unitId": "unit_10",
+      "german": "Pass",
+      "article": "DER",
+      "english": "passport",
+      "ipa": "[pas]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Hier ist mein Pass.",
+      "exampleEnglish": "Here is my passport.",
+      "plural": "die Pässe"
+    },
+    {
+      "id": "v10_sitzplatz",
+      "unitId": "unit_10",
+      "german": "Sitzplatz",
+      "article": "DER",
+      "english": "seat",
+      "ipa": "[ˈzɪtsplats]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Sitzplatz ist frei.",
+      "exampleEnglish": "The seat is free.",
+      "plural": "die Sitzplätze"
+    },
+    {
+      "id": "v10_reservierung",
+      "unitId": "unit_10",
+      "german": "Reservierung",
+      "article": "DIE",
+      "english": "reservation",
+      "ipa": "[ʁezɛʁˈviːʁʊŋ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ich habe eine Reservierung.",
+      "exampleEnglish": "I have a reservation.",
+      "plural": "die Reservierungen"
+    },
+    {
+      "id": "v10_flugzeug",
+      "unitId": "unit_10",
+      "german": "Flugzeug",
+      "article": "DAS",
+      "english": "airplane",
+      "ipa": "[ˈfluːktsɔɪ̯k]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das Flugzeug landet gleich.",
+      "exampleEnglish": "The airplane lands soon.",
+      "plural": "die Flugzeuge"
+    },
+    {
+      "id": "v10_umsteigen",
+      "unitId": "unit_10",
+      "german": "umsteigen",
+      "article": "NONE",
+      "english": "to transfer",
+      "ipa": "[ˈʊmˌʃtaɪ̯ɡn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Sie müssen in Köln umsteigen.",
+      "exampleEnglish": "You have to transfer in Cologne."
+    },
+    {
+      "id": "v10_puenktlich",
+      "unitId": "unit_10",
+      "german": "pünktlich",
+      "article": "NONE",
+      "english": "on time / punctual",
+      "ipa": "[ˈpʏŋktlɪç]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Die S-Bahn ist pünktlich.",
+      "exampleEnglish": "The S-Bahn is on time."
+    },
+    {
+      "id": "v10_einsteigen",
+      "unitId": "unit_10",
+      "german": "einsteigen",
+      "article": "NONE",
+      "english": "to board",
+      "ipa": "[ˈaɪ̯nˌʃtaɪ̯ɡn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Bitte steigen Sie ein!",
+      "exampleEnglish": "Please board!"
+    },
+    {
+      "id": "v10_buchen",
+      "unitId": "unit_10",
+      "german": "buchen",
+      "article": "NONE",
+      "english": "to book",
+      "ipa": "[ˈbuːxn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Wir buchen ein Hotel.",
+      "exampleEnglish": "We book a hotel."
+    },
+    {
+      "id": "v10_bahnsteig",
+      "unitId": "unit_10",
+      "german": "Bahnsteig",
+      "article": "DER",
+      "english": "station platform",
+      "ipa": "[ˈbaːnʃtaɪ̯k]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Bahnsteig ist voll.",
+      "exampleEnglish": "The platform is crowded.",
+      "plural": "die Bahnsteige"
+    },
+    {
+      "id": "v10_reisen",
+      "unitId": "unit_10",
+      "german": "reisen",
+      "article": "NONE",
+      "english": "to travel",
+      "ipa": "[ˈʁaɪ̯zn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Wir reisen gern mit dem Zug.",
+      "exampleEnglish": "We like traveling by train."
+    },
+    {
+      "id": "v10_hin",
+      "unitId": "unit_10",
+      "german": "hin und zurück",
+      "article": "NONE",
+      "english": "round trip",
+      "ipa": "[hɪn ʊnt tsuˈʁʏk]",
+      "partOfSpeech": "phrase",
+      "exampleGerman": "Ein Ticket hin und zurück.",
+      "exampleEnglish": "One round-trip ticket."
+    },
+    {
+      "id": "v11_speisekarte",
+      "unitId": "unit_11",
+      "german": "Speisekarte",
+      "article": "DIE",
+      "english": "menu",
+      "ipa": "[ˈʃpaɪ̯zəˌkaʁtə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die Speisekarte, bitte.",
+      "exampleEnglish": "The menu, please.",
+      "plural": "die Speisekarten"
+    },
+    {
+      "id": "v11_suppe",
+      "unitId": "unit_11",
+      "german": "Suppe",
+      "article": "DIE",
+      "english": "soup",
+      "ipa": "[ˈzʊpə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die Suppe ist heiß.",
+      "exampleEnglish": "The soup is hot.",
+      "plural": "die Suppen"
+    },
+    {
+      "id": "v11_fleisch",
+      "unitId": "unit_11",
+      "german": "Fleisch",
+      "article": "DAS",
+      "english": "meat",
+      "ipa": "[flaɪ̯ʃ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ich esse kein Fleisch.",
+      "exampleEnglish": "I do not eat meat."
+    },
+    {
+      "id": "v11_gemuese",
+      "unitId": "unit_11",
+      "german": "Gemüse",
+      "article": "DAS",
+      "english": "vegetables",
+      "ipa": "[ɡəˈmyːzə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Frisches Gemüse ist gesund.",
+      "exampleEnglish": "Fresh vegetables are healthy."
+    },
+    {
+      "id": "v11_zwiebel",
+      "unitId": "unit_11",
+      "german": "Zwiebel",
+      "article": "DIE",
+      "english": "onion",
+      "ipa": "[ˈtsviːbl̩]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ich schneide die Zwiebel.",
+      "exampleEnglish": "I chop the onion.",
+      "plural": "die Zwiebeln"
+    },
+    {
+      "id": "v11_salz",
+      "unitId": "unit_11",
+      "german": "Salz",
+      "article": "DAS",
+      "english": "salt",
+      "ipa": "[zalts]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Bitte gib mir das Salz.",
+      "exampleEnglish": "Please pass me the salt."
+    },
+    {
+      "id": "v11_topf",
+      "unitId": "unit_11",
+      "german": "Topf",
+      "article": "DER",
+      "english": "pot",
+      "ipa": "[tɔpf]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Topf steht auf dem Herd.",
+      "exampleEnglish": "The pot is on the stove.",
+      "plural": "die Töpfe"
+    },
+    {
+      "id": "v11_pfanne",
+      "unitId": "unit_11",
+      "german": "Pfanne",
+      "article": "DIE",
+      "english": "pan",
+      "ipa": "[ˈpfanə]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Wir braten in der Pfanne.",
+      "exampleEnglish": "We fry in the pan.",
+      "plural": "die Pfannen"
+    },
+    {
+      "id": "v11_teller",
+      "unitId": "unit_11",
+      "german": "Teller",
+      "article": "DER",
+      "english": "plate",
+      "ipa": "[ˈtɛlɐ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Teller ist sauber.",
+      "exampleEnglish": "The plate is clean.",
+      "plural": "die Teller"
+    },
+    {
+      "id": "v11_messer",
+      "unitId": "unit_11",
+      "german": "Messer",
+      "article": "DAS",
+      "english": "knife",
+      "ipa": "[ˈmɛsɐ]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Das Messer ist scharf.",
+      "exampleEnglish": "The knife is sharp.",
+      "plural": "die Messer"
+    },
+    {
+      "id": "v11_gabel",
+      "unitId": "unit_11",
+      "german": "Gabel",
+      "article": "DIE",
+      "english": "fork",
+      "ipa": "[ˈɡaːbl̩]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Die Gabel liegt links.",
+      "exampleEnglish": "The fork lies on the left.",
+      "plural": "die Gabeln"
+    },
+    {
+      "id": "v11_loeffel",
+      "unitId": "unit_11",
+      "german": "Löffel",
+      "article": "DER",
+      "english": "spoon",
+      "ipa": "[ˈlœfl̩]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Ich brauche einen Löffel.",
+      "exampleEnglish": "I need a spoon.",
+      "plural": "die Löffel"
+    },
+    {
+      "id": "v11_koch",
+      "unitId": "unit_11",
+      "german": "Koch",
+      "article": "DER",
+      "english": "cook / chef",
+      "ipa": "[kɔx]",
+      "partOfSpeech": "noun",
+      "exampleGerman": "Der Koch kocht sehr gut.",
+      "exampleEnglish": "The chef cooks very well.",
+      "plural": "die Köche"
+    },
+    {
+      "id": "v11_kochen",
+      "unitId": "unit_11",
+      "german": "kochen",
+      "article": "NONE",
+      "english": "to cook",
+      "ipa": "[ˈkɔxn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Heute kochen wir zusammen.",
+      "exampleEnglish": "Today we cook together."
+    },
+    {
+      "id": "v11_schmecken",
+      "unitId": "unit_11",
+      "german": "schmecken",
+      "article": "NONE",
+      "english": "to taste",
+      "ipa": "[ˈʃmɛkn̩]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Das schmeckt sehr lecker!",
+      "exampleEnglish": "That tastes delicious!"
+    },
+    {
+      "id": "v11_lecker",
+      "unitId": "unit_11",
+      "german": "lecker",
+      "article": "NONE",
+      "english": "delicious",
+      "ipa": "[ˈlɛkɐ]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Der Kuchen ist lecker.",
+      "exampleEnglish": "The cake is delicious."
+    },
+    {
+      "id": "v11_scharf",
+      "unitId": "unit_11",
+      "german": "scharf",
+      "article": "NONE",
+      "english": "spicy / sharp",
+      "ipa": "[ʃaʁf]",
+      "partOfSpeech": "adjective",
+      "exampleGerman": "Die Soße ist scharf.",
+      "exampleEnglish": "The sauce is spicy."
+    },
+    {
+      "id": "v11_bestellen",
+      "unitId": "unit_11",
+      "german": "bestellen",
+      "article": "NONE",
+      "english": "to order",
+      "ipa": "[bəˈʃtɛlən]",
+      "partOfSpeech": "verb",
+      "exampleGerman": "Wir möchten bestellen.",
+      "exampleEnglish": "We would like to order."
     }
   ],
   "grammarGuides": [
@@ -477,21 +1735,53 @@
         {
           "title": "Separable Verbs & Sentence Bracket",
           "caption": "Prefix separates to the end in present tense; '-ge-' sits inside in Perfekt.",
-          "headers": ["Infinitive", "Present Tense", "Perfekt (Past)"],
+          "headers": [
+            "Infinitive",
+            "Present Tense",
+            "Perfekt (Past)"
+          ],
           "rows": [
-            ["aufstehen", "Ich stehe um 7 Uhr auf.", "Ich bin um 7 Uhr aufgestanden."],
-            ["einkaufen", "Wir kaufen heute ein.", "Wir haben heute eingekauft."],
-            ["ankommen", "Der Zug kommt um 2 Uhr an.", "Der Zug ist um 2 Uhr angekommen."],
-            ["abfahren", "Der Bus fährt bald ab.", "Der Bus ist schon abgefahren."]
+            [
+              "aufstehen",
+              "Ich stehe um 7 Uhr auf.",
+              "Ich bin um 7 Uhr aufgestanden."
+            ],
+            [
+              "einkaufen",
+              "Wir kaufen heute ein.",
+              "Wir haben heute eingekauft."
+            ],
+            [
+              "ankommen",
+              "Der Zug kommt um 2 Uhr an.",
+              "Der Zug ist um 2 Uhr angekommen."
+            ],
+            [
+              "abfahren",
+              "Der Bus fährt bald ab.",
+              "Der Bus ist schon abgefahren."
+            ]
           ]
         },
         {
           "title": "Perfekt Auxiliary Guide: haben vs. sein",
           "caption": "Put haben/sein in Position 2 and Partizip II at the very end.",
-          "headers": ["Auxiliary", "When to Use", "Examples"],
+          "headers": [
+            "Auxiliary",
+            "When to Use",
+            "Examples"
+          ],
           "rows": [
-            ["haben", "Direct objects, states, everyday actions", "gemacht, gekauft, gegessen, getrunken"],
-            ["sein", "Motion A→B or state change", "gegangen, gefahren, angekommen, aufgestanden"]
+            [
+              "haben",
+              "Direct objects, states, everyday actions",
+              "gemacht, gekauft, gegessen, getrunken"
+            ],
+            [
+              "sein",
+              "Motion A→B or state change",
+              "gegangen, gefahren, angekommen, aufgestanden"
+            ]
           ]
         }
       ],
@@ -510,6 +1800,121 @@
           "german": "Wir sind pünktlich in Berlin angekommen.",
           "english": "We arrived in Berlin on time.",
           "note": "Motion/arrival verb 'ankommen' uses 'sein'."
+        }
+      ]
+    },
+    {
+      "unitId": "unit_10",
+      "title": "Reisen & Bahnhof — Guidebook",
+      "objectives": [
+        "Read departure/arrival announcements and track numbers",
+        "Ask about delays, transfers, and round-trip tickets",
+        "Use Perfekt with sein for travel verbs (fahren, fliegen, ankommen)"
+      ],
+      "explanationBlocks": [
+        "Motion and state-change verbs in Perfekt use sein instead of haben: Ich bin gefahren, wir sind geflogen, der Zug ist angekommen.",
+        "Useful Deutsche Bahn patterns: 'von Gleis 7 abfahren' (depart from platform 7), 'in Köln umsteigen' (transfer in Cologne), and 'zehn Minuten Verspätung haben' (be 10 minutes late)."
+      ],
+      "tables": [
+        {
+          "title": "Perfekt: haben vs. sein",
+          "caption": "Movement from A to B uses sein.",
+          "headers": [
+            "Verb",
+            "Auxiliary",
+            "Perfekt Example"
+          ],
+          "rows": [
+            [
+              "fahren (go/drive)",
+              "sein",
+              "Ich bin nach München gefahren."
+            ],
+            [
+              "fliegen (fly)",
+              "sein",
+              "Wir sind nach Wien geflogen."
+            ],
+            [
+              "ankommen (arrive)",
+              "sein",
+              "Er ist pünktlich angekommen."
+            ],
+            [
+              "buchen (book)",
+              "haben",
+              "Ich habe ein Zimmer gebucht."
+            ]
+          ]
+        }
+      ],
+      "keyExamples": [
+        {
+          "german": "Ein Ticket nach Berlin, hin und zurück.",
+          "english": "One round-trip ticket to Berlin.",
+          "note": "hin = outbound, zurück = return."
+        },
+        {
+          "german": "Sie müssen in Mannheim umsteigen.",
+          "english": "You have to transfer in Mannheim.",
+          "note": "Modal bracket keeps umsteigen together."
+        }
+      ]
+    },
+    {
+      "unitId": "unit_11",
+      "title": "Küche & Restaurant — Guidebook",
+      "objectives": [
+        "Name utensils, ingredients, and dishes accurately",
+        "Read a German Speisekarte and give food compliments",
+        "Use the imperative (Hol den Topf! / Probier mal!)"
+      ],
+      "explanationBlocks": [
+        "German has three imperatives: du (drop -st: Koch! Probier!), ihr (drop ihr: Kocht! Probiert!), and formal Sie (keep Sie after verb: Geben Sie mir bitte das Salz!).",
+        "Use 'kein' before uncountable food nouns without articles: 'Ich esse kein Fleisch', 'Ich trinke keine Milch'."
+      ],
+      "tables": [
+        {
+          "title": "Imperative Forms",
+          "caption": "Add 'bitte' to soften requests.",
+          "headers": [
+            "Address",
+            "kochen",
+            "probieren",
+            "geben"
+          ],
+          "rows": [
+            [
+              "du (informal sg)",
+              "Koch!",
+              "Probier!",
+              "Gib!"
+            ],
+            [
+              "ihr (informal pl)",
+              "Kocht!",
+              "Probiert!",
+              "Gebt!"
+            ],
+            [
+              "Sie (formal)",
+              "Kochen Sie!",
+              "Probieren Sie!",
+              "Geben Sie!"
+            ]
+          ]
+        }
+      ],
+      "keyExamples": [
+        {
+          "german": "Probier mal die Suppe!",
+          "english": "Try the soup!",
+          "note": "Informal friendly invitation."
+        },
+        {
+          "german": "Die Rechnung bitte, wir möchten zahlen.",
+          "english": "The bill please, we'd like to pay.",
+          "note": "Classic restaurant closing phrase."
         }
       ]
     }
@@ -559,15 +1964,357 @@
       "questions": [
         {
           "question": "What time did Clara get up?",
-          "options": ["5:30", "6:30", "7:00", "1:15"],
+          "options": [
+            "5:30",
+            "6:30",
+            "7:00",
+            "1:15"
+          ],
           "correctIndex": 0,
           "explanation": "'halb sechs' means halfway to six — 5:30."
         },
         {
           "question": "How was Clara's train?",
-          "options": ["It was on time", "It was canceled", "It was 2 hours late", "She took a bus"],
+          "options": [
+            "It was on time",
+            "It was canceled",
+            "It was 2 hours late",
+            "She took a bus"
+          ],
           "correctIndex": 0,
           "explanation": "She says: 'Er war pünktlich!' (It was on time!)."
+        }
+      ],
+      "packId": "pack_a2_bridge"
+    },
+    {
+      "id": "story_u10",
+      "titleGerman": "Verspätung am Hauptbahnhof",
+      "titleEnglish": "Delay at the Central Station",
+      "setting": "Platform 7 at Frankfurt Hauptbahnhof before an ICE trip",
+      "xpReward": 30,
+      "lines": [
+        {
+          "speaker": "Ansage",
+          "german": "Achtung auf Gleis 7: Der ICE nach München hat zehn Minuten Verspätung.",
+          "english": "Attention on platform 7: The ICE to Munich is ten minutes delayed."
+        },
+        {
+          "speaker": "Sofia",
+          "german": "Oh nein! Muss ich in Stuttgart umsteigen?",
+          "english": "Oh no! Do I have to transfer in Stuttgart?"
+        },
+        {
+          "speaker": "Schaffner",
+          "german": "Nein, das ist ein Direktzug. Sie können ganz entspannt einsteigen.",
+          "english": "No, that is a direct train. You can board relaxed."
+        },
+        {
+          "speaker": "Sofia",
+          "german": "Super! Ich habe einen Sitzplatz mit Reservierung.",
+          "english": "Great! I have a seat with a reservation."
+        },
+        {
+          "speaker": "Schaffner",
+          "german": "Sehr gut — gute Fahrt!",
+          "english": "Very good — have a great trip!"
+        }
+      ],
+      "questions": [
+        {
+          "question": "How many minutes late is the ICE?",
+          "options": [
+            "5 minutes",
+            "10 minutes",
+            "20 minutes"
+          ],
+          "correctIndex": 1,
+          "explanation": "The announcement states 'zehn Minuten Verspätung'."
+        },
+        {
+          "question": "Does Sofia need to transfer?",
+          "options": [
+            "Yes, in Stuttgart",
+            "Yes, in Cologne",
+            "No, it is a direct train"
+          ],
+          "correctIndex": 2,
+          "explanation": "The conductor confirms 'das ist ein Direktzug'."
+        }
+      ],
+      "unitId": "unit_10",
+      "packId": "pack_a2_bridge"
+    },
+    {
+      "id": "story_u11",
+      "titleGerman": "Suppe in der WG-Küche",
+      "titleEnglish": "Soup in the Shared-Flat Kitchen",
+      "setting": "Cooking dinner together with roommates in Cologne",
+      "xpReward": 30,
+      "lines": [
+        {
+          "speaker": "Tobi",
+          "german": "Was kochen wir heute Abend? Ich habe Hunger!",
+          "english": "What are we cooking tonight? I'm hungry!"
+        },
+        {
+          "speaker": "Nora",
+          "german": "Wie wäre es mit Gemüsesuppe? Hol bitte den großen Topf.",
+          "english": "How about vegetable soup? Please grab the big pot."
+        },
+        {
+          "speaker": "Tobi",
+          "german": "Gern! Ich schneide schon die Zwiebeln.",
+          "english": "Gladly! I'll chop the onions already."
+        },
+        {
+          "speaker": "Nora",
+          "german": "Probier mal — braucht die Suppe noch Salz?",
+          "english": "Have a taste — does the soup need more salt?"
+        },
+        {
+          "speaker": "Tobi",
+          "german": "Nein, sie schmeckt perfekt und gar nicht scharf!",
+          "english": "No, it tastes perfect and not spicy at all!"
+        }
+      ],
+      "questions": [
+        {
+          "question": "What are Tobi and Nora cooking?",
+          "options": [
+            "Salad",
+            "Vegetable soup",
+            "Pasta"
+          ],
+          "correctIndex": 1,
+          "explanation": "Nora suggests 'Gemüsesuppe'."
+        },
+        {
+          "question": "What does Tobi chop?",
+          "options": [
+            "Onions",
+            "Apples",
+            "Bread"
+          ],
+          "correctIndex": 0,
+          "explanation": "He says 'Ich schneide schon die Zwiebeln'."
+        }
+      ],
+      "unitId": "unit_11",
+      "packId": "pack_a2_bridge"
+    }
+  ],
+  "radioEpisodes": [
+    {
+      "id": "radio_u6",
+      "unitId": "unit_6",
+      "packId": "pack_a2_bridge",
+      "titleGerman": "Ein Tag in 60 Sekunden",
+      "titleEnglish": "A Day in 60 Seconds",
+      "hostName": "Tobias",
+      "topic": "Separable Verbs & Time",
+      "cefrLevel": "A1_A2_BRIDGE",
+      "estimatedMinutes": 3,
+      "xpReward": 25,
+      "lines": [
+        {
+          "speaker": "Tobias",
+          "isHost": true,
+          "german": "Hört genau zu: Wie sieht Annas Morgen aus?",
+          "english": "Listen closely: What does Anna's morning look like?",
+          "focusNote": null
+        },
+        {
+          "speaker": "Anna",
+          "isHost": false,
+          "german": "Ich stehe um halb sieben auf und trinke zuerst Kaffee.",
+          "english": "I get up at 6:30 and drink coffee first.",
+          "focusNote": "'halb sieben' = 6:30!"
+        },
+        {
+          "speaker": "Anna",
+          "isHost": false,
+          "german": "Um acht Uhr fahre ich mit der U-Bahn zur Arbeit.",
+          "english": "At eight o'clock I take the subway to work.",
+          "focusNote": null
+        },
+        {
+          "speaker": "Anna",
+          "isHost": false,
+          "german": "Gestern habe ich abends meine Freunde getroffen.",
+          "english": "Yesterday evening I met my friends.",
+          "focusNote": "Perfekt: habe ... getroffen."
+        }
+      ],
+      "checkpoints": [
+        {
+          "question": "What time does Anna wake up?",
+          "options": [
+            "6:30",
+            "7:30",
+            "7:00"
+          ],
+          "correctIndex": 0,
+          "explanation": "'halb sieben' means halfway to seven (6:30)."
+        }
+      ]
+    },
+    {
+      "id": "radio_u10",
+      "unitId": "unit_10",
+      "packId": "pack_a2_bridge",
+      "titleGerman": "Unterwegs mit dem ICE",
+      "titleEnglish": "On the Move with ICE",
+      "hostName": "Mila",
+      "topic": "Train Announcements",
+      "cefrLevel": "A1_A2_BRIDGE",
+      "estimatedMinutes": 4,
+      "xpReward": 30,
+      "lines": [
+        {
+          "speaker": "Mila",
+          "isHost": true,
+          "german": "Am Bahnhof muss man schnell hören. Achtet auf Gleis und Zeit!",
+          "english": "At the station you have to listen fast. Watch for platform and time!",
+          "focusNote": null
+        },
+        {
+          "speaker": "Ansage",
+          "isHost": false,
+          "german": "Der ICE 512 nach Hamburg fährt heute von Gleis 9 ab.",
+          "english": "ICE 512 to Hamburg departs today from platform 9.",
+          "focusNote": null
+        },
+        {
+          "speaker": "Mila",
+          "isHost": true,
+          "german": "Habt ihr die Zahl gehört? Gleis neun — nicht Gleis acht!",
+          "english": "Did you hear the number? Platform nine — not platform eight!",
+          "focusNote": null
+        }
+      ],
+      "checkpoints": [
+        {
+          "question": "Which platform does ICE 512 depart from?",
+          "options": [
+            "Platform 8",
+            "Platform 9",
+            "Platform 12"
+          ],
+          "correctIndex": 1,
+          "explanation": "The announcement states 'von Gleis 9'."
+        }
+      ]
+    }
+  ],
+  "videoLessons": [
+    {
+      "id": "video_daily_routine",
+      "unitId": "unit_6",
+      "packId": "pack_a2_bridge",
+      "titleGerman": "Mein Morgen in Hamburg",
+      "titleEnglish": "My Morning in Hamburg",
+      "city": "Hamburg",
+      "cefrLevel": "A1_A2_BRIDGE",
+      "durationSeconds": 12,
+      "assetVideoFile": "vid_daily_routine.mp4",
+      "accentColorKey": "teal",
+      "xpReward": 30,
+      "cues": [
+        {
+          "startMs": 0,
+          "endMs": 4000,
+          "speaker": "Jan",
+          "german": "Ich stehe jeden Tag um halb sieben auf.",
+          "english": "I get up every day at 6:30.",
+          "ipa": "[ɪç ˈʃteːə ˈjeːdn̩ taːk ʊm halp ˈziːbn̩ aʊ̯f]",
+          "keyVocabNote": "Separable aufstehen"
+        },
+        {
+          "startMs": 4000,
+          "endMs": 8000,
+          "speaker": "Jan",
+          "german": "Dann kaufe ich frische Brötchen ein.",
+          "english": "Then I shop for fresh bread rolls.",
+          "ipa": "[dan ˈkaʊ̯fə ɪç ˈfʁɪʃə ˈbʁøːtçən aɪ̯n]",
+          "keyVocabNote": "V2 inversion after Dann"
+        },
+        {
+          "startMs": 8000,
+          "endMs": 12000,
+          "speaker": "Jan",
+          "german": "Gestern bin ich mit dem Bus gefahren.",
+          "english": "Yesterday I went by bus.",
+          "ipa": "[ˈɡɛstɐn bɪn ɪç mɪt deːm bʊs ɡəˈfaːʁən]",
+          "keyVocabNote": "Perfekt with sein"
+        }
+      ],
+      "checkpoints": [
+        {
+          "triggerMs": 8000,
+          "question": "What time is 'halb sieben'?",
+          "options": [
+            "6:30",
+            "7:30",
+            "6:00"
+          ],
+          "correctIndex": 0,
+          "explanation": "German counts halfway toward the next hour."
+        }
+      ]
+    },
+    {
+      "id": "video_bahn_booking",
+      "unitId": "unit_10",
+      "packId": "pack_a2_bridge",
+      "titleGerman": "ICE nach München",
+      "titleEnglish": "ICE to Munich",
+      "city": "Frankfurt",
+      "cefrLevel": "A1_A2_BRIDGE",
+      "durationSeconds": 12,
+      "assetVideoFile": "vid_bahn_booking.mp4",
+      "accentColorKey": "teal",
+      "xpReward": 30,
+      "cues": [
+        {
+          "startMs": 0,
+          "endMs": 4000,
+          "speaker": "Ansage",
+          "german": "Der ICE fährt auf Gleis sieben ein.",
+          "english": "The ICE arrives on platform seven.",
+          "ipa": "[deːɐ̯ iːtseːˈeː fɛːɐ̯t aʊ̯f ɡlaɪ̯s ˈziːbn̩ aɪ̯n]",
+          "keyVocabNote": "Gleis = platform"
+        },
+        {
+          "startMs": 4000,
+          "endMs": 8000,
+          "speaker": "Sofia",
+          "german": "Entschuldigung, muss ich heute umsteigen?",
+          "english": "Excuse me, do I have to transfer today?",
+          "ipa": "[mʊs ɪç ˈhɔɪ̯tə ˈʊmˌʃtaɪ̯ɡn̩]",
+          "keyVocabNote": "umsteigen = transfer"
+        },
+        {
+          "startMs": 8000,
+          "endMs": 12000,
+          "speaker": "Schaffner",
+          "german": "Nein, er ist direkt und ganz pünktlich!",
+          "english": "No, it is direct and right on time!",
+          "ipa": "[eːɐ̯ ɪst diˈʁɛkt ʊnt ɡants ˈpʏŋktlɪç]",
+          "keyVocabNote": "pünktlich = punctual"
+        }
+      ],
+      "checkpoints": [
+        {
+          "triggerMs": 8000,
+          "question": "What does 'Gleis sieben' refer to?",
+          "options": [
+            "Train car 7",
+            "Platform 7",
+            "7 minutes late"
+          ],
+          "correctIndex": 1,
+          "explanation": "Gleis means railway track/platform."
         }
       ]
     }
