@@ -1,7 +1,9 @@
 package com.deutschpath.app
 
 import com.deutschpath.app.ui.lesson.LessonPlayerViewModel
+import com.deutschpath.core.domain.call.ExplainMyAnswerUseCase
 import com.deutschpath.core.domain.repository.CurriculumRepository
+import com.deutschpath.core.domain.repository.LocalAiTutorEngine
 import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.RoadmapData
 import com.deutschpath.core.domain.repository.SpeechRecognizerEngine
@@ -113,6 +115,8 @@ class LearningLoopViewModelTest {
             evaluateSpeechAttemptUseCase = EvaluateSpeechAttemptUseCase(progressRepository = fakeProgress),
             ttsEngine = FakeTtsEngine(),
             sttEngine = FakeSttEngine(),
+            explainAnswerUseCase = ExplainMyAnswerUseCase(),
+            aiTutorEngine = FakeAiTutorEngine(),
         )
 
         vm.load("unit_1", "u1_l1")
@@ -185,6 +189,8 @@ class LearningLoopViewModelTest {
             evaluateSpeechAttemptUseCase = EvaluateSpeechAttemptUseCase(progressRepository = fakeProgress),
             ttsEngine = FakeTtsEngine(),
             sttEngine = FakeSttEngine(),
+            explainAnswerUseCase = ExplainMyAnswerUseCase(),
+            aiTutorEngine = FakeAiTutorEngine(),
         )
 
         vm.load("unit_1", "u1_l3")
@@ -235,6 +241,8 @@ class LearningLoopViewModelTest {
             evaluateSpeechAttemptUseCase = EvaluateSpeechAttemptUseCase(progressRepository = fakeProgress),
             ttsEngine = FakeTtsEngine(),
             sttEngine = FakeSttEngine(),
+            explainAnswerUseCase = ExplainMyAnswerUseCase(),
+            aiTutorEngine = FakeAiTutorEngine(),
         )
 
         vm.load("unit_1", "u1_l1")
@@ -289,6 +297,8 @@ class LearningLoopViewModelTest {
             evaluateSpeechAttemptUseCase = EvaluateSpeechAttemptUseCase(progressRepository = fakeProgress),
             ttsEngine = FakeTtsEngine(),
             sttEngine = fakeStt,
+            explainAnswerUseCase = ExplainMyAnswerUseCase(),
+            aiTutorEngine = FakeAiTutorEngine(),
         )
 
         vm.load("unit_1", "u1_l3")
@@ -328,6 +338,8 @@ class LearningLoopViewModelTest {
             evaluateSpeechAttemptUseCase = EvaluateSpeechAttemptUseCase(progressRepository = fakeProgress),
             ttsEngine = FakeTtsEngine(),
             sttEngine = FakeSttEngine(),
+            explainAnswerUseCase = ExplainMyAnswerUseCase(),
+            aiTutorEngine = FakeAiTutorEngine(),
         )
 
         vm.load("unit_1", "u1_l1")
@@ -447,6 +459,12 @@ class LearningLoopViewModelTest {
                 }
             cards.value = cards.value + added
         }
+        override suspend fun insertCardIgnore(card: SrsCard) {
+            if (cards.value.none { it.vocabId == card.vocabId }) {
+                cards.value = cards.value + card
+            }
+        }
+
         override suspend fun saveCard(card: SrsCard) {
             cards.value = cards.value.filterNot { it.id == card.id } + card
         }
@@ -466,8 +484,14 @@ class LearningLoopViewModelTest {
         override val events: kotlinx.coroutines.flow.SharedFlow<com.deutschpath.core.model.TtsEvent> = eventFlow
         override val activeEngineName: StateFlow<String> = MutableStateFlow("Fake TTS")
         val spoken = mutableListOf<Pair<String, TtsSpeed>>()
+        private var sessionCounter = 0L
         override fun speak(text: String, speed: TtsSpeed) {
+            speakTracked(text, speed)
+        }
+        override fun speakTracked(text: String, speed: TtsSpeed): Long {
             spoken.add(text to speed)
+            sessionCounter += 1L
+            return sessionCounter
         }
         override fun stop() = Unit
         override fun release() = Unit
@@ -480,6 +504,44 @@ class LearningLoopViewModelTest {
         override fun stopListening() = Unit
         override fun reset() = Unit
         override fun release() = Unit
+    }
+
+    private class FakeAiTutorEngine : LocalAiTutorEngine {
+        override val capabilities: StateFlow<com.deutschpath.core.model.DeviceAiCapabilities> =
+            MutableStateFlow(
+                com.deutschpath.core.model.DeviceAiCapabilities(
+                    totalRamMb = 6144,
+                    availableRamMb = 3072,
+                    safeModelBudgetMb = 1536,
+                    isLowRamDevice = false,
+                    aiCoreAvailable = false,
+                    activeBackend = com.deutschpath.core.model.AiBackendType.OFFLINE_RULE_BASED,
+                ),
+            )
+        override val modelCatalog: StateFlow<List<com.deutschpath.core.model.AiModelSpec>> = MutableStateFlow(emptyList())
+        override suspend fun correctSentence(input: String) =
+            com.deutschpath.core.domain.ai.RuleBasedGermanTutor().correctSentence(input)
+        override suspend fun generateExample(vocab: VocabEntry) = vocab.exampleGerman
+        override suspend fun replyToRoleplay(
+            scenario: com.deutschpath.core.model.RoleplayScenario,
+            userMessage: String,
+            history: List<com.deutschpath.core.model.RoleplayMessage>,
+        ) = com.deutschpath.core.domain.ai.RuleBasedGermanTutor().replyToRoleplay(scenario, userMessage, history.count { it.isUser } + 1)
+        override suspend fun generateCallReply(
+            persona: com.deutschpath.core.model.CallPersona,
+            topicId: String,
+            userMessage: String,
+            history: List<com.deutschpath.core.model.CallTurn>,
+            memoryFacts: List<com.deutschpath.core.model.LearnerMemoryFact>,
+        ): com.deutschpath.core.model.CallTurn? = null
+        override suspend fun explainAnswer(
+            exercise: Exercise,
+            userAnswer: String,
+            isCorrect: Boolean,
+        ): com.deutschpath.core.model.AnswerExplanation? = null
+        override fun roleplayScenarios() = emptyList<com.deutschpath.core.model.RoleplayScenario>()
+        override suspend fun unloadActiveModel(reason: String) = Unit
+        override suspend fun refreshCapabilities() = Unit
     }
 
     @Test

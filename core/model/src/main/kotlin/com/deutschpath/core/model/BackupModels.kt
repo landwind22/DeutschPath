@@ -21,8 +21,10 @@ data class DeutschPathBackup(
     val storiesCompleted: Int = 0,
     val matchBlitzBestScore: Int = 0,
     val heartsRemaining: Int = 5,
+    val callSessions: List<CallSessionRecord> = emptyList(),
+    val learnerMemoryFacts: List<LearnerMemoryFact> = emptyList(),
 ) {
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 2
+        const val CURRENT_SCHEMA_VERSION = 3
     }
 }

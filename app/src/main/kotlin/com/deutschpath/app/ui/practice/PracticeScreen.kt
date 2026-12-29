@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Mic
@@ -62,6 +63,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.core.domain.call.CallTopicCatalog
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.LocalAiTutorEngine
 import com.deutschpath.core.domain.repository.LocalAudioShadowRecorder
@@ -158,6 +160,8 @@ data class PracticeUiState(
     val shadowRms: Float = 0f,
     val hasShadowRecording: Boolean = false,
     val pronunciationResult: PronunciationResult? = null,
+    val callStreakDays: Int = 0,
+    val totalCallsCompleted: Int = 0,
 )
 
 @HiltViewModel
@@ -214,7 +218,7 @@ class PracticeViewModel @Inject constructor(
             val weak = cards.filter { it.lapses > 0 || it.easeFactor < 2.2 }
                 .sortedWith(compareByDescending<SrsCard> { it.lapses }.thenBy { it.easeFactor })
                 .take(12)
-            ContentPartB(videos, videoIds, weak, progress.matchBlitzBestScore)
+            ContentPartB(videos, videoIds, weak, progress.matchBlitzBestScore, progress.callStreakDays, progress.totalCallsCompleted)
         },
         combine(
             ttsEngine.state,
@@ -258,6 +262,8 @@ class PracticeViewModel @Inject constructor(
             activeAiBackend = meta.activeAiBackend,
             activeTtsEngine = meta.activeTtsEngine,
             activeSttEngine = meta.activeSttEngine,
+            callStreakDays = partB.callStreakDays,
+            totalCallsCompleted = partB.totalCallsCompleted,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PracticeUiState())
 
@@ -273,6 +279,8 @@ class PracticeViewModel @Inject constructor(
         val completedVideoIds: Set<String>,
         val weakCards: List<SrsCard>,
         val matchBlitzBestScore: Int,
+        val callStreakDays: Int,
+        val totalCallsCompleted: Int,
     )
 
     private data class SpeechPart(
@@ -347,6 +355,7 @@ fun PracticeRoute(
     onOpenMatchBlitz: (unitId: String?) -> Unit = {},
     onOpenAlphabetLab: () -> Unit = {},
     onOpenMasteryLab: () -> Unit = {},
+    onStartCall: (personaName: String, topicId: String?) -> Unit = { _, _ -> },
     viewModel: PracticeViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -443,6 +452,70 @@ fun PracticeRoute(
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     ) {
                         Text("Play Match Blitz")
+                    }
+                }
+            }
+        }
+
+        item {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(26.dp))
+                            Text("Live Voice & Video Calls", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        }
+                        Text(
+                            "${state.callStreakDays}d · ${state.totalCallsCompleted} calls",
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                    Text(
+                        "Klara (spontaneous video, audio-only blur) & Bruno (guided coach, German text + hints) remember facts locally.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { onStartCall("KLARA", null) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp),
+                        ) {
+                            Icon(Icons.Rounded.Videocam, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Call Klara")
+                        }
+                        OutlinedButton(
+                            onClick = { onStartCall("BRUNO", null) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp),
+                        ) {
+                            Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Call Bruno")
+                        }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(CallTopicCatalog.topics, key = { it.id }) { topic ->
+                            AssistChip(
+                                onClick = { onStartCall("KLARA", topic.id) },
+                                label = { Text("${topic.title} (${topic.cefrLevel.code})") },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            )
+                        }
                     }
                 }
             }

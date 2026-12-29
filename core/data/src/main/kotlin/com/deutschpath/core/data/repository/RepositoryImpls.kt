@@ -6,10 +6,13 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.deutschpath.core.data.db.AchievementEntity
+import com.deutschpath.core.data.db.CallMemoryDao
+import com.deutschpath.core.data.db.CallSessionEntity
 import com.deutschpath.core.data.db.ContentPackEntity
 import com.deutschpath.core.data.db.CurriculumDao
 import com.deutschpath.core.data.db.DailyActivityEntity
 import com.deutschpath.core.data.db.DeutschPathDatabase
+import com.deutschpath.core.data.db.LearnerMemoryFactEntity
 import com.deutschpath.core.data.db.LessonCompletionEntity
 import com.deutschpath.core.data.db.PackDao
 import com.deutschpath.core.data.db.ProgressDao
@@ -32,9 +35,12 @@ import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.RoadmapData
 import com.deutschpath.core.domain.repository.SrsRepository
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
+import com.deutschpath.core.domain.repository.VoiceCallRepository
 import com.deutschpath.core.domain.srs.Sm2Scheduler
 import com.deutschpath.core.model.Achievement
 import com.deutschpath.core.model.AchievementId
+import com.deutschpath.core.model.CallPersona
+import com.deutschpath.core.model.CallSessionRecord
 import com.deutschpath.core.model.CefrLevel
 import com.deutschpath.core.model.ContentPack
 import com.deutschpath.core.model.DailyActivity
@@ -42,6 +48,7 @@ import com.deutschpath.core.model.DeutschPathBackup
 import com.deutschpath.core.model.Exercise
 import com.deutschpath.core.model.GrammarGuide
 import com.deutschpath.core.model.GrammaticalGender
+import com.deutschpath.core.model.LearnerMemoryFact
 import com.deutschpath.core.model.LearningUnit
 import com.deutschpath.core.model.Lesson
 import com.deutschpath.core.model.LessonType
@@ -238,6 +245,7 @@ class ProgressRepositoryImpl @Inject constructor(
     private val progressDao: ProgressDao,
     private val srsDao: SrsDao,
     private val vocabDao: VocabDao,
+    private val callMemoryDao: CallMemoryDao,
 ) : ProgressRepository {
 
     override fun observeUserProgress(): Flow<UserProgress> = combine(
@@ -250,17 +258,22 @@ class ProgressRepositoryImpl @Inject constructor(
             progressDao.observeCompletedStoryIds(),
             progressDao.observeCompletedRadioIds(),
             progressDao.observeCompletedVideoIds(),
-        ) { stats, storyIds, radioIds, videoIds ->
-            MediaStats(stats, storyIds.size, radioIds.size, videoIds.size)
+            callMemoryDao.observeCallSessions(),
+        ) { stats, storyIds, radioIds, videoIds, callSessions ->
+            MediaStats(stats, storyIds.size, radioIds.size, videoIds.size, callSessions)
         },
     ) { activities, completions, cards, vocabCount, mediaStats ->
         val stats = mediaStats.stats ?: UserStatsEntity()
         val uniqueStories = mediaStats.storyCount
         val totalXp = activities.sumOf { it.xpEarned.toLong() }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         val activeDays = activities.filter { it.xpEarned > 0 }.map { it.epochDay }.toSortedSet(compareByDescending { it })
+        val callDays = mediaStats.callSessions.map { it.epochDay }.toSortedSet(compareByDescending { it })
         val today = LocalDate.now().toEpochDay()
-        val currentStreak = computeCurrentStreak(activeDays, today)
-        val longestStreak = computeLongestStreak(activeDays)
+        val currentStreak = computeCurrentStreakDays(activeDays, today)
+        val longestStreak = computeLongestStreakDays(activeDays)
+        val callStreak = computeCurrentStreakDays(callDays, today)
+        val longestCallStreak = computeLongestStreakDays(callDays)
+        val totalCallSeconds = mediaStats.callSessions.sumOf { it.durationSeconds.toLong() }
         val mastered = cards.count { it.intervalDays >= Sm2Scheduler.MASTERED_INTERVAL_DAYS }
 
         UserProgress(
@@ -278,6 +291,11 @@ class ProgressRepositoryImpl @Inject constructor(
             lessonsCompletedCount = completions.size,
             masteredVocabCount = mastered,
             totalVocabCount = vocabCount,
+            callStreakDays = callStreak,
+            longestCallStreakDays = longestCallStreak,
+            totalCallsCompleted = mediaStats.callSessions.size,
+            blindCallsCompleted = mediaStats.callSessions.count { it.usedBlindListening },
+            totalCallMinutes = (totalCallSeconds / 60L).toInt(),
         )
     }
 
@@ -286,6 +304,7 @@ class ProgressRepositoryImpl @Inject constructor(
         val storyCount: Int,
         val radioCount: Int,
         val videoCount: Int,
+        val callSessions: List<CallSessionEntity>,
     )
 
     override fun observeCompletedStoryIds(): Flow<Set<String>> =
@@ -475,6 +494,8 @@ class ProgressRepositoryImpl @Inject constructor(
             progressDao.clearQuestClaims()
             progressDao.clearDailyActivities()
             progressDao.clearAchievements()
+            callMemoryDao.clearCallSessions()
+            callMemoryDao.clearMemoryFacts()
             srsDao.clearAll()
             progressDao.upsertUserStats(UserStatsEntity())
         }
@@ -498,37 +519,104 @@ class ProgressRepositoryImpl @Inject constructor(
             ),
         )
     }
+}
 
-    private fun computeCurrentStreak(daysDesc: Set<Long>, today: Long): Int {
-        if (daysDesc.isEmpty()) return 0
-        val start = when {
-            today in daysDesc -> today
-            (today - 1L) in daysDesc -> today - 1L
-            else -> return 0
+private fun computeCurrentStreakDays(daysDesc: Set<Long>, today: Long): Int {
+    if (daysDesc.isEmpty()) return 0
+    val start = when {
+        today in daysDesc -> today
+        (today - 1L) in daysDesc -> today - 1L
+        else -> return 0
+    }
+    var streak = 0
+    var cursor = start
+    while (cursor in daysDesc) {
+        streak++
+        cursor--
+    }
+    return streak
+}
+
+private fun computeLongestStreakDays(daysDesc: Set<Long>): Int {
+    if (daysDesc.isEmpty()) return 0
+    val sortedAsc = daysDesc.sorted()
+    var best = 1
+    var current = 1
+    for (i in 1 until sortedAsc.size) {
+        if (sortedAsc[i] == sortedAsc[i - 1] + 1L) {
+            current++
+            if (current > best) best = current
+        } else {
+            current = 1
         }
-        var streak = 0
-        var cursor = start
-        while (cursor in daysDesc) {
-            streak++
-            cursor--
+    }
+    return best
+}
+
+@Singleton
+class VoiceCallRepositoryImpl @Inject constructor(
+    private val database: DeutschPathDatabase,
+    private val callMemoryDao: CallMemoryDao,
+    private val progressDao: ProgressDao,
+) : VoiceCallRepository {
+    override fun observeCallSessions(): Flow<List<CallSessionRecord>> =
+        callMemoryDao.observeCallSessions().map { list -> list.map { it.toDomain() } }
+
+    override fun observeMemoryFacts(): Flow<List<LearnerMemoryFact>> =
+        callMemoryDao.observeMemoryFacts().map { list -> list.map { it.toDomain() } }
+
+    override suspend fun recordCallSession(
+        session: CallSessionRecord,
+        newFacts: List<LearnerMemoryFact>,
+    ): List<AchievementId> = database.withTransaction {
+        callMemoryDao.upsertCallSession(session.toEntity())
+        if (newFacts.isNotEmpty()) {
+            callMemoryDao.upsertMemoryFacts(newFacts.map { it.toEntity() })
+            callMemoryDao.trimMemoryFacts(MAX_MEMORY_FACTS)
         }
-        return streak
+        val existingDay = progressDao.getDailyActivity(session.epochDay)
+        progressDao.upsertDailyActivity(
+            DailyActivityEntity(
+                epochDay = session.epochDay,
+                xpEarned = (existingDay?.xpEarned ?: 0) + session.xpEarned,
+                lessonsCompleted = existingDay?.lessonsCompleted ?: 0,
+                reviewsCompleted = existingDay?.reviewsCompleted ?: 0,
+                speakingAttempts = (existingDay?.speakingAttempts ?: 0) + session.userTurns.coerceAtLeast(1),
+            ),
+        )
+        val stats = progressDao.getUserStatsOnce() ?: UserStatsEntity()
+        if (session.averagePronunciation > stats.bestSpeakingScore) {
+            progressDao.upsertUserStats(stats.copy(bestSpeakingScore = session.averagePronunciation))
+        }
+        val allSessions = callMemoryDao.getCallSessionsOnce()
+        val callDays = allSessions.map { it.epochDay }.toSortedSet(compareByDescending { it })
+        val callStreak = computeCurrentStreakDays(callDays, session.epochDay)
+        val existingUnlocked = progressDao.getAchievementsOnce().map { it.id }.toSet()
+        val candidates = buildList {
+            add(AchievementId.FIRST_VIDEO_CALL)
+            if (callStreak >= 3) add(AchievementId.CALL_STREAK_3)
+            if (callStreak >= 7) add(AchievementId.CALL_STREAK_7)
+            if (session.usedBlindListening) add(AchievementId.BLIND_LISTENER)
+            if (allSessions.size >= 10) add(AchievementId.TEN_CALLS)
+            if (session.averagePronunciation >= 90) add(AchievementId.FIRST_SPEAKING_90)
+        }
+        val unlockedNow = candidates.filter { it.name !in existingUnlocked }
+        unlockedNow.forEach { ach ->
+            progressDao.insertAchievement(AchievementEntity(id = ach.name, unlockedAtEpochDay = session.epochDay))
+        }
+        unlockedNow
     }
 
-    private fun computeLongestStreak(daysDesc: Set<Long>): Int {
-        if (daysDesc.isEmpty()) return 0
-        val sortedAsc = daysDesc.sorted()
-        var best = 1
-        var current = 1
-        for (i in 1 until sortedAsc.size) {
-            if (sortedAsc[i] == sortedAsc[i - 1] + 1L) {
-                current++
-                if (current > best) best = current
-            } else {
-                current = 1
-            }
-        }
-        return best
+    override suspend fun deleteMemoryFact(factId: String) {
+        callMemoryDao.deleteMemoryFact(factId)
+    }
+
+    override suspend fun clearMemoryFacts() {
+        callMemoryDao.clearMemoryFacts()
+    }
+
+    companion object {
+        const val MAX_MEMORY_FACTS = 30
     }
 }
 
@@ -562,6 +650,10 @@ class SrsRepositoryImpl @Inject constructor(
             )
         }
         srsDao.insertIgnoreAll(entities)
+    }
+
+    override suspend fun insertCardIgnore(card: SrsCard) {
+        srsDao.insertIgnore(card.toEntity())
     }
 
     override suspend fun saveCard(card: SrsCard) {
@@ -662,6 +754,41 @@ internal object BackupSanitizer {
         val sanitizedQuestIds = raw.claimedQuestIds
             .filter { parseQuestEpochDay(it) != null }
             .distinct()
+        val sanitizedCalls = raw.callSessions
+            .filter { it.id.isNotBlank() }
+            .map { call ->
+                call.copy(
+                    id = call.id.take(64),
+                    topicId = call.topicId.take(64),
+                    epochDay = call.epochDay.coerceIn(0L, MAX_EPOCH_DAY),
+                    durationSeconds = call.durationSeconds.coerceIn(0, 7_200),
+                    userTurns = call.userTurns.coerceIn(0, 200),
+                    averagePronunciation = call.averagePronunciation.coerceIn(0, 100),
+                    correctionsCount = call.correctionsCount.coerceIn(0, 200),
+                    xpEarned = call.xpEarned.coerceIn(0, 500),
+                    summary = call.summary.take(240),
+                )
+            }
+            .sortedByDescending { it.epochDay }
+            .distinctBy { it.id }
+            .take(500)
+        val sanitizedFacts = raw.learnerMemoryFacts
+            .filter { it.factKey.isNotBlank() && it.factValue.isNotBlank() }
+            .map { fact ->
+                val truncatedKey = fact.factKey.take(32)
+                fact.copy(
+                    id = fact.id.ifBlank { "mem_$truncatedKey" }.take(64),
+                    category = fact.category.take(32),
+                    factKey = truncatedKey,
+                    factValue = fact.factValue.take(60),
+                    sourceQuote = fact.sourceQuote.take(90),
+                    updatedAtEpochDay = fact.updatedAtEpochDay.coerceIn(0L, MAX_EPOCH_DAY),
+                )
+            }
+            .sortedByDescending { it.updatedAtEpochDay }
+            .distinctBy { it.factKey }
+            .distinctBy { it.id }
+            .take(VoiceCallRepositoryImpl.MAX_MEMORY_FACTS)
         val sanitizedPacks = raw.installedPackIds.filter { it in validPackIds }.distinct()
         return raw.copy(
             completedLessonIds = raw.completedLessonIds.distinct(),
@@ -679,6 +806,8 @@ internal object BackupSanitizer {
             storiesCompleted = raw.storiesCompleted.coerceIn(0, 10_000),
             matchBlitzBestScore = raw.matchBlitzBestScore.coerceIn(0, 10_000),
             heartsRemaining = raw.heartsRemaining.coerceIn(0, 5),
+            callSessions = sanitizedCalls,
+            learnerMemoryFacts = sanitizedFacts,
         )
     }
 
@@ -709,6 +838,7 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
     private val progressDao: ProgressDao,
     private val srsDao: SrsDao,
     private val packDao: PackDao,
+    private val callMemoryDao: CallMemoryDao,
     private val preferencesRepository: UserPreferencesRepository,
     private val contentPackRepository: ContentPackRepository,
     private val json: Json,
@@ -740,6 +870,8 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
             .map { it.id }
         val prefs = preferencesRepository.observePreferences().first()
         val stats = progressDao.getUserStatsOnce() ?: UserStatsEntity()
+        val callSessions = callMemoryDao.getCallSessionsOnce().map { it.toDomain() }
+        val memoryFacts = callMemoryDao.getMemoryFactsOnce().map { it.toDomain() }
 
         return DeutschPathBackup(
             schemaVersion = DeutschPathBackup.CURRENT_SCHEMA_VERSION,
@@ -759,6 +891,8 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
             storiesCompleted = maxOf(storyCompletions.size, stats.storiesCompleted),
             matchBlitzBestScore = stats.matchBlitzBestScore,
             heartsRemaining = stats.heartsRemaining,
+            callSessions = callSessions,
+            learnerMemoryFacts = memoryFacts,
         )
     }
 
@@ -777,6 +911,8 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
             progressDao.clearQuestClaims()
             progressDao.clearDailyActivities()
             progressDao.clearAchievements()
+            callMemoryDao.clearCallSessions()
+            callMemoryDao.clearMemoryFacts()
             srsDao.clearAll()
 
             progressDao.upsertCompletions(
@@ -839,6 +975,12 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
                 },
             )
             srsDao.upsertAll(backup.srsCards.map { it.toEntity() })
+            if (backup.callSessions.isNotEmpty()) {
+                callMemoryDao.upsertCallSessions(backup.callSessions.map { it.toEntity() })
+            }
+            if (backup.learnerMemoryFacts.isNotEmpty()) {
+                callMemoryDao.upsertMemoryFacts(backup.learnerMemoryFacts.map { it.toEntity() })
+            }
             progressDao.upsertAchievements(
                 backup.unlockedAchievements.mapNotNull { ach ->
                     ach.unlockedAtEpochDay?.let { day ->
@@ -928,4 +1070,52 @@ private fun ContentPackEntity.toDomain(): ContentPack = ContentPack(
     installState = PackInstallState.valueOf(installState),
     progressPercent = progressPercent,
     sha256 = sha256,
+)
+
+private fun CallSessionEntity.toDomain(): CallSessionRecord = CallSessionRecord(
+    id = id,
+    persona = CallPersona.entries.firstOrNull { it.name == persona } ?: CallPersona.KLARA,
+    topicId = topicId,
+    cefrLevel = CefrLevel.entries.firstOrNull { it.name == cefrLevel } ?: CefrLevel.A1,
+    epochDay = epochDay,
+    durationSeconds = durationSeconds,
+    userTurns = userTurns,
+    averagePronunciation = averagePronunciation,
+    correctionsCount = correctionsCount,
+    usedBlindListening = usedBlindListening,
+    xpEarned = xpEarned,
+    summary = summary,
+)
+
+private fun CallSessionRecord.toEntity(): CallSessionEntity = CallSessionEntity(
+    id = id,
+    persona = persona.name,
+    topicId = topicId,
+    cefrLevel = cefrLevel.name,
+    epochDay = epochDay,
+    durationSeconds = durationSeconds,
+    userTurns = userTurns,
+    averagePronunciation = averagePronunciation,
+    correctionsCount = correctionsCount,
+    usedBlindListening = usedBlindListening,
+    xpEarned = xpEarned,
+    summary = summary,
+)
+
+private fun LearnerMemoryFactEntity.toDomain(): LearnerMemoryFact = LearnerMemoryFact(
+    id = id,
+    category = category,
+    factKey = factKey,
+    factValue = factValue,
+    sourceQuote = sourceQuote,
+    updatedAtEpochDay = updatedAtEpochDay,
+)
+
+private fun LearnerMemoryFact.toEntity(): LearnerMemoryFactEntity = LearnerMemoryFactEntity(
+    id = id,
+    category = category,
+    factKey = factKey,
+    factValue = factValue,
+    sourceQuote = sourceQuote,
+    updatedAtEpochDay = updatedAtEpochDay,
 )

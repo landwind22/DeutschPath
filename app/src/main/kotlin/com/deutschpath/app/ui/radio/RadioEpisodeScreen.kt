@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +28,8 @@ import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -55,12 +58,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.app.ui.call.BlindGermanCaption
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
+import com.deutschpath.core.model.AchievementId
 import com.deutschpath.core.model.RadioEpisode
 import com.deutschpath.core.model.TtsEvent
 import com.deutschpath.core.model.TtsSpeed
@@ -87,6 +95,8 @@ data class RadioEpisodeUiState(
     val isAutoPlaying: Boolean = false,
     val speed: TtsSpeed = TtsSpeed.NORMAL,
     val showTranslations: Boolean = true,
+    val hideGermanScript: Boolean = false,
+    val peekedLineIndices: Set<Int> = emptySet(),
     val audioError: String? = null,
 )
 
@@ -103,19 +113,23 @@ class RadioEpisodeViewModel @Inject constructor(
     private var loadJob: Job? = null
     private var autoAdvanceJob: Job? = null
     private var loadedEpisodeId: String? = null
+    private var activeTtsSessionId: Long = -1L
     private var expectingCompletion = false
+    private var listenedWhileHidden = false
     private var isCompleting = false
 
     init {
         viewModelScope.launch {
             ttsEngine.events.collect { event ->
                 when (event) {
-                    is TtsEvent.Completed -> if (expectingCompletion && _uiState.value.isAutoPlaying) {
+                    is TtsEvent.Completed -> if (expectingCompletion && event.sessionId == activeTtsSessionId && _uiState.value.isAutoPlaying) {
                         expectingCompletion = false
+                        activeTtsSessionId = -1L
                         scheduleNextAutoLine()
                     }
-                    is TtsEvent.Failed -> {
+                    is TtsEvent.Failed -> if (event.sessionId == activeTtsSessionId) {
                         expectingCompletion = false
+                        activeTtsSessionId = -1L
                         autoAdvanceJob?.cancel()
                         _uiState.update { it.copy(isAutoPlaying = false, audioError = event.message) }
                     }
@@ -127,8 +141,9 @@ class RadioEpisodeViewModel @Inject constructor(
     fun load(episodeId: String) {
         if (loadedEpisodeId != episodeId) {
             loadedEpisodeId = episodeId
+            listenedWhileHidden = false
             stopAudio()
-            _uiState.update { it.copy(activeLineIndex = 0, audioError = null) }
+            _uiState.update { it.copy(activeLineIndex = 0, hideGermanScript = false, peekedLineIndices = emptySet(), audioError = null) }
         }
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
@@ -153,10 +168,12 @@ class RadioEpisodeViewModel @Inject constructor(
             val nextIdx = state.activeLineIndex + 1
             if (nextIdx < episode.lines.size) {
                 expectingCompletion = true
+                if (state.hideGermanScript) listenedWhileHidden = true
                 _uiState.update { it.copy(activeLineIndex = nextIdx, audioError = null) }
-                ttsEngine.speak(episode.lines[nextIdx].german, state.speed)
+                activeTtsSessionId = ttsEngine.speakTracked(episode.lines[nextIdx].german, state.speed)
             } else {
                 expectingCompletion = false
+                activeTtsSessionId = -1L
                 _uiState.update { it.copy(isAutoPlaying = false) }
             }
         }
@@ -171,8 +188,9 @@ class RadioEpisodeViewModel @Inject constructor(
             autoAdvanceJob?.cancel()
             val startIdx = if (state.activeLineIndex in episode.lines.indices) state.activeLineIndex else 0
             expectingCompletion = true
+            if (state.hideGermanScript) listenedWhileHidden = true
             _uiState.update { it.copy(isAutoPlaying = true, activeLineIndex = startIdx, audioError = null) }
-            ttsEngine.speak(episode.lines[startIdx].german, state.speed)
+            activeTtsSessionId = ttsEngine.speakTracked(episode.lines[startIdx].german, state.speed)
         }
     }
 
@@ -182,8 +200,9 @@ class RadioEpisodeViewModel @Inject constructor(
         if (index !in episode.lines.indices) return
         autoAdvanceJob?.cancel()
         expectingCompletion = false
+        if (state.hideGermanScript) listenedWhileHidden = true
         _uiState.update { it.copy(activeLineIndex = index, isAutoPlaying = false, audioError = null) }
-        ttsEngine.speak(episode.lines[index].german, state.speed)
+        activeTtsSessionId = ttsEngine.speakTracked(episode.lines[index].german, state.speed)
     }
 
     fun stepLine(delta: Int) {
@@ -202,9 +221,25 @@ class RadioEpisodeViewModel @Inject constructor(
         _uiState.update { it.copy(showTranslations = !it.showTranslations) }
     }
 
+    fun toggleHideGermanScript() {
+        _uiState.update { it.copy(hideGermanScript = !it.hideGermanScript, peekedLineIndices = emptySet()) }
+    }
+
+    fun togglePeekLine(index: Int) {
+        _uiState.update { state ->
+            val next = if (index in state.peekedLineIndices) {
+                state.peekedLineIndices - index
+            } else {
+                state.peekedLineIndices + index
+            }
+            state.copy(peekedLineIndices = next)
+        }
+    }
+
     fun stopAudio() {
         autoAdvanceJob?.cancel()
         expectingCompletion = false
+        activeTtsSessionId = -1L
         _uiState.update { it.copy(isAutoPlaying = false) }
         ttsEngine.stop()
     }
@@ -215,16 +250,21 @@ class RadioEpisodeViewModel @Inject constructor(
 
     fun completeEpisode(onDone: () -> Unit) {
         val current = _uiState.value.episode ?: return
+        val usedBlindListening = _uiState.value.hideGermanScript && listenedWhileHidden
         if (isCompleting) return
         isCompleting = true
         stopAudio()
         viewModelScope.launch {
             try {
+                val today = LocalDate.now().toEpochDay()
                 progressRepository.recordRadioCompletion(
                     episodeId = current.id,
                     xpEarned = current.xpReward,
-                    epochDay = LocalDate.now().toEpochDay(),
+                    epochDay = today,
                 )
+                if (usedBlindListening) {
+                    progressRepository.unlockAchievement(AchievementId.BLIND_LISTENER, today)
+                }
                 onDone()
             } catch (ce: CancellationException) {
                 isCompleting = false
@@ -244,8 +284,16 @@ fun RadioEpisodeRoute(
     viewModel: RadioEpisodeViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(episodeId) { viewModel.load(episodeId) }
-    DisposableEffect(Unit) {
-        onDispose { viewModel.stopAudio() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) viewModel.stopAudio()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.stopAudio()
+        }
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     RadioEpisodeScreen(
@@ -257,6 +305,8 @@ fun RadioEpisodeRoute(
         onTapLine = viewModel::playLine,
         onSelectSpeed = viewModel::setSpeed,
         onToggleTranslations = viewModel::toggleTranslations,
+        onToggleHideGerman = viewModel::toggleHideGermanScript,
+        onTogglePeekLine = viewModel::togglePeekLine,
         onComplete = { viewModel.completeEpisode(onBack) },
     )
 }
@@ -274,6 +324,8 @@ fun RadioEpisodeScreen(
     onToggleTranslations: () -> Unit,
     onComplete: () -> Unit,
     modifier: Modifier = Modifier,
+    onToggleHideGerman: () -> Unit = {},
+    onTogglePeekLine: (Int) -> Unit = {},
 ) {
     val episode = state.episode
     val semantic = LocalDeutschPathColors.current
@@ -401,7 +453,10 @@ fun RadioEpisodeScreen(
                                 Icon(Icons.Rounded.SkipNext, contentDescription = "Next line")
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             TtsSpeed.entries.forEach { spd ->
                                 FilterChip(
                                     selected = state.speed == spd,
@@ -410,6 +465,19 @@ fun RadioEpisodeScreen(
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                 )
                             }
+                            FilterChip(
+                                selected = state.hideGermanScript,
+                                onClick = onToggleHideGerman,
+                                label = { Text(if (state.hideGermanScript) "Show DE" else "Hide DE") },
+                                leadingIcon = {
+                                    Icon(
+                                        if (state.hideGermanScript) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            )
                         }
                     }
                 }
@@ -469,7 +537,20 @@ fun RadioEpisodeScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                         }
-                        Text(line.german, style = MaterialTheme.typography.bodyLarge, fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal)
+                        val lineHidden = state.hideGermanScript && idx !in state.peekedLineIndices
+                        BlindGermanCaption(
+                            text = line.german,
+                            isHidden = lineHidden,
+                            textStyle = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
+                            onClick = {
+                                if (state.hideGermanScript) {
+                                    onTogglePeekLine(idx)
+                                } else {
+                                    onTapLine(idx)
+                                }
+                            },
+                        )
                         if (state.showTranslations) {
                             Text(line.english, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }

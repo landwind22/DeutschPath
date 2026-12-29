@@ -43,4 +43,7 @@ sealed interface AppRoute : NavKey {
 
     @Serializable
     data object MasteryLab : AppRoute
+
+    @Serializable
+    data class VoiceVideoCall(val personaName: String, val topicId: String? = null) : AppRoute
 }

@@ -173,6 +173,9 @@ interface SrsDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIgnoreAll(cards: List<SrsCardEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIgnore(card: SrsCardEntity)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCard(card: SrsCardEntity)
 
@@ -343,4 +346,40 @@ interface PackDao {
 
     @Query("UPDATE content_packs SET title = :title, description = :description, version = :version, sizeKb = :sizeKb WHERE id = :packId")
     suspend fun updatePackMetadata(packId: String, title: String, description: String, version: Int, sizeKb: Int)
+}
+
+@Dao
+interface CallMemoryDao {
+    @Query("SELECT * FROM call_sessions ORDER BY epochDay DESC, id DESC")
+    fun observeCallSessions(): Flow<List<CallSessionEntity>>
+
+    @Query("SELECT * FROM call_sessions ORDER BY epochDay DESC, id DESC")
+    suspend fun getCallSessionsOnce(): List<CallSessionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCallSession(entity: CallSessionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCallSessions(items: List<CallSessionEntity>)
+
+    @Query("DELETE FROM call_sessions")
+    suspend fun clearCallSessions()
+
+    @Query("SELECT * FROM learner_memory_facts ORDER BY updatedAtEpochDay DESC, factKey ASC")
+    fun observeMemoryFacts(): Flow<List<LearnerMemoryFactEntity>>
+
+    @Query("SELECT * FROM learner_memory_facts ORDER BY updatedAtEpochDay DESC, factKey ASC")
+    suspend fun getMemoryFactsOnce(): List<LearnerMemoryFactEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertMemoryFacts(items: List<LearnerMemoryFactEntity>)
+
+    @Query("DELETE FROM learner_memory_facts WHERE id = :factId")
+    suspend fun deleteMemoryFact(factId: String)
+
+    @Query("DELETE FROM learner_memory_facts WHERE id NOT IN (SELECT id FROM learner_memory_facts ORDER BY updatedAtEpochDay DESC, factKey ASC LIMIT :maxFacts)")
+    suspend fun trimMemoryFacts(maxFacts: Int)
+
+    @Query("DELETE FROM learner_memory_facts")
+    suspend fun clearMemoryFacts()
 }

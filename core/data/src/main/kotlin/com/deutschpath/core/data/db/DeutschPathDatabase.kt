@@ -26,8 +26,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AchievementEntity::class,
         UserStatsEntity::class,
         ContentPackEntity::class,
+        CallSessionEntity::class,
+        LearnerMemoryFactEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class DeutschPathDatabase : RoomDatabase() {
@@ -36,6 +38,7 @@ abstract class DeutschPathDatabase : RoomDatabase() {
     abstract fun srsDao(): SrsDao
     abstract fun progressDao(): ProgressDao
     abstract fun packDao(): PackDao
+    abstract fun callMemoryDao(): CallMemoryDao
 
     companion object {
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
@@ -66,6 +69,19 @@ abstract class DeutschPathDatabase : RoomDatabase() {
                     "CREATE TABLE IF NOT EXISTS `quest_claims` (`questId` TEXT NOT NULL, `epochDay` INTEGER NOT NULL, `rewardXp` INTEGER NOT NULL, PRIMARY KEY(`questId`))",
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_quest_claims_epochDay` ON `quest_claims` (`epochDay`)")
+            }
+        }
+
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `call_sessions` (`id` TEXT NOT NULL, `persona` TEXT NOT NULL, `topicId` TEXT NOT NULL, `cefrLevel` TEXT NOT NULL, `epochDay` INTEGER NOT NULL, `durationSeconds` INTEGER NOT NULL, `userTurns` INTEGER NOT NULL, `averagePronunciation` INTEGER NOT NULL, `correctionsCount` INTEGER NOT NULL, `usedBlindListening` INTEGER NOT NULL, `xpEarned` INTEGER NOT NULL, `summary` TEXT NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_call_sessions_epochDay` ON `call_sessions` (`epochDay`)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `learner_memory_facts` (`id` TEXT NOT NULL, `category` TEXT NOT NULL, `factKey` TEXT NOT NULL, `factValue` TEXT NOT NULL, `sourceQuote` TEXT NOT NULL, `updatedAtEpochDay` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_learner_memory_facts_factKey` ON `learner_memory_facts` (`factKey`)")
             }
         }
     }

@@ -103,6 +103,7 @@ class DeutschPathFuzzAndPerfTest {
                     progressDao = progressDao,
                     srsDao = srsDao,
                     packDao = packDao,
+                    callMemoryDao = db.callMemoryDao(),
                     preferencesRepository = prefsRepo,
                     contentPackRepository = stubPackRepo,
                     json = prodJson,

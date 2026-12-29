@@ -268,6 +268,7 @@ fun PathRoute(
     onOpenVideo: ((videoId: String) -> Unit)? = null,
     onOpenAlphabetLab: (() -> Unit)? = null,
     onOpenMasteryLab: (() -> Unit)? = null,
+    onStartCall: ((personaName: String, topicId: String?) -> Unit)? = null,
     viewModel: PathViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -282,6 +283,7 @@ fun PathRoute(
         onOpenVideo = onOpenVideo,
         onOpenAlphabetLab = onOpenAlphabetLab,
         onOpenMasteryLab = onOpenMasteryLab,
+        onStartCall = onStartCall,
         onClaimQuest = viewModel::claimQuest,
         onRetrySeed = viewModel::retrySeed,
     )
@@ -301,6 +303,7 @@ fun PathScreen(
     onOpenVideo: ((videoId: String) -> Unit)? = null,
     onOpenAlphabetLab: (() -> Unit)? = null,
     onOpenMasteryLab: (() -> Unit)? = null,
+    onStartCall: ((personaName: String, topicId: String?) -> Unit)? = null,
     onClaimQuest: (DailyQuest) -> Unit = {},
     onRetrySeed: () -> Unit = {},
 ) {
@@ -313,7 +316,7 @@ fun PathScreen(
         ?: state.units.firstOrNull { u -> u.isUnlocked && u.lessons.any { !it.isCompleted } }
         ?: state.units.firstOrNull()
 
-    val hasLabsEntry = onOpenAlphabetLab != null || onOpenMasteryLab != null
+    val hasLabsEntry = onOpenAlphabetLab != null || onOpenMasteryLab != null || onStartCall != null
     val sectionScrollIndices = remember(state.sections, state.units, state.progress.totalXp, state.dailyQuests, hasLabsEntry) {
         val unitsBySection = state.units.groupBy { it.sectionId }
         val firstUnit = state.units.firstOrNull()
@@ -395,6 +398,7 @@ fun PathScreen(
                     onOpenVideo = onOpenVideo,
                     onOpenAlphabetLab = onOpenAlphabetLab,
                     onOpenMasteryLab = onOpenMasteryLab,
+                    onStartCall = onStartCall,
                     onOpenProfile = onOpenProfile,
                     onOpenSections = { showSectionSheet = true },
                     onClaimQuest = onClaimQuest,
@@ -436,6 +440,7 @@ fun PathScreen(
                 onOpenVideo = onOpenVideo,
                 onOpenAlphabetLab = onOpenAlphabetLab,
                 onOpenMasteryLab = onOpenMasteryLab,
+                onStartCall = onStartCall,
                 onOpenProfile = onOpenProfile,
                 onOpenSections = { showSectionSheet = true },
                 onClaimQuest = onClaimQuest,
@@ -494,6 +499,7 @@ private fun RoadmapColumn(
     onOpenVideo: ((videoId: String) -> Unit)?,
     onOpenAlphabetLab: (() -> Unit)?,
     onOpenMasteryLab: (() -> Unit)?,
+    onStartCall: ((personaName: String, topicId: String?) -> Unit)?,
     onOpenProfile: () -> Unit,
     onOpenSections: () -> Unit,
     onClaimQuest: (DailyQuest) -> Unit,
@@ -564,9 +570,68 @@ private fun RoadmapColumn(
             }
         }
 
-        if (onOpenAlphabetLab != null || onOpenMasteryLab != null) {
+        if (onOpenAlphabetLab != null || onOpenMasteryLab != null || onStartCall != null) {
             item(key = "foundations_mastery_strip") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (onStartCall != null) {
+                        Surface(
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Live Video & Coach Calls",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    val freezeLabel = if (state.preferences.streakFreezeAvailable) " · Freeze Ready" else ""
+                                    Text(
+                                        text = "${state.progress.callStreakDays}d call streak$freezeLabel",
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                }
+                                Text(
+                                    text = "Klara starts audio-only (blur to peek). Bruno coaches with German text + hints.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Button(
+                                        onClick = { onStartCall("KLARA", null) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 48.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Videocam, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Call Klara")
+                                    }
+                                    FilledTonalButton(
+                                        onClick = { onStartCall("BRUNO", null) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 48.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.Headphones, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Call Bruno")
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (onOpenAlphabetLab != null) {
                         Surface(
                             shape = MaterialTheme.shapes.large,
