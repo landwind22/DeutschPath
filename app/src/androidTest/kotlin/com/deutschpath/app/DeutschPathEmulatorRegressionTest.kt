@@ -1,6 +1,7 @@
 package com.deutschpath.app
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -27,6 +28,12 @@ class DeutschPathEmulatorRegressionTest {
     private fun waitForText(text: String, substring: Boolean = false, timeoutMs: Long = 20_000L) {
         composeRule.waitUntil(timeoutMillis = timeoutMs) {
             composeRule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun waitForGone(text: String, substring: Boolean = false, timeoutMs: Long = 15_000L) {
+        composeRule.waitUntil(timeoutMillis = timeoutMs) {
+            composeRule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isEmpty()
         }
     }
 
@@ -60,11 +67,16 @@ class DeutschPathEmulatorRegressionTest {
     }
 
     private fun verifyGuidebookFlow() {
-        composeRule.onNodeWithText("Unit 1 · Hallo & Willkommen").performClick()
-        waitForText("Guidebook")
-        composeRule.onNodeWithText("Guidebook").performClick()
+        val collapsedNodes = composeRule.onAllNodesWithContentDescription("Open guidebook for Greetings & First Steps")
+            .fetchSemanticsNodes()
+        if (collapsedNodes.isNotEmpty()) {
+            composeRule.onNodeWithContentDescription("Open guidebook for Greetings & First Steps").performClick()
+        } else {
+            composeRule.onNodeWithText("Guidebook").performClick()
+        }
         waitForText("Learning Objectives")
         composeRule.onNodeWithContentDescription("Back").performClick()
+        waitForGone("Learning Objectives")
         waitForText("Unit 1 · Hallo & Willkommen")
     }
 
@@ -75,15 +87,21 @@ class DeutschPathEmulatorRegressionTest {
         waitForText("Search German, English, or IPA")
         composeRule.onNodeWithText("Search German, English, or IPA").performClick()
         composeRule.onNodeWithText("Search German, English, or IPA").performTextInput("Kaffee")
-        waitForText("Kaffee")
+        composeRule.waitUntil(timeoutMillis = 20_000L) {
+            composeRule.onAllNodesWithContentDescription("Hear der Kaffee").fetchSemanticsNodes().isNotEmpty()
+        }
         val addNodes = composeRule.onAllNodesWithContentDescription("Add Kaffee to SRS deck").fetchSemanticsNodes()
         if (addNodes.isNotEmpty()) {
             composeRule.onAllNodesWithContentDescription("Add Kaffee to SRS deck").onFirst().performClick()
+            composeRule.waitUntil(timeoutMillis = 10_000L) {
+                composeRule.onAllNodesWithContentDescription("Add Kaffee to SRS deck").fetchSemanticsNodes().isEmpty() &&
+                    composeRule.onAllNodesWithContentDescription("In SRS deck").fetchSemanticsNodes().isNotEmpty()
+            }
         } else {
             assertTrue(composeRule.onAllNodesWithContentDescription("In SRS deck").fetchSemanticsNodes().isNotEmpty())
         }
         composeRule.onAllNodesWithText("SRS (", substring = true).onFirst().performClick()
-        composeRule.waitForIdle()
+        waitForText("der Kaffee")
     }
 
     private fun verifyStoryCompletionPersists() {
@@ -93,13 +111,16 @@ class DeutschPathEmulatorRegressionTest {
         composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Im Treppenhaus — Neue Nachbarn", substring = true))
         composeRule.onAllNodesWithText("Im Treppenhaus — Neue Nachbarn", substring = true).onFirst().performClick()
         waitForText("Comprehension Check")
-        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Complete Story", substring = true))
-        composeRule.onAllNodesWithText("Complete Story", substring = true).onFirst().performClick()
-        waitForText("Practice Hub")
+        val completeMatcher = hasText("Complete Story", substring = true) or hasText("Re-read complete", substring = true)
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(completeMatcher)
+        composeRule.onAllNodes(completeMatcher).onFirst().performClick()
+        waitForGone("Comprehension Check")
+        val completedStoryMatcher = hasText("Im Treppenhaus — Neue Nachbarn", substring = true) and
+            hasContentDescription("Story completed")
         composeRule.waitUntil(timeoutMillis = 10_000L) {
-            composeRule.onAllNodesWithContentDescription("Story completed").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodes(completedStoryMatcher).fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onAllNodesWithContentDescription("Story completed").onFirst().assertIsDisplayed()
+        composeRule.onAllNodes(completedStoryMatcher).onFirst().assertIsDisplayed()
     }
 
     private fun verifyRoleplayMultiTurnFlow() {
@@ -111,7 +132,8 @@ class DeutschPathEmulatorRegressionTest {
         composeRule.onNodeWithText("Haben Sie auch Kuchen?").performClick()
         waitForText("Apfelkuchen", substring = true)
         composeRule.onNodeWithContentDescription("Back").performClick()
-        waitForText("Practice Hub")
+        waitForGone("Guten Tag! Was möchten Sie trinken?")
+        waitForText("Im Café bestellen")
     }
 
     private fun verifyOptionalPackInstallAndRemove() {
@@ -128,10 +150,10 @@ class DeutschPathEmulatorRegressionTest {
         try {
             if (composeRule.onAllNodesWithContentDescription(removeDesc).fetchSemanticsNodes().isEmpty()) {
                 composeRule.onAllNodesWithText("Install").onFirst().performClick()
+                installedByTest = true
                 composeRule.waitUntil(timeoutMillis = 20_000L) {
                     composeRule.onAllNodesWithContentDescription(removeDesc).fetchSemanticsNodes().isNotEmpty()
                 }
-                installedByTest = true
             }
             composeRule.onNodeWithText("Path").performClick()
             composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Unit 6", substring = true))
@@ -141,8 +163,10 @@ class DeutschPathEmulatorRegressionTest {
                 composeRule.onNodeWithText("Profile").performClick()
                 waitForText("Profile & Offline Lab")
                 composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(packTitle))
-                composeRule.onNodeWithContentDescription(removeDesc).performClick()
-                waitForText("Install")
+                if (composeRule.onAllNodesWithContentDescription(removeDesc).fetchSemanticsNodes().isNotEmpty()) {
+                    composeRule.onNodeWithContentDescription(removeDesc).performClick()
+                    waitForText("Install")
+                }
             }
         }
     }

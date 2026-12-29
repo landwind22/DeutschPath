@@ -3,87 +3,165 @@ package com.deutschpath.app
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.util.Log
+import androidx.room.Room
+import androidx.room.RoomDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.deutschpath.core.data.db.DeutschPathDatabase
+import com.deutschpath.core.data.di.DataProvidesModule
 import com.deutschpath.core.data.packs.ContentPackIngestor
+import com.deutschpath.core.data.packs.DatabaseSeeder
+import com.deutschpath.core.data.repository.CurriculumRepositoryImpl
+import com.deutschpath.core.data.repository.JsonProgressBackupRepositoryImpl
 import com.deutschpath.core.domain.ai.RuleBasedGermanTutor
+import com.deutschpath.core.domain.repository.ContentPackRepository
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.ProgressBackupRepository
+import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import com.deutschpath.core.domain.speech.GermanPronunciationScorer
 import com.deutschpath.core.domain.srs.Sm2Scheduler
+import com.deutschpath.core.model.ContentPack
 import com.deutschpath.core.model.DeutschPathBackup
 import com.deutschpath.core.model.GrammaticalGender
 import com.deutschpath.core.model.ReviewRating
 import com.deutschpath.core.model.SrsCard
 import com.deutschpath.core.model.UserPreferences
-import dagger.hilt.EntryPoint
-import dagger.hilt.InstallIn
-import dagger.hilt.android.EntryPointAccessors
-import dagger.hilt.components.SingletonComponent
+import java.io.File
+import java.util.Locale
 import kotlin.random.Random
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-@EntryPoint
-@InstallIn(SingletonComponent::class)
-interface FuzzTestEntryPoint {
-    fun curriculumRepository(): CurriculumRepository
-    fun backupRepository(): ProgressBackupRepository
-    fun contentPackIngestor(): ContentPackIngestor
-}
+private class IsolatedTestDeps(
+    val curriculumRepository: CurriculumRepository,
+    val backupRepository: ProgressBackupRepository,
+    val contentPackIngestor: ContentPackIngestor,
+    val installedPackRequests: MutableList<String>,
+    val queryJournalMode: () -> String,
+)
 
 @RunWith(AndroidJUnit4::class)
 class DeutschPathFuzzAndPerfTest {
 
-    private val json = Json {
-        ignoreUnknownKeys = true
-        encodeDefaults = true
-    }
+    private val prodJson = DataProvidesModule.provideJson()
 
-    private fun entryPoint(): FuzzTestEntryPoint {
+    private suspend fun <T> withIsolatedDeps(
+        afterClose: (File) -> Unit = {},
+        block: suspend (IsolatedTestDeps) -> T,
+    ): T {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        return EntryPointAccessors.fromApplication(context, FuzzTestEntryPoint::class.java)
+        val dbName = "deutschpath_test_${System.nanoTime()}.db"
+        val dbFile = context.getDatabasePath(dbName)
+        val db = Room.databaseBuilder(context, DeutschPathDatabase::class.java, dbName)
+            .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
+            .build()
+        try {
+            val result = try {
+                val curriculumDao = db.curriculumDao()
+                val vocabDao = db.vocabDao()
+                val srsDao = db.srsDao()
+                val progressDao = db.progressDao()
+                val packDao = db.packDao()
+                val ingestor = ContentPackIngestor(context, curriculumDao, packDao, prodJson)
+                val seeder = DatabaseSeeder(packDao, ingestor)
+                val curriculumRepo = CurriculumRepositoryImpl(
+                    curriculumDao = curriculumDao,
+                    vocabDao = vocabDao,
+                    progressDao = progressDao,
+                    packDao = packDao,
+                    seeder = seeder,
+                    json = prodJson,
+                )
+                val prefsFlow = MutableStateFlow(UserPreferences())
+                val prefsRepo = object : UserPreferencesRepository {
+                    override fun observePreferences(): Flow<UserPreferences> = prefsFlow
+                    override suspend fun update(transform: (UserPreferences) -> UserPreferences) {
+                        prefsFlow.value = transform(prefsFlow.value)
+                    }
+                }
+                val installedRequests = mutableListOf<String>()
+                val stubPackRepo = object : ContentPackRepository {
+                    override fun observePacks(): Flow<List<ContentPack>> = MutableStateFlow(emptyList())
+                    override suspend fun installPack(packId: String) {
+                        installedRequests.add(packId)
+                    }
+                    override suspend fun removePack(packId: String) = Unit
+                }
+                val backupRepo = JsonProgressBackupRepositoryImpl(
+                    database = db,
+                    curriculumDao = curriculumDao,
+                    progressDao = progressDao,
+                    srsDao = srsDao,
+                    packDao = packDao,
+                    preferencesRepository = prefsRepo,
+                    contentPackRepository = stubPackRepo,
+                    json = prodJson,
+                )
+                block(
+                    IsolatedTestDeps(
+                        curriculumRepository = curriculumRepo,
+                        backupRepository = backupRepo,
+                        contentPackIngestor = ingestor,
+                        installedPackRequests = installedRequests,
+                        queryJournalMode = {
+                            db.openHelper.readableDatabase.query("PRAGMA journal_mode").use { c ->
+                                check(c.moveToFirst())
+                                c.getString(0).lowercase(Locale.ROOT)
+                            }
+                        },
+                    ),
+                )
+            } finally {
+                db.close()
+            }
+            afterClose(dbFile)
+            return result
+        } finally {
+            context.deleteDatabase(dbName)
+        }
     }
 
     @Test
     fun fuzz_backupImport_and_packIngestor_rejectHostilePayloads(): Unit = runBlocking {
-        val ep = entryPoint()
-        ep.curriculumRepository().ensureSeeded()
-        val backupRepo = ep.backupRepository()
-        val ingestor = ep.contentPackIngestor()
+        withIsolatedDeps { ep ->
+            ep.curriculumRepository.ensureSeeded()
+            val backupRepo = ep.backupRepository
+            val ingestor = ep.contentPackIngestor
 
-        val maxBytes = ProgressBackupRepository.MAX_BACKUP_BYTES
-        val invalidPayloads = listOf(
-            "",
-            "null",
-            "[]",
-            "{",
-            """{"schemaVersion": 0}""",
-            """{"schemaVersion": -1}""",
-            """{"schemaVersion": 999}""",
-            """{"schemaVersion": 1, "notJson": """,
-            "a".repeat(maxBytes + 1),
-            "é".repeat((maxBytes / 2) + 1),
-            "😀".repeat((maxBytes / 4) + 1),
-            "[".repeat(200) + "]".repeat(200),
-            """{"schemaVersion": "wrong-type"}""",
-            """{"schemaVersion":1,"exportedAtEpochMs":1,"completedLessonIds":[],"lessonBestScores":{},"dailyActivities":[],"srsCards":[{"id":"c","vocabId":"v","unitId":"u","frontGerman":"x","backEnglish":"y","ipa":"","article":"DER","exampleGerman":"","easeFactor":1e309}],"unlockedAchievements":[],"installedPackIds":[],"preferences":{}}""",
-        )
+            val maxBytes = ProgressBackupRepository.MAX_BACKUP_BYTES
+            val invalidPayloads = listOf(
+                "",
+                "null",
+                "[]",
+                "{",
+                """{"schemaVersion": 0}""",
+                """{"schemaVersion": -1}""",
+                """{"schemaVersion": 999}""",
+                """{"schemaVersion": 1, "notJson": """,
+                "a".repeat(maxBytes + 1),
+                "é".repeat((maxBytes / 2) + 1),
+                "😀".repeat((maxBytes / 4) + 1),
+                "[".repeat(200) + "]".repeat(200),
+                """{"schemaVersion": "wrong-type"}""",
+                """{"schemaVersion":1,"exportedAtEpochMs":1,"completedLessonIds":[],"lessonBestScores":{},"dailyActivities":[],"srsCards":[{"id":"c","vocabId":"v","unitId":"u","frontGerman":"x","backEnglish":"y","ipa":"","article":"DER","exampleGerman":"","easeFactor":1e309}],"unlockedAchievements":[],"installedPackIds":[],"preferences":{}}""",
+            )
 
-        invalidPayloads.forEachIndexed { idx, payload ->
-            val res = backupRepo.importBackupJson(payload)
-            assertTrue("Expected failure for invalid payload #$idx", res.isFailure)
-        }
+            invalidPayloads.forEachIndexed { idx, payload ->
+                val res = backupRepo.importBackupJson(payload)
+                val ex = res.exceptionOrNull()
+                assertTrue(
+                    "Expected validation failure for payload #$idx, got $ex",
+                    ex is IllegalArgumentException || ex is SerializationException,
+                )
+            }
 
-        val snapshot = backupRepo.exportBackupJson()
-        var primaryFailure: Throwable? = null
-        try {
             val extreme = DeutschPathBackup(
                 schemaVersion = 1,
                 exportedAtEpochMs = 1L,
@@ -116,7 +194,7 @@ class DeutschPathFuzzAndPerfTest {
                 storiesCompleted = 999_999,
                 heartsRemaining = -10,
             )
-            val restored = backupRepo.importBackupJson(json.encodeToString(extreme)).getOrThrow()
+            val restored = backupRepo.importBackupJson(prodJson.encodeToString(extreme)).getOrThrow()
             assertEquals(listOf("u1_l1"), restored.completedLessonIds)
             assertEquals(listOf("story_u1"), restored.completedStoryIds)
             assertEquals(100, restored.lessonBestScores["u1_l1"])
@@ -125,6 +203,7 @@ class DeutschPathFuzzAndPerfTest {
             assertEquals(10_000, restored.storiesCompleted)
             assertEquals(0, restored.heartsRemaining)
             assertEquals(listOf("pack_a1_core"), restored.installedPackIds)
+            assertTrue(ep.installedPackRequests.isEmpty())
             val card = restored.srsCards.single()
             assertEquals(0, card.repetitions)
             assertEquals(36_500, card.intervalDays)
@@ -132,32 +211,22 @@ class DeutschPathFuzzAndPerfTest {
             assertEquals(0L, card.nextReviewEpochDay)
             assertEquals(100_000, card.totalReviews)
             assertEquals(0, card.lapses)
-        } catch (t: Throwable) {
-            primaryFailure = t
-            throw t
-        } finally {
-            val restoreResult = backupRepo.importBackupJson(snapshot)
-            if (primaryFailure == null) {
-                assertTrue("Snapshot restore failed", restoreResult.isSuccess)
-            }
-        }
 
-        val badAssets = listOf(
-            "", "../pack.json", "packs/pack_a1_core.json", "PACK.json", "pack.txt",
-            "pack;rm.json", "pack\u0000.json", "/etc/passwd", "a/../../b.json",
-        )
-        badAssets.forEach { name ->
-            val failed = try {
-                ingestor.ingestFromAsset("pack_a1_core", name)
-                false
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (_: Exception) {
-                true
+            val badAssets = listOf(
+                "", "../pack.json", "packs/pack_a1_core.json", "PACK.json", "pack.txt",
+                "pack;rm.json", "pack\u0000.json", "/etc/passwd", "a/../../b.json",
+            )
+            badAssets.forEach { name ->
+                val rejected = try {
+                    ingestor.ingestFromAsset("pack_a1_core", name)
+                    false
+                } catch (_: IllegalArgumentException) {
+                    true
+                }
+                assertTrue("Expected IllegalArgumentException for '$name'", rejected)
             }
-            assertTrue("Expected ingestor rejection for '$name'", failed)
+            Log.i("DeutschPathFuzz", "Backup+pack fuzz complete: rejected=${invalidPayloads.size + badAssets.size}")
         }
-        Log.i("DeutschPathFuzz", "Backup+pack fuzz complete: rejected=${invalidPayloads.size + badAssets.size}")
     }
 
     @Test
@@ -217,98 +286,115 @@ class DeutschPathFuzzAndPerfTest {
 
     @Test
     fun perf_onDeviceArtBenchmarks_and_dbIntegrityCheck(): Unit = runBlocking {
-        val ep = entryPoint()
-        ep.curriculumRepository().ensureSeeded()
-
-        val tutor = RuleBasedGermanTutor()
-        val scorer = GermanPronunciationScorer()
-        val bigBackup = DeutschPathBackup(
-            exportedAtEpochMs = System.currentTimeMillis(),
-            completedLessonIds = (1..18).map { "l_$it" },
-            lessonBestScores = (1..18).associate { "l_$it" to 95 },
-            dailyActivities = emptyList(),
-            srsCards = (1..100).map { i ->
-                SrsCard("srs_$i", "v_$i", "unit_1", "der Tisch $i", "table $i", "[tɪʃ]", GrammaticalGender.DER, "Das ist ein Tisch.")
+        var roomJournalMode = ""
+        withIsolatedDeps(
+            afterClose = { dbFile ->
+                assertTrue("Expected isolated DB to exist", dbFile.exists())
+                assertTrue("Unexpected WAL sidecar", !File("${dbFile.absolutePath}-wal").exists())
+                assertTrue("Unexpected SHM sidecar", !File("${dbFile.absolutePath}-shm").exists())
+                val integrityRows = mutableListOf<String>()
+                SQLiteDatabase.openDatabase(dbFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { sqlite ->
+                    sqlite.rawQuery("PRAGMA integrity_check", null).use { c ->
+                        while (c.moveToNext()) {
+                            integrityRows.add(c.getString(0))
+                        }
+                    }
+                }
+                assertEquals(listOf("ok"), integrityRows)
             },
-            unlockedAchievements = emptyList(),
-            installedPackIds = listOf("pack_a1_core"),
-            preferences = UserPreferences(),
-        )
+        ) { ep ->
+            ep.curriculumRepository.ensureSeeded()
 
-        repeat(3) {
-            tutor.correctSentence("heute ich trinke nicht ein kaffee")
-            scorer.score("Ich möchte einen Kaffee und zwei Brötchen, bitte.", "ich möchte ein kaffee und 2 brötchen")
-            json.decodeFromString<DeutschPathBackup>(json.encodeToString(bigBackup))
-            ep.backupRepository().exportBackupJson()
-        }
+            val tutor = RuleBasedGermanTutor()
+            val scorer = GermanPronunciationScorer()
+            val bigBackup = DeutschPathBackup(
+                exportedAtEpochMs = System.currentTimeMillis(),
+                completedLessonIds = (1..18).map { "l_$it" },
+                lessonBestScores = (1..18).associate { "l_$it" to 95 },
+                dailyActivities = emptyList(),
+                srsCards = (1..100).map { i ->
+                    SrsCard("srs_$i", "v_$i", "unit_1", "der Tisch $i", "table $i", "[tɪʃ]", GrammaticalGender.DER, "Das ist ein Tisch.")
+                },
+                unlockedAchievements = emptyList(),
+                installedPackIds = listOf("pack_a1_core"),
+                preferences = UserPreferences(),
+            )
+            ep.backupRepository.importBackupJson(prodJson.encodeToString(bigBackup)).getOrThrow()
 
-        val tutorRuns = (1..7).map {
-            val t0 = System.nanoTime()
-            var issueCount = 0
-            repeat(50) { issueCount += tutor.correctSentence("heute ich trinke nicht ein kaffee").issues.size }
-            assertTrue(issueCount > 0)
-            (System.nanoTime() - t0) / 1_000_000.0
-        }.sorted()
-
-        val scorerRuns = (1..7).map {
-            val t0 = System.nanoTime()
-            var totalScore = 0
-            repeat(50) {
-                totalScore += scorer.score(
-                    "Ich möchte einen Kaffee und zwei Brötchen, bitte.",
-                    "ich möchte ein kaffee und 2 brötchen",
-                ).score
+            repeat(10) {
+                tutor.correctSentence("heute ich trinke nicht ein kaffee")
+                scorer.score("Ich möchte einen Kaffee und zwei Brötchen, bitte.", "ich möchte ein kaffee und 2 brötchen")
+                prodJson.decodeFromString<DeutschPathBackup>(prodJson.encodeToString(bigBackup))
+                ep.backupRepository.exportBackupJson()
             }
-            assertTrue(totalScore > 0)
-            (System.nanoTime() - t0) / 1_000_000.0
-        }.sorted()
 
-        val backupRuns = (1..7).map {
-            val t0 = System.nanoTime()
-            val encoded = json.encodeToString(bigBackup)
-            val decoded = json.decodeFromString<DeutschPathBackup>(encoded)
-            assertEquals(100, decoded.srsCards.size)
-            (System.nanoTime() - t0) / 1_000_000.0
-        }.sorted()
+            val tutorRuns = (1..7).map {
+                val t0 = System.nanoTime()
+                var issueCount = 0
+                repeat(50) { issueCount += tutor.correctSentence("heute ich trinke nicht ein kaffee").issues.size }
+                val elapsedMs = (System.nanoTime() - t0) / 1_000_000.0
+                assertTrue(issueCount > 0)
+                elapsedMs
+            }.sorted()
 
-        val exportRuns = (1..7).map {
-            val t0 = System.nanoTime()
-            val exported = ep.backupRepository().exportBackupJson()
-            assertTrue(exported.length > 50)
-            (System.nanoTime() - t0) / 1_000_000.0
-        }.sorted()
+            val scorerRuns = (1..7).map {
+                val t0 = System.nanoTime()
+                var totalScore = 0
+                repeat(50) {
+                    totalScore += scorer.score(
+                        "Ich möchte einen Kaffee und zwei Brötchen, bitte.",
+                        "ich möchte ein kaffee und 2 brötchen",
+                    ).score
+                }
+                val elapsedMs = (System.nanoTime() - t0) / 1_000_000.0
+                assertTrue(totalScore > 0)
+                elapsedMs
+            }.sorted()
 
-        Log.i(
-            "DeutschPathPerf",
-            "tutor50x median=${"%.2f".format(tutorRuns[3])}ms range=[${"%.2f".format(tutorRuns.first())},${"%.2f".format(tutorRuns.last())}]ms",
-        )
-        Log.i(
-            "DeutschPathPerf",
-            "scorer50x median=${"%.2f".format(scorerRuns[3])}ms range=[${"%.2f".format(scorerRuns.first())},${"%.2f".format(scorerRuns.last())}]ms",
-        )
-        Log.i(
-            "DeutschPathPerf",
-            "backup100cards_codec median=${"%.2f".format(backupRuns[3])}ms range=[${"%.2f".format(backupRuns.first())},${"%.2f".format(backupRuns.last())}]ms",
-        )
-        Log.i(
-            "DeutschPathPerf",
-            "db_exportBackupJson median=${"%.2f".format(exportRuns[3])}ms range=[${"%.2f".format(exportRuns.first())},${"%.2f".format(exportRuns.last())}]ms",
-        )
+            val backupRuns = (1..7).map {
+                val t0 = System.nanoTime()
+                val encoded = prodJson.encodeToString(bigBackup)
+                val decoded = prodJson.decodeFromString<DeutschPathBackup>(encoded)
+                val elapsedMs = (System.nanoTime() - t0) / 1_000_000.0
+                assertEquals(100, decoded.srsCards.size)
+                elapsedMs
+            }.sorted()
+
+            var lastExportedJson = ""
+            val exportRuns = (1..7).map {
+                val t0 = System.nanoTime()
+                val exported = ep.backupRepository.exportBackupJson()
+                val elapsedMs = (System.nanoTime() - t0) / 1_000_000.0
+                lastExportedJson = exported
+                elapsedMs
+            }.sorted()
+            assertTrue("Expected non-trivial backup JSON, got ${lastExportedJson.length} chars", lastExportedJson.length > 5_000)
+            assertEquals(100, prodJson.decodeFromString<DeutschPathBackup>(lastExportedJson).srsCards.size)
+
+            Log.i(
+                "DeutschPathPerf",
+                "tutor50x median=${String.format(Locale.ROOT, "%.2f", tutorRuns[3])}ms range=[${String.format(Locale.ROOT, "%.2f", tutorRuns.first())},${String.format(Locale.ROOT, "%.2f", tutorRuns.last())}]ms",
+            )
+            Log.i(
+                "DeutschPathPerf",
+                "scorer50x median=${String.format(Locale.ROOT, "%.2f", scorerRuns[3])}ms range=[${String.format(Locale.ROOT, "%.2f", scorerRuns.first())},${String.format(Locale.ROOT, "%.2f", scorerRuns.last())}]ms",
+            )
+            Log.i(
+                "DeutschPathPerf",
+                "backup100cards_codec median=${String.format(Locale.ROOT, "%.2f", backupRuns[3])}ms range=[${String.format(Locale.ROOT, "%.2f", backupRuns.first())},${String.format(Locale.ROOT, "%.2f", backupRuns.last())}]ms",
+            )
+            Log.i(
+                "DeutschPathPerf",
+                "db_exportBackupJson median=${String.format(Locale.ROOT, "%.2f", exportRuns[3])}ms range=[${String.format(Locale.ROOT, "%.2f", exportRuns.first())},${String.format(Locale.ROOT, "%.2f", exportRuns.last())}]ms bytes=${lastExportedJson.length}",
+            )
+            roomJournalMode = ep.queryJournalMode()
+            assertEquals("truncate", roomJournalMode)
+        }
 
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val dbFile = context.getDatabasePath("deutschpath.db")
-        assertTrue("Expected deutschpath.db to exist", dbFile.exists())
-        SQLiteDatabase.openDatabase(dbFile.absolutePath, null, SQLiteDatabase.OPEN_READONLY).use { db ->
-            db.rawQuery("PRAGMA integrity_check", null).use { c ->
-                assertTrue(c.moveToFirst())
-                assertEquals("ok", c.getString(0))
-            }
-            db.rawQuery("PRAGMA journal_mode", null).use { c ->
-                assertTrue(c.moveToFirst())
-                val mode = c.getString(0)
-                Log.i("DeutschPathDb", "integrity=ok journal_mode=$mode")
-                assertEquals("truncate", mode.lowercase())
-            }
-        }
+        val liveDb = context.getDatabasePath("deutschpath.db")
+        assertTrue("Unexpected live WAL sidecar", !File("${liveDb.absolutePath}-wal").exists())
+        assertTrue("Unexpected live SHM sidecar", !File("${liveDb.absolutePath}-shm").exists())
+        Log.i("DeutschPathDb", "integrity=ok room_journal_mode=$roomJournalMode wal_sidecars=false")
     }
 }

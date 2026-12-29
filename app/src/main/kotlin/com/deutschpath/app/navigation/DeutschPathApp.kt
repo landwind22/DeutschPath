@@ -1,6 +1,7 @@
 package com.deutschpath.app.navigation
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -11,11 +12,15 @@ import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
@@ -49,7 +54,25 @@ fun DeutschPathApp() {
         currentKey is AppRoute.Practice ||
         currentKey is AppRoute.Profile
 
-    val content: @Composable () -> Unit = {
+    val layoutType = if (isTopLevel) {
+        NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfoV2())
+    } else {
+        NavigationSuiteType.None
+    }
+
+    NavigationSuiteScaffold(
+        layoutType = layoutType,
+        navigationSuiteItems = {
+            TopLevelTab.entries.forEach { tab ->
+                item(
+                    selected = currentKey == tab.route,
+                    onClick = { navigateTopLevel(backStack, tab.route) },
+                    icon = { Icon(tab.icon, contentDescription = tab.label) },
+                    label = { Text(tab.label) },
+                )
+            }
+        },
+    ) {
         NavDisplay(
             backStack = backStack,
             onBack = {
@@ -63,36 +86,40 @@ fun DeutschPathApp() {
             ),
             entryProvider = entryProvider {
                 entry<AppRoute.Path> {
-                    PathRoute(
-                        onStartLesson = { unitId, lessonId ->
-                            backStack.add(AppRoute.LessonPlayer(unitId, lessonId))
-                        },
-                        onOpenGuidebook = { unitId ->
-                            backStack.add(AppRoute.UnitGuidebook(unitId))
-                        },
-                        onOpenStory = { storyId ->
-                            backStack.add(AppRoute.StoryReader(storyId))
-                        },
-                        onOpenProfile = {
-                            navigateTopLevel(backStack, AppRoute.Profile)
-                        },
-                    )
+                    TopLevelDestination {
+                        PathRoute(
+                            onStartLesson = { unitId, lessonId ->
+                                backStack.add(AppRoute.LessonPlayer(unitId, lessonId))
+                            },
+                            onOpenGuidebook = { unitId ->
+                                backStack.add(AppRoute.UnitGuidebook(unitId))
+                            },
+                            onOpenStory = { storyId ->
+                                backStack.add(AppRoute.StoryReader(storyId))
+                            },
+                            onOpenProfile = {
+                                navigateTopLevel(backStack, AppRoute.Profile)
+                            },
+                        )
+                    }
                 }
                 entry<AppRoute.Review> {
-                    ReviewRoute()
+                    TopLevelDestination { ReviewRoute() }
                 }
                 entry<AppRoute.Practice> {
-                    PracticeRoute(
-                        onOpenStory = { storyId ->
-                            backStack.add(AppRoute.StoryReader(storyId))
-                        },
-                        onOpenRoleplay = { scenarioId ->
-                            backStack.add(AppRoute.RoleplaySession(scenarioId))
-                        },
-                    )
+                    TopLevelDestination {
+                        PracticeRoute(
+                            onOpenStory = { storyId ->
+                                backStack.add(AppRoute.StoryReader(storyId))
+                            },
+                            onOpenRoleplay = { scenarioId ->
+                                backStack.add(AppRoute.RoleplaySession(scenarioId))
+                            },
+                        )
+                    }
                 }
                 entry<AppRoute.Profile> {
-                    ProfileRoute()
+                    TopLevelDestination { ProfileRoute() }
                 }
                 entry<AppRoute.LessonPlayer> { key ->
                     LessonPlayerRoute(
@@ -122,36 +149,23 @@ fun DeutschPathApp() {
             },
         )
     }
+}
 
-    if (isTopLevel) {
-        NavigationSuiteScaffold(
-            navigationSuiteItems = {
-                TopLevelTab.entries.forEach { tab ->
-                    item(
-                        selected = currentKey == tab.route,
-                        onClick = { navigateTopLevel(backStack, tab.route) },
-                        icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label) },
-                    )
-                }
-            },
+@Composable
+private fun TopLevelDestination(content: @Composable () -> Unit) {
+    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding),
         ) {
-            Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(innerPadding),
-                ) {
-                    content()
-                }
-            }
+            content()
         }
-    } else {
-        content()
     }
 }
 
-private fun navigateTopLevel(backStack: MutableList<androidx.navigation3.runtime.NavKey>, target: AppRoute) {
+private fun navigateTopLevel(backStack: MutableList<NavKey>, target: AppRoute) {
     if (backStack.lastOrNull() == target) return
     backStack.clear()
     backStack.add(AppRoute.Path)

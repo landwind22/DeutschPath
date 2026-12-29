@@ -11,13 +11,16 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
@@ -36,6 +39,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -233,9 +237,23 @@ fun RoleplaySessionRoute(
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val dictated by viewModel.transcriptInput.collectAsStateWithLifecycle()
-    var input by remember { mutableStateOf("") }
+    var input by rememberSaveable { mutableStateOf("") }
     var micDeniedMessage by rememberSaveable { mutableStateOf<String?>(null) }
     val context = LocalContext.current
+    val listState = rememberLazyListState()
+    val isNearBottom by remember {
+        derivedStateOf {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            listState.layoutInfo.totalItemsCount == 0 || lastVisible >= listState.layoutInfo.totalItemsCount - 3
+        }
+    }
+    val lastMessage = state.messages.lastOrNull()
+
+    LaunchedEffect(lastMessage?.id) {
+        if (lastMessage != null && (lastMessage.isUser || isNearBottom)) {
+            listState.animateScrollToItem(state.messages.size)
+        }
+    }
 
     LaunchedEffect(dictated) {
         if (dictated.isNotBlank()) {
@@ -288,6 +306,7 @@ fun RoleplaySessionRoute(
                 .padding(padding),
         ) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
@@ -342,6 +361,9 @@ fun RoleplaySessionRoute(
                             }
                         }
                     }
+                }
+                item(key = "chat_bottom_anchor") {
+                    Spacer(Modifier.height(1.dp))
                 }
             }
 
