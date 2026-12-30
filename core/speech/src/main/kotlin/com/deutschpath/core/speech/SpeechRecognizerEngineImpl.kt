@@ -89,7 +89,10 @@ class SpeechRecognizerEngineImpl internal constructor(
     ) : this(
         preferencesRepository = preferencesRepository,
         tinyAsrAdapter = TinyAsrSttAdapter(
-            modelStore = TinyAsrModelStore(File(context.applicationContext.filesDir, LocalSttModelPaths.MODELS_ROOT_DIR)),
+            modelStore = TinyAsrModelStore(
+                modelsRoot = File(context.applicationContext.filesDir, LocalSttModelPaths.MODELS_ROOT_DIR),
+                tempCacheDir = context.applicationContext.cacheDir,
+            ),
             runtime = JniTinyAsrNativeRuntime(),
             audioCapture = AndroidTinyAsrAudioCapture(context.applicationContext),
             shadowRecorder = shadowRecorder,

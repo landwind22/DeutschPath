@@ -78,6 +78,127 @@ class TinyAsrEngineTest {
     }
 
     @Test
+    fun `event parser supports tinyasr v10 partial open tail replace join and eou probability`() {
+        val parser = TinyAsrEventParser()
+
+        val partial = parser.consume(
+            """
+            [
+              {"type":"partial",
+               "open":[{"text":"Ich","start":0.10,"end":0.25}],
+               "tail":[{"text":"hei","start":0.25,"end":0.40},{"text":"ße","start":0.40,"end":0.55,"join":true}]}
+            ]
+            """.trimIndent(),
+        )
+        assertEquals("Ich heiße", partial.displayText)
+        assertFalse(partial.endOfUtterance)
+
+        val openPause = parser.consume("""[{"type":"eou","at":0.80,"p":0.25}]""")
+        assertFalse(openPause.endOfUtterance)
+
+        val closedTurn = parser.consume(
+            """
+            [
+              {"type":"commit","words":[{"text":"Ich","start":0.10,"end":0.25},{"text":"heiße","start":0.25,"end":0.55}]},
+              {"type":"eou","at":1.10,"p":0.85}
+            ]
+            """.trimIndent(),
+        )
+        assertEquals("Ich heiße", closedTurn.displayText)
+        assertTrue(closedTurn.endOfUtterance)
+        assertEquals(2, closedTurn.wordTimestamps.size)
+
+        val replaced = parser.consume(
+            """[{"type":"replace","words":[{"text":"Hallo","start":0.05,"end":0.30},{"text":"!", "start":0.30,"end":0.35,"join":true}]}]""",
+        )
+        assertEquals("Hallo!", replaced.displayText)
+        assertFalse(replaced.endOfUtterance)
+        assertEquals(
+            listOf(
+                SpokenWordTimestamp("Hallo", 0.05, 0.30),
+                SpokenWordTimestamp("!", 0.30, 0.35),
+            ),
+            replaced.wordTimestamps,
+        )
+    }
+
+    @Test
+    fun `model store withUncompressedModelPaths handles raw gzip bomb and cleanup`() = withTempModelRoot(seedDefaults = false) { root ->
+        val sttDir = File(root, "stt").apply { mkdirs() }
+        val cacheDir = File(root, "cache").apply { mkdirs() }
+        val store = TinyAsrModelStore(root, tempCacheDir = cacheDir)
+        val rawAsr = File(sttDir, "fr-de.tzf").apply { writeBytes("raw-asr".toByteArray()) }
+        val gzAsr = File(sttDir, "fr-de.tzf.gz").apply { writeBytes(gzip("gz-asr".toByteArray())) }
+        val vad = File(sttDir, "silero_vad.onnx").apply { writeBytes("vad-raw".toByteArray()) }
+
+        store.withUncompressedModelPaths(rawAsr, vad) { asrPath, vadPath ->
+            assertEquals(rawAsr.absolutePath, asrPath)
+            assertEquals(vad.absolutePath, vadPath)
+        }
+
+        var observedAsrPath = ""
+        store.withUncompressedModelPaths(gzAsr, vad) { asrPath, vadPath ->
+            observedAsrPath = asrPath
+            assertEquals("gz-asr", File(asrPath).readText())
+            assertEquals(vad.absolutePath, vadPath)
+        }
+        assertFalse(File(observedAsrPath).exists())
+
+        var thrownPath = ""
+        try {
+            store.withUncompressedModelPaths(gzAsr, vad) { asrPath, _ ->
+                thrownPath = asrPath
+                throw IllegalStateException("boom")
+            }
+        } catch (_: IllegalStateException) {
+            assertFalse(File(thrownPath).exists())
+        }
+        assertTrue(cacheDir.listFiles().orEmpty().isEmpty())
+
+        var bombRejected = false
+        val bombAsr = File(sttDir, "bomb.tzf.gz").apply { writeBytes(gzip(ByteArray(2 * 1024 * 1024) { 1 })) }
+        val bombVad = File(sttDir, "bomb_vad.onnx.gz").apply { writeBytes(gzip(ByteArray(17 * 1024 * 1024) { 2 })) }
+        try {
+            store.withUncompressedModelPaths(bombAsr, bombVad) { _, _ -> }
+        } catch (_: IllegalArgumentException) {
+            bombRejected = true
+        }
+        assertTrue(bombRejected)
+        assertTrue(cacheDir.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `adapter uses file loading path when runtime supports it`() = runTest {
+        withTempModelRoot { root ->
+            val cacheDir = File(root, "cache").apply { mkdirs() }
+            var loadedFromFiles = false
+            var loadedFromBytes = false
+            val runtime = object : TinyAsrNativeRuntime by FakeNativeRuntime() {
+                override fun supportsFileLoading(): Boolean = true
+                override fun loadModels(asrBytes: ByteArray, vadBytes: ByteArray): Long {
+                    loadedFromBytes = true
+                    return 0L
+                }
+                override fun loadModelsFromFiles(asrPath: String, vadPath: String): Long {
+                    loadedFromFiles = File(asrPath).readText() == "asr-v1" && File(vadPath).readText() == "vad-v1"
+                    return 77L
+                }
+            }
+            val adapter = TinyAsrSttAdapter(
+                modelStore = TinyAsrModelStore(root, tempCacheDir = cacheDir),
+                runtime = runtime,
+                audioCapture = FakeAudioCapture(listOf(ShortArray(1600) { 600 })),
+                shadowRecorder = FakeShadowRecorder(),
+                nativeDispatcher = StandardTestDispatcher(testScheduler),
+            )
+            assertTrue(adapter.startListening {})
+            assertTrue(loadedFromFiles)
+            assertFalse(loadedFromBytes)
+            assertTrue(cacheDir.listFiles().orEmpty().isEmpty())
+        }
+    }
+
+    @Test
     fun `model store reads raw and gzipped files and rejects empty or oversized files`() = withTempModelRoot(seedDefaults = false) { root ->
         val sttDir = File(root, "stt").apply { mkdirs() }
         val store = TinyAsrModelStore(root)

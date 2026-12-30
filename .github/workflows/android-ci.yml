@@ -44,6 +44,38 @@ jobs:
           yes | "$sdk_mgr" --licenses > /dev/null
           test "${PIPESTATUS[1]}" -eq 0
 
+      - name: Ensure Android NDK r27+ is installed
+        shell: bash
+        run: |
+          found_ndk=""
+          if [[ -d "$ANDROID_HOME/ndk" ]]; then
+            for entry in "$ANDROID_HOME"/ndk/*; do
+              [[ -d "$entry/toolchains/llvm/prebuilt/linux-x86_64/bin" ]] || continue
+              major="$(basename "$entry")"
+              major="${major%%.*}"
+              if [[ "$major" =~ ^[0-9]+$ && "$major" -ge 27 ]]; then
+                found_ndk="$entry"
+                break
+              fi
+            done
+          fi
+          if [[ -z "$found_ndk" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006"
+          fi
+
+      - name: Set up Rust toolchain for Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+
+      - name: Cache TinyASR Cargo build artifacts
+        uses: actions/cache@v4
+        with:
+          path: core/speech/build/tinyasr-cargo-target
+          key: ${{ runner.os }}-tinyasr-${{ hashFiles('core/speech/native/tinyasr_static/Cargo.toml', 'core/speech/native/tinyasr_static/Cargo.lock', 'core/speech/native/third_party/tinyasr/Cargo.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-tinyasr-
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
@@ -58,8 +90,42 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Run TinyASR Rust bridge unit tests
+        env:
+          CARGO_TARGET_DIR: core/speech/build/tinyasr-cargo-target
+        run: cargo test --manifest-path core/speech/native/tinyasr_static/Cargo.toml --locked
+
+      - name: Build and verify host TinyASR JNI bridge
+        run: |
+          core/speech/native/build_android_jni.sh --host core/speech/build/host-jni
+          ./gradlew :core:speech:testDebugUnitTest --no-daemon -Djava.library.path="$PWD/core/speech/build/host-jni" -Ddeutschpath.runHostJniTest=true -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+
       - name: Run tests, lint, and debug APK builds
         run: ./gradlew testDebugUnitTest :core:domain:test :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+
+      - name: Verify 16 KB ELF alignment and packaged TinyASR libraries
+        run: |
+          python3 - <<'PY'
+          import subprocess, tempfile, zipfile
+
+          apk = "app/build/outputs/apk/debug/app-debug.apk"
+          expected_abis = {"arm64-v8a", "armeabi-v7a", "x86_64", "x86"}
+          found_tinyasr = set()
+          with tempfile.TemporaryDirectory() as d:
+              with zipfile.ZipFile(apk) as z:
+                  sos = sorted(n for n in z.namelist() if n.endswith(".so"))
+                  for n in sos:
+                      if n.endswith("/libtinyasr_jni.so"):
+                          found_tinyasr.add(n.split("/")[1])
+                      p = z.extract(n, d)
+                      out = subprocess.check_output(["readelf", "-lW", p], text=True)
+                      aligns = [line.split()[-1] for line in out.splitlines() if line.strip().startswith("LOAD")]
+                      if not aligns or any(int(a, 16) < 0x4000 for a in aligns):
+                          raise SystemExit(f"Alignment failure for {n}: {aligns}")
+          if found_tinyasr != expected_abis:
+              raise SystemExit(f"Expected TinyASR ABIs {sorted(expected_abis)}, found {sorted(found_tinyasr)}")
+          print(f"Verified 16 KB ELF alignment across all {len(sos)} .so files (TinyASR ABIs: {sorted(found_tinyasr)})")
+          PY
 
       - name: Upload test and lint reports
         if: always()

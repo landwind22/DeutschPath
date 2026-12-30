@@ -15,6 +15,7 @@ reviews:
     - "!gradle/wrapper/**"
     - "!**/*.jar"
     - "!**/*.mp4"
+    - "!core/speech/native/third_party/**"
   path_instructions:
     - path: "app/src/main/kotlin/**/*.kt"
       instructions: |
