@@ -450,8 +450,9 @@ object ModelCatalog {
 
     internal fun findEntry(modelId: String): CatalogEntry? = entries.firstOrNull { it.id == modelId }
 
-    internal fun canonicalModelFiles(modelsRoot: File): List<File> =
-        entries.filterNot { it.isBuiltInSystemService }.mapNotNull { canonicalFile(modelsRoot, it) }
+    internal fun canonicalModelEntries(modelsRoot: File): List<Pair<String, File>> =
+        entries.filterNot { it.isBuiltInSystemService }
+            .mapNotNull { entry -> canonicalFile(modelsRoot, entry)?.let { entry.id to it } }
 
     internal fun canonicalFile(modelsRoot: File, entry: CatalogEntry): File? =
         entry.relativePath?.let { File(modelsRoot, it) }

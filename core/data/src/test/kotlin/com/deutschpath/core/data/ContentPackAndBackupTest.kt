@@ -537,4 +537,43 @@ class ContentPackAndBackupTest {
         assertEquals(frozen.sortedDescending(), frozen)
         assertEquals(frozen.size, frozen.toSet().size)
     }
+
+    @Test
+    fun `backup sanitizer applies reminder defaults and clamps out-of-range reminder hours`() {
+        val v1Json = """
+            {
+              "schemaVersion": 1,
+              "exportedAtEpochMs": 1,
+              "completedLessonIds": [],
+              "lessonBestScores": {},
+              "dailyActivities": [],
+              "srsCards": [],
+              "unlockedAchievements": [],
+              "installedPackIds": ["pack_a1_core"],
+              "preferences": {}
+            }
+        """.trimIndent()
+        val decodedV1 = BackupSanitizer.sanitize(v1Json, json, setOf("pack_a1_core"))
+        assertEquals(false, decodedV1.preferences.dailyReminderEnabled)
+        assertEquals(19, decodedV1.preferences.dailyReminderHour)
+
+        val low = DeutschPathBackup(
+            schemaVersion = DeutschPathBackup.CURRENT_SCHEMA_VERSION,
+            exportedAtEpochMs = 1L,
+            completedLessonIds = emptyList(),
+            lessonBestScores = emptyMap(),
+            dailyActivities = emptyList(),
+            srsCards = emptyList(),
+            unlockedAchievements = emptyList(),
+            installedPackIds = listOf("pack_a1_core"),
+            preferences = UserPreferences(dailyReminderEnabled = true, dailyReminderHour = -5),
+        )
+        val sanitizedLow = BackupSanitizer.sanitize(json.encodeToString(low), json, setOf("pack_a1_core"))
+        assertEquals(true, sanitizedLow.preferences.dailyReminderEnabled)
+        assertEquals(0, sanitizedLow.preferences.dailyReminderHour)
+
+        val high = low.copy(preferences = low.preferences.copy(dailyReminderHour = 99))
+        val sanitizedHigh = BackupSanitizer.sanitize(json.encodeToString(high), json, setOf("pack_a1_core"))
+        assertEquals(23, sanitizedHigh.preferences.dailyReminderHour)
+    }
 }

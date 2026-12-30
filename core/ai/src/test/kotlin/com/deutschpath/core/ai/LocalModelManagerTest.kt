@@ -643,4 +643,212 @@ class LocalModelManagerTest {
             tempRoot.deleteRecursively()
         }
     }
+
+    @Test
+    fun `corrupted backup without target file is rejected and preserved when valid sidecar exists`() = runTest {
+        val tempRoot = Files.createTempDirectory("dp-model-mgr-corrupt-bak").toFile()
+        try {
+            val expectedPayload = "authentic-weights".toByteArray()
+            val expectedSha = sha256Hex(expectedPayload)
+            val dir = File(tempRoot, "llm").apply { mkdirs() }
+            val target = File(dir, "llama32_1b_q4.gguf")
+            val backup = File(dir, "llama32_1b_q4.gguf.bak")
+            val sidecar = File(dir, "llama32_1b_q4.gguf.sha256")
+            backup.writeBytes("corrupted-backup-bytes".toByteArray())
+            sidecar.writeText(expectedSha)
+
+            val engine = createEngine(tempRoot)
+            testScheduler.runCurrent()
+
+            assertFalse(target.exists())
+            assertTrue(backup.isFile)
+            assertFalse(engine.modelCatalog.value.first { it.id == "llama32_1b_q4" }.isDownloaded)
+
+            val verify = engine.verifyLocalModelIntegrity("llama32_1b_q4")
+            assertTrue(verify.isFailure)
+            assertTrue(verify.exceptionOrNull()?.message?.contains("checksum") == true)
+            assertFalse(target.exists())
+            assertTrue(backup.isFile)
+            assertEquals(expectedSha, sidecar.readText().trim())
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `sidecar-free legacy backup without target file still recovers automatically on verify`() = runTest {
+        val tempRoot = Files.createTempDirectory("dp-model-mgr-legacy-bak").toFile()
+        try {
+            val payload = "legacy-sidecar-free-weights".toByteArray()
+            val expectedSha = sha256Hex(payload)
+            val dir = File(tempRoot, "llm").apply { mkdirs() }
+            val target = File(dir, "llama32_1b_q4.gguf")
+            val backup = File(dir, "llama32_1b_q4.gguf.bak")
+            backup.writeBytes(payload)
+
+            val engine = createEngine(tempRoot)
+            val verify = engine.verifyLocalModelIntegrity("llama32_1b_q4")
+            assertTrue(verify.isSuccess)
+            assertEquals(expectedSha, verify.getOrThrow())
+            assertTrue(target.isFile)
+            assertFalse(backup.exists())
+            assertEquals(payload.toList(), target.readBytes().toList())
+            assertEquals(expectedSha, File(dir, "llama32_1b_q4.gguf.sha256").readText().trim())
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `failed import stream preserves pre-existing unmatched backup file until valid import succeeds`() = runTest {
+        val tempRoot = Files.createTempDirectory("dp-model-mgr-preserve-bak").toFile()
+        try {
+            val dir = File(tempRoot, "llm").apply { mkdirs() }
+            val target = File(dir, "llama32_1b_q4.gguf")
+            val backup = File(dir, "llama32_1b_q4.gguf.bak")
+            val sidecar = File(dir, "llama32_1b_q4.gguf.sha256")
+            backup.writeBytes("unmatched-old-backup".toByteArray())
+            sidecar.writeText("f".repeat(64))
+
+            val engine = createEngine(tempRoot, maxModelImportBytes = 512L)
+            testScheduler.runCurrent()
+
+            val oversize = engine.importLocalModel(
+                modelId = "llama32_1b_q4",
+                sourceFileName = "big.gguf",
+                openInputStream = { ByteArrayInputStream(ByteArray(1024) { 1 }) },
+            )
+            assertTrue(oversize.isFailure)
+            assertTrue(backup.isFile)
+
+            val mismatch = engine.importLocalModel(
+                modelId = "llama32_1b_q4",
+                sourceFileName = "wrong.gguf",
+                openInputStream = { ByteArrayInputStream("short-payload".toByteArray()) },
+                expectedSha256 = "0".repeat(64),
+            )
+            assertTrue(mismatch.isFailure)
+            assertTrue(backup.isFile)
+
+            val goodPayload = "valid-replacement".toByteArray()
+            val goodSha = sha256Hex(goodPayload)
+            val success = engine.importLocalModel(
+                modelId = "llama32_1b_q4",
+                sourceFileName = "good.gguf",
+                openInputStream = { ByteArrayInputStream(goodPayload) },
+                expectedSha256 = goodSha,
+            )
+            assertTrue(success.isSuccess)
+            assertFalse(backup.exists())
+            assertEquals(goodPayload.toList(), target.readBytes().toList())
+            assertEquals(goodSha, sidecar.readText().trim())
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `verifyLocalModelIntegrity unloads active model before restoring valid backup over tampered target`() = runTest {
+        val tempRoot = Files.createTempDirectory("dp-model-mgr-unload-recover").toFile()
+        try {
+            val adapter = TrackingLiteRtAdapter()
+            val engine = createEngine(tempRoot, adapter = adapter)
+            val original = "verified-original-weights".toByteArray()
+            val originalSha = sha256Hex(original)
+            assertTrue(
+                engine.importLocalModel(
+                    modelId = "gemma4_e2b_q4",
+                    sourceFileName = "gemma.litertlm",
+                    openInputStream = { ByteArrayInputStream(original) },
+                ).isSuccess,
+            )
+            engine.correctSentence("Guten Tag!")
+            assertEquals("gemma4_e2b_q4", engine.capabilities.value.activeModelId)
+
+            val target = File(tempRoot, "llm/gemma4_e2b_q4.litertlm")
+            val backup = File(tempRoot, "llm/gemma4_e2b_q4.litertlm.bak")
+            backup.writeBytes(original)
+            target.writeBytes("tampered-partial-file".toByteArray())
+
+            val unloadsBeforeVerify = adapter.unloadCount
+            val verify = engine.verifyLocalModelIntegrity("gemma4_e2b_q4")
+            assertTrue(verify.isSuccess)
+            assertEquals(originalSha, verify.getOrThrow())
+            assertTrue(adapter.unloadCount > unloadsBeforeVerify)
+            assertNull(engine.capabilities.value.activeModelId)
+            assertEquals(AiBackendType.OFFLINE_RULE_BASED, engine.capabilities.value.activeBackend)
+            assertEquals(original.toList(), target.readBytes().toList())
+            assertFalse(backup.exists())
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `corrupt sidecar with missing target rejects recovery and preserves backup`() = runTest {
+        val tempRoot = Files.createTempDirectory("dp-model-mgr-corrupt-sidecar-missing").toFile()
+        try {
+            val dir = File(tempRoot, "llm").apply { mkdirs() }
+            val target = File(dir, "llama32_1b_q4.gguf")
+            val backup = File(dir, "llama32_1b_q4.gguf.bak")
+            val sidecar = File(dir, "llama32_1b_q4.gguf.sha256")
+            backup.writeBytes("maybe-valid-weights".toByteArray())
+            sidecar.writeText("not-valid-hex")
+
+            val engine = createEngine(tempRoot)
+            testScheduler.runCurrent()
+
+            assertFalse(target.exists())
+            assertTrue(backup.isFile)
+            assertFalse(engine.modelCatalog.value.first { it.id == "llama32_1b_q4" }.isDownloaded)
+
+            val verify = engine.verifyLocalModelIntegrity("llama32_1b_q4")
+            assertTrue(verify.isFailure)
+            assertTrue(verify.exceptionOrNull()?.message?.contains("Corrupt checksum sidecar") == true)
+            assertFalse(target.exists())
+            assertTrue(backup.isFile)
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `importLocalModel promotes valid backup over tampered target before replacing`() = runTest {
+        val tempRoot = Files.createTempDirectory("dp-model-mgr-promote-before-replace").toFile()
+        try {
+            var failNewMove = false
+            val engine = createEngine(
+                tempRoot,
+                moveFile = { source, target ->
+                    if (failNewMove && source.name.endsWith(".tmp") && target.name == "qwen25_15b_q4.gguf") {
+                        throw IOException("simulated replacement move failure")
+                    }
+                    Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                },
+            )
+            testScheduler.runCurrent()
+            val authentic = "authentic-v1-weights".toByteArray()
+            val authenticSha = sha256Hex(authentic)
+            val dir = File(tempRoot, "llm").apply { mkdirs() }
+            val target = File(dir, "qwen25_15b_q4.gguf")
+            val backup = File(dir, "qwen25_15b_q4.gguf.bak")
+            val sidecar = File(dir, "qwen25_15b_q4.gguf.sha256")
+            target.writeBytes("tampered-bytes".toByteArray())
+            backup.writeBytes(authentic)
+            sidecar.writeText(authenticSha)
+
+            failNewMove = true
+            val failedImport = engine.importLocalModel(
+                modelId = "qwen25_15b_q4",
+                sourceFileName = "qwen-v2.gguf",
+                openInputStream = { ByteArrayInputStream("new-v2-bytes".toByteArray()) },
+            )
+            assertTrue(failedImport.isFailure)
+            assertEquals(authentic.toList(), target.readBytes().toList())
+            assertEquals(authenticSha, sidecar.readText().trim())
+            assertFalse(backup.exists())
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
 }

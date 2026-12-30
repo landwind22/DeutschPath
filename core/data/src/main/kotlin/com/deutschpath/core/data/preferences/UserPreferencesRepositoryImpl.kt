@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.deutschpath.core.domain.progress.StreakCalculator
+import com.deutschpath.core.domain.progress.StudyReminderSchedule
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import com.deutschpath.core.model.AiEnginePreference
 import com.deutschpath.core.model.SttEnginePreference
@@ -40,6 +41,8 @@ class UserPreferencesRepositoryImpl @Inject constructor(
             prefs[KEY_HAPTICS] = next.hapticsEnabled
             prefs[KEY_STREAK_FREEZE] = next.streakFreezeAvailable
             prefs[KEY_STREAK_FREEZE_USED_DAYS] = StreakCalculator.formatFrozenDaysCsv(next.streakFreezeUsedEpochDays)
+            prefs[KEY_DAILY_REMINDER_ENABLED] = next.dailyReminderEnabled
+            prefs[KEY_DAILY_REMINDER_HOUR] = next.dailyReminderHour.coerceIn(0, 23)
         }
     }
 
@@ -60,6 +63,9 @@ class UserPreferencesRepositoryImpl @Inject constructor(
         streakFreezeUsedEpochDays = StreakCalculator.parseFrozenDaysCsv(
             this[KEY_STREAK_FREEZE_USED_DAYS].orEmpty(),
         ).toList(),
+        dailyReminderEnabled = this[KEY_DAILY_REMINDER_ENABLED] ?: false,
+        dailyReminderHour = (this[KEY_DAILY_REMINDER_HOUR] ?: StudyReminderSchedule.DEFAULT_REMINDER_HOUR)
+            .coerceIn(0, 23),
     )
 
     private companion object {
@@ -73,5 +79,7 @@ class UserPreferencesRepositoryImpl @Inject constructor(
         val KEY_HAPTICS = booleanPreferencesKey("haptics_enabled")
         val KEY_STREAK_FREEZE = booleanPreferencesKey("streak_freeze_available")
         val KEY_STREAK_FREEZE_USED_DAYS = stringPreferencesKey("streak_freeze_used_days")
+        val KEY_DAILY_REMINDER_ENABLED = booleanPreferencesKey("daily_reminder_enabled")
+        val KEY_DAILY_REMINDER_HOUR = intPreferencesKey("daily_reminder_hour")
     }
 }

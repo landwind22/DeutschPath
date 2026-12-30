@@ -6,6 +6,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -45,12 +49,14 @@ import com.deutschpath.app.ui.practice.PracticeUiState
 import com.deutschpath.app.ui.profile.LocalModelCatalogCard
 import com.deutschpath.app.ui.profile.ProfileScreen
 import com.deutschpath.app.ui.profile.ProfileUiState
+import com.deutschpath.app.ui.profile.StudyActivityAnalyticsCard
 import com.deutschpath.app.ui.radio.RadioEpisodeScreen
 import com.deutschpath.app.ui.radio.RadioEpisodeUiState
 import com.deutschpath.app.ui.review.ReviewScreen
 import com.deutschpath.app.ui.review.ReviewUiState
 import com.deutschpath.app.ui.video.VideoLessonScreen
 import com.deutschpath.app.ui.video.VideoLessonUiState
+import com.deutschpath.core.domain.progress.LearningAnalyticsCalculator
 import com.deutschpath.core.model.AiBackendType
 import com.deutschpath.core.model.AiModelKind
 import com.deutschpath.core.model.AiModelSpec
@@ -60,6 +66,7 @@ import com.deutschpath.core.model.CallSessionRecord
 import com.deutschpath.core.model.CallTurn
 import com.deutschpath.core.model.CaptionVisibilityMode
 import com.deutschpath.core.model.CefrEstimate
+import com.deutschpath.core.model.DailyActivity
 import com.deutschpath.core.model.DeviceAiCapabilities
 import com.deutschpath.core.model.GrammaticalGender
 import com.deutschpath.core.model.LearnerMemoryFact
@@ -80,6 +87,7 @@ import com.deutschpath.core.model.SrsCard
 import com.deutschpath.core.model.StoryDialogue
 import com.deutschpath.core.model.ThemeMode
 import com.deutschpath.core.model.TtsSpeed
+import com.deutschpath.core.model.UserPreferences
 import com.deutschpath.core.model.UserProgress
 import com.deutschpath.core.model.VideoCheckpoint
 import com.deutschpath.core.model.VideoCue
@@ -88,6 +96,7 @@ import com.deutschpath.core.model.VocabEntry
 import com.deutschpath.core.model.WordPair
 import com.deutschpath.core.ui.components.GermanUmlautToolbar
 import com.deutschpath.core.ui.theme.DeutschPathTheme
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -1377,5 +1386,156 @@ class DeutschPathUiTest {
             hasScrollAction() and androidx.compose.ui.test.hasAnyDescendant(hasText("Verbs/Other")),
         ).performScrollToNode(hasText("Brot"))
         composeRule.onNodeWithText("Brot").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h420dp-xhdpi")
+    fun `srs deck resets scroll position to top when active card advances`() {
+        val card1 = SrsCard(
+            id = "c1",
+            vocabId = "v1",
+            unitId = "unit_1",
+            frontGerman = "die Entschuldigung",
+            backEnglish = "apology / excuse me",
+            article = GrammaticalGender.DIE,
+            ipa = "[ɛntˈʃʊldɪɡʊŋ]",
+            exampleGerman = "Entschuldigung, könnten Sie mir bitte sagen, wo der Hauptbahnhof ist und wann der nächste Zug nach München abfährt? Ich bin heute zum ersten Mal hier in dieser großen Stadt.",
+        )
+        val card2 = SrsCard(
+            id = "c2",
+            vocabId = "v2",
+            unitId = "unit_1",
+            frontGerman = "das Wasser",
+            backEnglish = "water",
+            article = GrammaticalGender.DAS,
+            ipa = "[ˈvasɐ]",
+            exampleGerman = "Ein Glas Wasser, bitte.",
+        )
+        composeRule.setContent {
+            var cards by remember { mutableStateOf(listOf(card1, card2)) }
+            DeutschPathTheme {
+                ReviewScreen(
+                    state = ReviewUiState(
+                        dueCards = cards,
+                        advice = "Top banner must return on card advance.",
+                    ),
+                    previewIntervals = { ReviewRating.entries.associateWith { 1 } },
+                    onUpdateQuery = {},
+                    onUpdateGenderFilter = {},
+                    onRateCard = { rated, _ -> cards = cards.filterNot { it.id == rated.id } },
+                    onAddToSrs = {},
+                    onSpeak = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Show answer").performScrollTo().performClick()
+        composeRule.onNodeWithText("Good").performScrollTo().performClick()
+        composeRule.onNodeWithText("Top banner must return on card advance.").assertIsDisplayed()
+        composeRule.onNodeWithText("das Wasser").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w700dp-h800dp-xhdpi")
+    fun `study activity analytics card renders 14 day summary and accessible bars at 1_3x dark mode`() {
+        val today = LocalDate.of(2026, 12, 30).toEpochDay()
+        val analytics = LearningAnalyticsCalculator.compute(
+            activities = listOf(
+                DailyActivity(today, xpEarned = 60, lessonsCompleted = 2, reviewsCompleted = 4, speakingAttempts = 1),
+                DailyActivity(today - 2L, xpEarned = 55, lessonsCompleted = 1, reviewsCompleted = 2, speakingAttempts = 0),
+                DailyActivity(today - 3L, xpEarned = 25, lessonsCompleted = 1, reviewsCompleted = 0, speakingAttempts = 0),
+            ),
+            todayEpochDay = today,
+            dailyGoalXp = 50,
+            frozenEpochDays = setOf(today - 1L),
+        )
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.3f)) {
+                DeutschPathTheme(themeMode = ThemeMode.DARK) {
+                    StudyActivityAnalyticsCard(analytics = analytics)
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("14-Day Study Activity").assertIsDisplayed()
+        composeRule.onNodeWithText("2/14 goals").assertIsDisplayed()
+        composeRule.onNodeWithText("Today: 60 / 50 XP · Last 7d: 140 XP").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Wed, Dec 30: 60 of 50 XP, goal met").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Tue, Dec 29: 0 of 50 XP, streak freeze").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h800dp-xhdpi")
+    fun `study activity analytics card fits narrow 360dp phone at 1_3x dark mode`() {
+        val today = LocalDate.of(2026, 12, 30).toEpochDay()
+        val analytics = LearningAnalyticsCalculator.compute(
+            activities = listOf(
+                DailyActivity(today, xpEarned = 60, lessonsCompleted = 2, reviewsCompleted = 4, speakingAttempts = 1),
+                DailyActivity(today - 3L, xpEarned = 25, lessonsCompleted = 1, reviewsCompleted = 0, speakingAttempts = 0),
+            ),
+            todayEpochDay = today,
+            dailyGoalXp = 50,
+            frozenEpochDays = setOf(today - 1L),
+        )
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.3f)) {
+                DeutschPathTheme(themeMode = ThemeMode.DARK) {
+                    StudyActivityAnalyticsCard(
+                        analytics = analytics,
+                        modifier = Modifier.testTag("analytics_card"),
+                    )
+                }
+            }
+        }
+
+        val cardBounds = composeRule.onNodeWithTag("analytics_card").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val todayBar = composeRule.onNodeWithContentDescription("Wed, Dec 30: 60 of 50 XP, goal met")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("Expected bar inside card bounds ($todayBar vs $cardBounds)", todayBar.right <= cardBounds.right)
+        composeRule.onNodeWithContentDescription("Tue, Dec 29: 0 of 50 XP, streak freeze").assertIsDisplayed()
+    }
+
+    @Test
+    fun `profile screen daily offline reminder toggle and preset hour chips invoke callbacks at 1_3x dark mode`() {
+        var toggledTo: Boolean? = null
+        var selectedHour: Int? = null
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.3f)) {
+                DeutschPathTheme(themeMode = ThemeMode.DARK) {
+                    ProfileScreen(
+                        state = ProfileUiState(
+                            preferences = UserPreferences(dailyReminderEnabled = true, dailyReminderHour = 19),
+                        ),
+                        onClearMemoryFacts = {},
+                        onDeleteMemoryFact = {},
+                        onInstallPack = {},
+                        onRemovePack = {},
+                        onUnloadModel = {},
+                        onLaunchModelImport = { _, _ -> },
+                        onVerifyModel = {},
+                        onRemoveModel = {},
+                        onUpdatePreferences = {},
+                        onToggleDailyReminder = { toggledTo = it },
+                        onSelectReminderHour = { selectedHour = it },
+                        onRefillHearts = {},
+                        onExportBackup = {},
+                        onImportBackup = {},
+                        onResetAllProgress = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Daily Offline Reminder"))
+        composeRule.onNodeWithText("Daily Offline Reminder").performClick()
+        assertEquals(false, toggledTo)
+
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("21:00"))
+        composeRule.onNodeWithText("08:00").performClick()
+        assertEquals(8, selectedHour)
     }
 }

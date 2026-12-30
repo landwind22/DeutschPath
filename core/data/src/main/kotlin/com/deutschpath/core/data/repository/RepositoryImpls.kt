@@ -1,5 +1,6 @@
 package com.deutschpath.core.data.repository
 
+import android.util.Log
 import androidx.room.withTransaction
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -35,6 +36,7 @@ import com.deutschpath.core.domain.repository.ProgressBackupRepository
 import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.RoadmapData
 import com.deutschpath.core.domain.repository.SrsRepository
+import com.deutschpath.core.domain.repository.StudyReminderScheduler
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import com.deutschpath.core.domain.repository.VoiceCallRepository
 import com.deutschpath.core.domain.srs.Sm2Scheduler
@@ -274,11 +276,12 @@ class ProgressRepositoryImpl @Inject constructor(
         val activeDays = activities.filter { it.xpEarned > 0 }.map { it.epochDay }.toSortedSet(compareByDescending { it })
         val callDays = mediaStats.callSessions.map { it.epochDay }.toSet()
         val today = LocalDate.now().toEpochDay()
+        val frozenDays = StreakCalculator.parseFrozenDaysCsv(stats.streakFreezeUsedEpochDaysCsv)
         val streak = StreakCalculator.compute(
             activeDays = activeDays,
             today = today,
             freezeAvailable = stats.streakFreezeAvailable,
-            frozenDays = StreakCalculator.parseFrozenDaysCsv(stats.streakFreezeUsedEpochDaysCsv),
+            frozenDays = frozenDays,
         )
         val callStreak = StreakCalculator.compute(
             activeDays = callDays,
@@ -312,6 +315,7 @@ class ProgressRepositoryImpl @Inject constructor(
             streakFreezeAvailable = stats.streakFreezeAvailable,
             streakFreezeProtected = streak.isFreezeProtectingGap,
             streakFreezeRechargeDays = streak.rechargeProgressDays,
+            streakFreezeUsedEpochDays = frozenDays.sortedDescending(),
         )
     }
 
@@ -751,6 +755,7 @@ internal object BackupSanitizer {
                 .distinct()
                 .sortedDescending()
                 .take(StreakCalculator.MAX_STORED_FROZEN_DAYS),
+            dailyReminderHour = raw.preferences.dailyReminderHour.coerceIn(0, 23),
         )
         val sanitizedCards = raw.srsCards
             .distinctBy { it.vocabId }
@@ -873,6 +878,7 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
     private val callMemoryDao: CallMemoryDao,
     private val preferencesRepository: UserPreferencesRepository,
     private val contentPackRepository: ContentPackRepository,
+    private val studyReminderScheduler: StudyReminderScheduler,
     private val json: Json,
 ) : ProgressBackupRepository {
 
@@ -1048,6 +1054,13 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
                 )
             }
             preferencesRepository.update { backup.preferences }
+        }
+        try {
+            studyReminderScheduler.syncLatest { preferencesRepository.observePreferences().first() }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            Log.e("DeutschPath", "Post-import reminder sync failed", e)
         }
         backup.installedPackIds
             .filter { it != DatabaseSeeder.CORE_PACK_ID }

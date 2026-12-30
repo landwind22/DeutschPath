@@ -1,17 +1,26 @@
 package com.deutschpath.app.ui.profile
 
+import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.ContentResolver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -22,7 +31,9 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -49,29 +60,46 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.deutschpath.core.data.packs.DatabaseSeeder
+import com.deutschpath.core.domain.progress.LearningAnalyticsCalculator
 import com.deutschpath.core.domain.progress.StreakCalculator
+import com.deutschpath.core.domain.progress.StudyReminderSchedule
 import com.deutschpath.core.domain.repository.ContentPackRepository
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.LocalAiTutorEngine
 import com.deutschpath.core.domain.repository.ProgressBackupRepository
 import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.SrsRepository
+import com.deutschpath.core.domain.repository.StudyReminderScheduler
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import com.deutschpath.core.domain.repository.VoiceCallRepository
 import com.deutschpath.core.domain.usecase.ComputeCefrEstimateUseCase
@@ -82,11 +110,13 @@ import com.deutschpath.core.model.AiEnginePreference
 import com.deutschpath.core.model.AiModelSpec
 import com.deutschpath.core.model.CefrEstimate
 import com.deutschpath.core.model.ContentPack
+import com.deutschpath.core.model.DailyActivity
 import com.deutschpath.core.model.DeviceAiCapabilities
 import com.deutschpath.core.model.LearnerMemoryFact
 import com.deutschpath.core.model.ModelRamFit
 import com.deutschpath.core.model.PackInstallState
 import com.deutschpath.core.model.SttEnginePreference
+import com.deutschpath.core.model.StudyAnalyticsSummary
 import com.deutschpath.core.model.ThemeMode
 import com.deutschpath.core.model.TtsSpeed
 import com.deutschpath.core.model.UserPreferences
@@ -95,21 +125,31 @@ import com.deutschpath.core.ui.components.CefrReadinessCard
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.time.Duration
+import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class ProfileStatusEvent(
@@ -118,12 +158,34 @@ data class ProfileStatusEvent(
 )
 
 @Singleton
-class LocalModelOperationsCoordinator @Inject constructor(
-    @ApplicationContext context: Context,
+class LocalModelOperationsCoordinator private constructor(
     private val aiTutorEngine: LocalAiTutorEngine,
+    private val openInputStream: (Uri) -> InputStream?,
+    private val resolveDisplayName: (Uri) -> String?,
+    dispatcher: CoroutineDispatcher,
 ) {
-    private val contentResolver: ContentResolver = context.applicationContext.contentResolver
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        aiTutorEngine: LocalAiTutorEngine,
+    ) : this(
+        aiTutorEngine = aiTutorEngine,
+        contentResolver = context.applicationContext.contentResolver,
+        dispatcher = Dispatchers.IO,
+    )
+
+    private constructor(
+        aiTutorEngine: LocalAiTutorEngine,
+        contentResolver: ContentResolver,
+        dispatcher: CoroutineDispatcher,
+    ) : this(
+        aiTutorEngine = aiTutorEngine,
+        openInputStream = { uri -> contentResolver.openInputStream(uri) },
+        resolveDisplayName = { uri -> resolveUriDisplayName(uri, contentResolver) },
+        dispatcher = dispatcher,
+    )
+
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val statusSeq = AtomicLong(0L)
     private val _busyModelId = MutableStateFlow<String?>(null)
     val busyModelId: StateFlow<String?> = _busyModelId.asStateFlow()
@@ -142,11 +204,11 @@ class LocalModelOperationsCoordinator @Inject constructor(
         _status.value = nextStatusEvent("Importing local model and computing SHA-256...")
         scope.launch {
             try {
-                val fileName = resolveDisplayName(uri, contentResolver)
+                val fileName = resolveDisplayName(uri)
                 aiTutorEngine.importLocalModel(
                     modelId = modelId,
                     sourceFileName = fileName,
-                    openInputStream = { contentResolver.openInputStream(uri) },
+                    openInputStream = { openInputStream(uri) },
                     expectedSha256 = expectedSha256,
                 )
                     .onSuccess { imported ->
@@ -212,30 +274,45 @@ class LocalModelOperationsCoordinator @Inject constructor(
         }
     }
 
-    private fun resolveDisplayName(uri: Uri, contentResolver: ContentResolver): String? {
-        val fallback = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
-        return try {
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (index >= 0 && cursor.moveToFirst() && !cursor.isNull(index)) {
-                    cursor.getString(index)?.takeIf { it.isNotBlank() }
-                } else {
-                    null
-                }
-            } ?: fallback
-        } catch (_: SecurityException) {
-            fallback
-        } catch (_: IllegalArgumentException) {
-            fallback
-        } catch (_: IllegalStateException) {
-            fallback
-        }
+    internal companion object {
+        fun createForTest(
+            aiTutorEngine: LocalAiTutorEngine,
+            openInputStream: (Uri) -> InputStream? = { null },
+            resolveDisplayName: (Uri) -> String? = { it.lastPathSegment },
+            dispatcher: CoroutineDispatcher = Dispatchers.IO,
+        ): LocalModelOperationsCoordinator = LocalModelOperationsCoordinator(
+            aiTutorEngine = aiTutorEngine,
+            openInputStream = openInputStream,
+            resolveDisplayName = resolveDisplayName,
+            dispatcher = dispatcher,
+        )
+    }
+}
+
+private fun resolveUriDisplayName(uri: Uri, contentResolver: ContentResolver): String? {
+    val fallback = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+    return try {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (index >= 0 && cursor.moveToFirst() && !cursor.isNull(index)) {
+                cursor.getString(index)?.takeIf { it.isNotBlank() }
+            } else {
+                null
+            }
+        } ?: fallback
+    } catch (_: SecurityException) {
+        fallback
+    } catch (_: IllegalArgumentException) {
+        fallback
+    } catch (_: IllegalStateException) {
+        fallback
     }
 }
 
 data class ProfileUiState(
     val progress: UserProgress = UserProgress(),
     val cefrEstimate: CefrEstimate? = null,
+    val studyAnalytics: StudyAnalyticsSummary = StudyAnalyticsSummary(),
     val achievements: List<Achievement> = emptyList(),
     val packs: List<ContentPack> = emptyList(),
     val preferences: UserPreferences = UserPreferences(),
@@ -257,12 +334,18 @@ class ProfileViewModel @Inject constructor(
     private val voiceCallRepository: VoiceCallRepository,
     private val aiTutorEngine: LocalAiTutorEngine,
     private val modelOpsCoordinator: LocalModelOperationsCoordinator,
+    private val studyReminderScheduler: StudyReminderScheduler,
     private val computeCefrEstimate: ComputeCefrEstimateUseCase,
     private val exportBackup: ExportBackupUseCase,
     private val importBackup: ImportBackupUseCase,
 ) : ViewModel() {
 
     private val localStatusFlow = MutableStateFlow<ProfileStatusEvent?>(null)
+    private val currentEpochDayFlow = MutableStateFlow(LocalDate.now().toEpochDay())
+
+    fun refreshCurrentDay() {
+        currentEpochDayFlow.value = LocalDate.now().toEpochDay()
+    }
 
     private fun setLocalStatus(message: String) {
         localStatusFlow.value = modelOpsCoordinator.nextStatusEvent(message)
@@ -274,8 +357,14 @@ class ProfileViewModel @Inject constructor(
             progressRepository.observeUserProgress(),
             progressRepository.observeAchievements(),
             srsRepository.observeAllCards(),
-        ) { roadmap, progress, ach, cards ->
-            Quad(roadmap, progress, ach, computeCefrEstimate(roadmap, cards, progress.totalVocabCount))
+            progressRepository.observeDailyActivities(),
+        ) { roadmap, progress, ach, cards, activities ->
+            CoreSnapshot(
+                progress = progress,
+                achievements = ach,
+                cefrEstimate = computeCefrEstimate(roadmap, cards, progress.totalVocabCount),
+                dailyActivities = activities,
+            )
         },
         combine(
             packRepository.observePacks(),
@@ -292,11 +381,16 @@ class ProfileViewModel @Inject constructor(
                 modelOpsCoordinator.status,
                 modelOpsCoordinator.busyModelId,
                 voiceCallRepository.observeMemoryFacts(),
-            ) { localStatus, modelStatus, busyId, facts ->
-                val latestMessage = listOfNotNull(localStatus, modelStatus)
-                    .maxByOrNull { it.seq }
-                    ?.message
-                Triple(latestMessage, busyId, facts)
+                currentEpochDayFlow,
+            ) { localStatus, modelStatus, busyId, facts, todayEpochDay ->
+                ProfileExtras(
+                    latestMessage = listOfNotNull(localStatus, modelStatus)
+                        .maxByOrNull { it.seq }
+                        ?.message,
+                    busyModelId = busyId,
+                    memoryFacts = facts,
+                    todayEpochDay = todayEpochDay,
+                )
             },
         ) { packs, prefs, aiState, extras ->
             ProfileMeta(
@@ -305,16 +399,23 @@ class ProfileViewModel @Inject constructor(
                 caps = aiState.first,
                 catalog = aiState.second,
                 ramFitById = aiState.third,
-                busyModelId = extras.second,
-                memoryFacts = extras.third,
-                status = extras.first,
+                busyModelId = extras.busyModelId,
+                memoryFacts = extras.memoryFacts,
+                status = extras.latestMessage,
+                todayEpochDay = extras.todayEpochDay,
             )
         },
     ) { core, meta ->
         ProfileUiState(
-            progress = core.second,
-            cefrEstimate = core.fourth,
-            achievements = core.third,
+            progress = core.progress,
+            cefrEstimate = core.cefrEstimate,
+            studyAnalytics = LearningAnalyticsCalculator.compute(
+                activities = core.dailyActivities,
+                todayEpochDay = meta.todayEpochDay,
+                dailyGoalXp = meta.prefs.dailyXpGoal,
+                frozenEpochDays = core.progress.streakFreezeUsedEpochDays.toSet(),
+            ),
+            achievements = core.achievements,
             packs = meta.packs,
             preferences = meta.prefs,
             aiCapabilities = meta.caps,
@@ -328,6 +429,73 @@ class ProfileViewModel @Inject constructor(
 
     fun updatePreferences(transform: (UserPreferences) -> UserPreferences) {
         viewModelScope.launch { preferencesRepository.update(transform) }
+    }
+
+    private val reminderWriteMutex = Mutex()
+
+    private suspend fun persistAndSyncReminder(
+        transform: (UserPreferences) -> UserPreferences,
+    ): UserPreferences = withContext(NonCancellable) {
+        reminderWriteMutex.withLock {
+            withContext(Dispatchers.IO) {
+                preferencesRepository.update(transform)
+                studyReminderScheduler.syncLatest {
+                    preferencesRepository.observePreferences().first()
+                }
+            }
+        }
+    }
+
+    fun setDailyReminderEnabled(enabled: Boolean, notificationsEnabled: Boolean = true) {
+        viewModelScope.launch {
+            try {
+                val latest = persistAndSyncReminder { current ->
+                    current.copy(dailyReminderEnabled = enabled)
+                }
+                setLocalStatus(
+                    when {
+                        !latest.dailyReminderEnabled -> "Daily offline reminder turned off."
+                        !notificationsEnabled -> "Daily offline reminder saved for ${StudyReminderSchedule.formatHourLabel(latest.dailyReminderHour)}, but notifications are turned off in Android settings."
+                        else -> "Daily offline reminder scheduled for ${StudyReminderSchedule.formatHourLabel(latest.dailyReminderHour)}."
+                    },
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                setLocalStatus("Could not update reminder: ${e.message ?: "storage error"}")
+            }
+        }
+    }
+
+    fun setDailyReminderHour(hour: Int) {
+        val clamped = hour.coerceIn(0, 23)
+        viewModelScope.launch {
+            try {
+                val latest = persistAndSyncReminder { current ->
+                    current.copy(dailyReminderHour = clamped)
+                }
+                if (latest.dailyReminderEnabled) {
+                    setLocalStatus("Daily offline reminder updated to ${StudyReminderSchedule.formatHourLabel(latest.dailyReminderHour)}.")
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                setLocalStatus("Could not update reminder time: ${e.message ?: "storage error"}")
+            }
+        }
+    }
+
+    fun onNotificationPermissionDenied() {
+        viewModelScope.launch {
+            try {
+                persistAndSyncReminder { it.copy(dailyReminderEnabled = false) }
+                setLocalStatus("Enable notification permission in Android settings to receive daily study reminders.")
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                setLocalStatus("Could not update reminder: ${e.message ?: "storage error"}")
+            }
+        }
     }
 
     fun installPack(packId: String) {
@@ -457,7 +625,18 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
-    private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+    private data class CoreSnapshot(
+        val progress: UserProgress,
+        val achievements: List<Achievement>,
+        val cefrEstimate: CefrEstimate,
+        val dailyActivities: List<DailyActivity>,
+    )
+    private data class ProfileExtras(
+        val latestMessage: String?,
+        val busyModelId: String?,
+        val memoryFacts: List<LearnerMemoryFact>,
+        val todayEpochDay: Long,
+    )
     private data class ProfileMeta(
         val packs: List<ContentPack>,
         val prefs: UserPreferences,
@@ -467,6 +646,7 @@ class ProfileViewModel @Inject constructor(
         val busyModelId: String?,
         val memoryFacts: List<LearnerMemoryFact>,
         val status: String?,
+        val todayEpochDay: Long,
     )
 }
 
@@ -476,8 +656,47 @@ fun ProfileRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var pendingModelIdForSaf by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingExpectedSha256ForSaf by rememberSaveable { mutableStateOf<String?>(null) }
+
+    DisposableEffect(context, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshCurrentDay()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                viewModel.refreshCurrentDay()
+            }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_DATE_CHANGED)
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            val now = ZonedDateTime.now()
+            val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+            val delayMs = Duration.between(now, nextMidnight).toMillis().coerceAtLeast(1_000L)
+            delay(delayMs)
+            viewModel.refreshCurrentDay()
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),
@@ -511,6 +730,19 @@ fun ProfileRoute(
         }
     }
 
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            viewModel.setDailyReminderEnabled(
+                enabled = true,
+                notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled(),
+            )
+        } else {
+            viewModel.onNotificationPermissionDenied()
+        }
+    }
+
     ProfileScreen(
         state = state,
         onClearMemoryFacts = viewModel::clearMemoryFacts,
@@ -526,6 +758,25 @@ fun ProfileRoute(
         onVerifyModel = viewModel::verifyModel,
         onRemoveModel = viewModel::removeModel,
         onUpdatePreferences = viewModel::updatePreferences,
+        onToggleDailyReminder = { enabled ->
+            if (!enabled) {
+                viewModel.setDailyReminderEnabled(false)
+            } else if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                viewModel.setDailyReminderEnabled(
+                    enabled = true,
+                    notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled(),
+                )
+            }
+        },
+        onSelectReminderHour = viewModel::setDailyReminderHour,
         onRefillHearts = viewModel::refillHearts,
         onExportBackup = { exportLauncher.launch("deutschpath-backup.json") },
         onImportBackup = {
@@ -552,6 +803,8 @@ internal fun ProfileScreen(
     onImportBackup: () -> Unit,
     onResetAllProgress: () -> Unit,
     modifier: Modifier = Modifier,
+    onToggleDailyReminder: (Boolean) -> Unit = {},
+    onSelectReminderHour: (Int) -> Unit = {},
 ) {
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
     var pendingImportModelId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -600,6 +853,8 @@ internal fun ProfileScreen(
                         profileSettingsAndBackupItems(
                             state = state,
                             onUpdatePreferences = onUpdatePreferences,
+                            onToggleDailyReminder = onToggleDailyReminder,
+                            onSelectReminderHour = onSelectReminderHour,
                             onRefillHearts = onRefillHearts,
                             onExportBackup = onExportBackup,
                             onImportBackup = onImportBackup,
@@ -664,6 +919,8 @@ internal fun ProfileScreen(
                 profileSettingsAndBackupItems(
                     state = state,
                     onUpdatePreferences = onUpdatePreferences,
+                    onToggleDailyReminder = onToggleDailyReminder,
+                    onSelectReminderHour = onSelectReminderHour,
                     onRefillHearts = onRefillHearts,
                     onExportBackup = onExportBackup,
                     onImportBackup = onImportBackup,
@@ -836,6 +1093,12 @@ private fun LazyListScope.profileOverviewItems(
                 }
                 StatTile("Freeze", freezeValue, Modifier.weight(1f))
             }
+        }
+    }
+
+    if (state.studyAnalytics.days.isNotEmpty()) {
+        item(key = "study_analytics") {
+            StudyActivityAnalyticsCard(analytics = state.studyAnalytics)
         }
     }
 
@@ -1112,6 +1375,8 @@ private fun LazyListScope.profileAchievementsItems(state: ProfileUiState) {
 private fun LazyListScope.profileSettingsAndBackupItems(
     state: ProfileUiState,
     onUpdatePreferences: ((UserPreferences) -> UserPreferences) -> Unit,
+    onToggleDailyReminder: (Boolean) -> Unit,
+    onSelectReminderHour: (Int) -> Unit,
     onRefillHearts: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
@@ -1149,6 +1414,30 @@ private fun LazyListScope.profileSettingsAndBackupItems(
                             label = { Text("$goal XP") },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         )
+                    }
+                }
+
+                ToggleRow(
+                    label = "Daily Offline Reminder",
+                    checked = state.preferences.dailyReminderEnabled,
+                    onCheckedChange = onToggleDailyReminder,
+                )
+                Text(
+                    "Local WorkManager nudge when your daily XP goal isn't met yet — zero internet needed.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (state.preferences.dailyReminderEnabled) {
+                    Text("Reminder Time", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StudyReminderSchedule.PRESET_REMINDER_HOURS.forEach { hour ->
+                            FilterChip(
+                                selected = state.preferences.dailyReminderHour == hour,
+                                onClick = { onSelectReminderHour(hour) },
+                                label = { Text(StudyReminderSchedule.formatHourLabel(hour)) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            )
+                        }
                     }
                 }
 
@@ -1439,6 +1728,186 @@ private fun formatByteSize(bytes: Long): String = when {
     bytes < 1024L * 1024L -> String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0)
     bytes < 1024L * 1024L * 1024L -> String.format(Locale.ROOT, "%.1f MB", bytes / (1024.0 * 1024.0))
     else -> String.format(Locale.ROOT, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0))
+}
+
+@Composable
+internal fun StudyActivityAnalyticsCard(
+    analytics: StudyAnalyticsSummary,
+    modifier: Modifier = Modifier,
+) {
+    val maxScale = maxOf(analytics.dailyGoalXp, analytics.bestDayXp14, 1)
+    val goalFraction = (analytics.dailyGoalXp.toFloat() / maxScale.toFloat()).coerceIn(0f, 1f)
+    val goalLineColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "14-Day Study Activity",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = if (analytics.goalMetDays14 > 0) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHighest
+                    },
+                    contentColor = if (analytics.goalMetDays14 > 0) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                ) {
+                    Text(
+                        "${analytics.goalMetDays14}/${analytics.days.size} goals",
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            Text(
+                "Today: ${analytics.todayXp} / ${analytics.dailyGoalXp} XP · Last 7d: ${analytics.totalXp7Days} XP",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(88.dp),
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val strokePx = 1.dp.toPx()
+                    val goalY = (size.height * (1f - goalFraction))
+                        .coerceIn(strokePx / 2f, size.height - strokePx / 2f)
+                    drawLine(
+                        color = goalLineColor,
+                        start = Offset(0f, goalY),
+                        end = Offset(size.width, goalY),
+                        strokeWidth = strokePx,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    analytics.days.forEach { day ->
+                        val heightDp = when {
+                            day.xpEarned > 0 -> (88f * (day.xpEarned.toFloat() / maxScale.toFloat())).coerceAtLeast(8f).dp
+                            day.isFrozen -> 12.dp
+                            else -> 4.dp
+                        }
+                        val barColor = when {
+                            day.goalMet -> MaterialTheme.colorScheme.primary
+                            day.xpEarned > 0 -> MaterialTheme.colorScheme.secondary
+                            day.isFrozen -> MaterialTheme.colorScheme.tertiary
+                            else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                        }
+                        val statusSuffix = when {
+                            day.goalMet -> ", goal met"
+                            day.isFrozen -> ", streak freeze"
+                            else -> ""
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .semantics {
+                                    contentDescription = "${day.fullDateLabel}: ${day.xpEarned} of ${day.goalXp} XP$statusSuffix"
+                                },
+                            contentAlignment = Alignment.BottomCenter,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(heightDp)
+                                    .clip(MaterialTheme.shapes.extraSmall)
+                                    .background(barColor),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                analytics.days.forEach { day ->
+                    Text(
+                        text = day.shortDayLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.Normal,
+                        color = if (day.isToday) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1,
+                        softWrap = false,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clearAndSetSemantics {},
+                    )
+                }
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                AnalyticsLegendDot("Goal met", MaterialTheme.colorScheme.primary)
+                AnalyticsLegendDot("Partial", MaterialTheme.colorScheme.secondary)
+                AnalyticsLegendDot("Freeze", MaterialTheme.colorScheme.tertiary)
+            }
+
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text("14d XP: ${analytics.totalXp14Days}", style = MaterialTheme.typography.labelSmall)
+                Text("Active: ${analytics.activeDays14}/${analytics.days.size}d", style = MaterialTheme.typography.labelSmall)
+                Text("Lessons: ${analytics.lessons14Days}", style = MaterialTheme.typography.labelSmall)
+                Text("Reviews: ${analytics.reviews14Days}", style = MaterialTheme.typography.labelSmall)
+                Text("Speaking: ${analytics.speaking14Days}", style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnalyticsLegendDot(label: String, color: Color) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(CircleShape)
+                .background(color),
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable
