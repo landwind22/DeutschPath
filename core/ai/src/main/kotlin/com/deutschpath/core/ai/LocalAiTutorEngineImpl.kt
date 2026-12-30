@@ -208,6 +208,7 @@ class LocalAiTutorEngineImpl internal constructor(
             }
         }
         scope.launch {
+            recoverAllInterruptedBackupsSafely()
             preferencesRepository.observePreferences()
                 .map { it.aiEnginePreference }
                 .distinctUntilChanged()
@@ -771,6 +772,26 @@ class LocalAiTutorEngineImpl internal constructor(
 
     private fun backupFileFor(targetFile: File): File =
         File(targetFile.parentFile, "${targetFile.name}.bak")
+
+    private suspend fun recoverAllInterruptedBackupsSafely() {
+        modelStorageMutex.withLock {
+            var recoveredAny = false
+            ModelCatalog.canonicalModelFiles(modelsRoot).forEach { targetFile ->
+                try {
+                    if (recoverInterruptedBackup(targetFile, deleteBackupIfUnmatched = false)) {
+                        recoveredAny = true
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: IOException) {
+                    Unit
+                }
+            }
+            if (recoveredAny) {
+                inferenceMutex.withLock { syncCatalogLocked() }
+            }
+        }
+    }
 
     private suspend fun recoverInterruptedBackup(
         targetFile: File,

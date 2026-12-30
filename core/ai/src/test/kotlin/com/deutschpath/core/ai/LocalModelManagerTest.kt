@@ -616,4 +616,31 @@ class LocalModelManagerTest {
             tempRoot.deleteRecursively()
         }
     }
+
+    @Test
+    fun `startup recovers backup-only installation into modelCatalog automatically`() = runTest {
+        val tempRoot = Files.createTempDirectory("dp-model-mgr-startup-recover").toFile()
+        try {
+            val payload = "startup-recovered-weights".toByteArray()
+            val expectedSha = sha256Hex(payload)
+            val dir = File(tempRoot, "llm").apply { mkdirs() }
+            val target = File(dir, "llama32_1b_q4.gguf")
+            val backup = File(dir, "llama32_1b_q4.gguf.bak")
+            val sidecar = File(dir, "llama32_1b_q4.gguf.sha256")
+            backup.writeBytes(payload)
+            sidecar.writeText(expectedSha)
+
+            val engine = createEngine(tempRoot)
+            testScheduler.runCurrent()
+
+            assertTrue(target.isFile)
+            assertFalse(backup.exists())
+            assertEquals(payload.toList(), target.readBytes().toList())
+            val spec = engine.modelCatalog.value.first { it.id == "llama32_1b_q4" }
+            assertTrue(spec.isDownloaded)
+            assertEquals(expectedSha, spec.installedSha256)
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
 }

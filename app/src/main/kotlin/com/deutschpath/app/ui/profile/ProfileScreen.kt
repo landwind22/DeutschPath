@@ -119,9 +119,10 @@ data class ProfileStatusEvent(
 
 @Singleton
 class LocalModelOperationsCoordinator @Inject constructor(
-    @ApplicationContext private val appContext: Context,
+    @ApplicationContext context: Context,
     private val aiTutorEngine: LocalAiTutorEngine,
 ) {
+    private val contentResolver: ContentResolver = context.applicationContext.contentResolver
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val statusSeq = AtomicLong(0L)
     private val _busyModelId = MutableStateFlow<String?>(null)
@@ -141,12 +142,11 @@ class LocalModelOperationsCoordinator @Inject constructor(
         _status.value = nextStatusEvent("Importing local model and computing SHA-256...")
         scope.launch {
             try {
-                val resolver = appContext.contentResolver
-                val fileName = resolveDisplayName(uri, resolver)
+                val fileName = resolveDisplayName(uri, contentResolver)
                 aiTutorEngine.importLocalModel(
                     modelId = modelId,
                     sourceFileName = fileName,
-                    openInputStream = { resolver.openInputStream(uri) },
+                    openInputStream = { contentResolver.openInputStream(uri) },
                     expectedSha256 = expectedSha256,
                 )
                     .onSuccess { imported ->
