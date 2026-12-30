@@ -201,6 +201,10 @@ interface LocalAudioShadowRecorder {
     fun release()
 }
 
+fun interface LocalModelAdmissionGate {
+    fun canLoadModel(modelId: String): Boolean
+}
+
 interface VoiceCallRepository {
     fun observeCallSessions(): Flow<List<CallSessionRecord>>
     fun observeMemoryFacts(): Flow<List<LearnerMemoryFact>>

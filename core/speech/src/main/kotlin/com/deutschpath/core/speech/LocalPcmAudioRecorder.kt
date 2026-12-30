@@ -163,7 +163,7 @@ class LocalPcmAudioRecorder @Inject constructor(
         stopPlayback()
         synchronized(lifecycleLock) {
             if (recording.get()) {
-                stopRecordingLocked()
+                return false
             }
             val sessionId = sessionSeq.incrementAndGet()
             val sessionFile = File(context.cacheDir, "$SHADOW_FILE_PREFIX$sessionId.wav")

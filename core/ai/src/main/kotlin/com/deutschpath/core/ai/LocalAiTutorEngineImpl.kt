@@ -794,6 +794,7 @@ class LocalAiTutorEngineImpl internal constructor(
 
     private suspend fun recoverAllInterruptedBackupsSafely() {
         modelStorageMutex.withLock {
+            ModelCatalog.cleanupRetiredModels(modelsRoot)
             ModelCatalog.canonicalModelEntries(modelsRoot).forEach { (modelId, targetFile) ->
                 if (!backupFileFor(targetFile).exists()) return@forEach
                 try {

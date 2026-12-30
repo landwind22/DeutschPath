@@ -8,6 +8,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer as AndroidSpeechRecognizer
 import android.util.Log
 import com.deutschpath.core.domain.repository.LocalAudioShadowRecorder
+import com.deutschpath.core.domain.repository.LocalModelAdmissionGate
 import com.deutschpath.core.domain.repository.SpeechRecognizerEngine
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import com.deutschpath.core.domain.repository.currentOrDefault
@@ -84,6 +85,7 @@ class SpeechRecognizerEngineImpl internal constructor(
         @ApplicationContext context: Context,
         preferencesRepository: UserPreferencesRepository,
         shadowRecorder: LocalAudioShadowRecorder,
+        admissionGate: LocalModelAdmissionGate,
     ) : this(
         preferencesRepository = preferencesRepository,
         tinyAsrAdapter = TinyAsrSttAdapter(
@@ -91,6 +93,7 @@ class SpeechRecognizerEngineImpl internal constructor(
             runtime = JniTinyAsrNativeRuntime(),
             audioCapture = AndroidTinyAsrAudioCapture(context.applicationContext),
             shadowRecorder = shadowRecorder,
+            admissionGate = admissionGate,
             onWarning = { message, error -> Log.w("TinyAsr", message, error) },
         ),
         mlKitAdapter = MlKitGenAiSttAdapter(),
@@ -228,7 +231,7 @@ class SpeechRecognizerEngineImpl internal constructor(
     }
 
     override fun stopListening() {
-        sessionSeq.incrementAndGet()
+        val stopSeq = sessionSeq.incrementAndGet()
         val prevJob = synchronized(jobLock) {
             listenJob.also { listenJob = null }
         }
@@ -237,12 +240,13 @@ class SpeechRecognizerEngineImpl internal constructor(
             _state.value = SttState.Idle
         }
         scope.launch {
-            stopAllAdaptersLocked()
+            stopAllAdaptersLocked(expectedSeq = stopSeq)
         }
     }
 
-    private suspend fun stopAllAdaptersLocked() {
+    private suspend fun stopAllAdaptersLocked(expectedSeq: Long? = null) {
         sessionMutex.withLock {
+            if (expectedSeq != null && sessionSeq.get() != expectedSeq) return
             tinyAsrAdapter.stopListening()
             mlKitAdapter.stopListening()
             withContext(mainDispatcher) { androidAdapter.stopListening() }

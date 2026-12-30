@@ -304,6 +304,35 @@ class SpeechEnginesTest {
     }
 
     @Test
+    fun `stt queued stopListening does not stop a newer startListening session`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val prefs = FakePrefsRepo(UserPreferences(sttEnginePreference = SttEnginePreference.AUTO))
+        var stopCalls = 0
+        var startCalls = 0
+        val tinyAsr = object : TinyAsrSttBackend {
+            override suspend fun isAvailable(): Boolean = true
+            override suspend fun startListening(onState: (SttState) -> Unit): Boolean {
+                startCalls++
+                onState(SttState.Listening(engineName = TinyAsrSttAdapter.ENGINE_LABEL))
+                return true
+            }
+            override suspend fun stopListening() {
+                stopCalls++
+            }
+            override fun unloadModel() = Unit
+            override fun release() = Unit
+        }
+        val engine = SpeechRecognizerEngineImpl(prefs, tinyAsr, FakeMlKitSttBackend(), NoOpSystemSttBackend, dispatcher, dispatcher)
+        advanceUntilIdle()
+
+        engine.stopListening()
+        engine.startListening()
+        advanceUntilIdle()
+        assertEquals(1, startCalls)
+        assertEquals(1, stopCalls)
+    }
+
+    @Test
     fun `stt TINY_ASR falls back to ML Kit when unavailable and MLKIT_GENAI bypasses TinyASR`() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val prefs = FakePrefsRepo(UserPreferences(sttEnginePreference = SttEnginePreference.TINY_ASR))

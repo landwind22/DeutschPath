@@ -221,7 +221,6 @@ class LocalModelOperationsCoordinator private constructor(
                     expectedSha256 = expectedSha256,
                 )
                     .onSuccess { imported ->
-                        notifyIfLocalSttModel(modelId)
                         val warningSuffix = imported.ramCheckWarning?.let { " Warning: $it" }.orEmpty()
                         _status.value = nextStatusEvent(
                             "Imported ${imported.spec.name} (${formatByteSize(imported.bytesWritten)}, SHA-256 ${imported.sha256.take(12)}…).$warningSuffix",
@@ -235,6 +234,7 @@ class LocalModelOperationsCoordinator private constructor(
             } catch (e: Exception) {
                 _status.value = nextStatusEvent("Model import failed: ${e.message}")
             } finally {
+                notifyIfLocalSttModel(modelId)
                 _busyModelId.value = null
             }
         }
@@ -270,7 +270,6 @@ class LocalModelOperationsCoordinator private constructor(
             try {
                 aiTutorEngine.removeLocalModel(modelId)
                     .onSuccess {
-                        notifyIfLocalSttModel(modelId)
                         _status.value = nextStatusEvent("Removed local model file and released RAM if active.")
                     }
                     .onFailure { error ->
@@ -281,6 +280,7 @@ class LocalModelOperationsCoordinator private constructor(
             } catch (e: Exception) {
                 _status.value = nextStatusEvent("Model removal failed: ${e.message}")
             } finally {
+                notifyIfLocalSttModel(modelId)
                 _busyModelId.value = null
             }
         }

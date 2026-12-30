@@ -2,6 +2,7 @@ package com.deutschpath.core.speech
 
 import android.content.Context
 import com.deutschpath.core.domain.repository.LocalAudioShadowRecorder
+import com.deutschpath.core.domain.repository.LocalModelAdmissionGate
 import com.deutschpath.core.model.LocalSttModelPaths
 import com.deutschpath.core.model.SpokenWordTimestamp
 import com.deutschpath.core.model.SttState
@@ -301,6 +302,7 @@ internal class TinyAsrSttAdapter(
     private val audioCapture: TinyAsrAudioCapture,
     private val shadowRecorder: LocalAudioShadowRecorder,
     nativeDispatcher: CoroutineDispatcher? = null,
+    private val admissionGate: LocalModelAdmissionGate = LocalModelAdmissionGate { true },
     private val onWarning: (String, Throwable?) -> Unit = { _, _ -> },
 ) : TinyAsrSttBackend {
 
@@ -431,12 +433,20 @@ internal class TinyAsrSttAdapter(
                         if (listening.get()) {
                             val finalUpdate = parser.consume(runtime.finishSession(sessionPtr))
                             currentCoroutineContext().ensureActive()
+                            val capturedPcm = pcmOut.toByteArray()
+                            var ingestFailed = false
                             val stillActive = synchronized(stateLock) {
-                                !released && sessionSeq == mySession
+                                if (released || sessionSeq != mySession) {
+                                    false
+                                } else {
+                                    if (capturedPcm.isNotEmpty() && !shadowRecorder.ingestExternalPcm16k(capturedPcm)) {
+                                        ingestFailed = true
+                                    }
+                                    true
+                                }
                             }
                             if (stillActive) {
-                                val capturedPcm = pcmOut.toByteArray()
-                                if (capturedPcm.isNotEmpty() && !shadowRecorder.ingestExternalPcm16k(capturedPcm)) {
+                                if (ingestFailed) {
                                     onWarning("TinyASR shadow audio ingestion failed", null)
                                 }
                                 if (finalUpdate.displayText.isNotBlank()) {
@@ -574,6 +584,10 @@ internal class TinyAsrSttAdapter(
         )
         if (loadedModelsPtr != 0L && loadedFingerprint == fingerprint) {
             return loadedModelsPtr
+        }
+        if (!admissionGate.canLoadModel(LocalSttModelPaths.TINY_ASR_MODEL_ID)) {
+            onWarning("TinyASR load skipped due to live RAM admission limit; falling back", null)
+            return null
         }
         freeLoadedModelsLocked()
         return runNativeOrFallback("TinyASR model load", null) {

@@ -216,6 +216,21 @@ class TinyAsrEngineTest {
             )
             assertFalse(oomAdapter.startListening {})
             assertTrue(warnings.any { it.contains("memory") })
+
+            val admissionWarnings = mutableListOf<String>()
+            val gatedRuntime = FakeNativeRuntime()
+            val gatedAdapter = TinyAsrSttAdapter(
+                modelStore = TinyAsrModelStore(root),
+                runtime = gatedRuntime,
+                audioCapture = FakeAudioCapture(emptyList()),
+                shadowRecorder = FakeShadowRecorder(),
+                nativeDispatcher = dispatcher,
+                admissionGate = { false },
+                onWarning = { msg, _ -> admissionWarnings += msg },
+            )
+            assertFalse(gatedAdapter.startListening {})
+            assertEquals(0, gatedRuntime.loadCalls)
+            assertTrue(admissionWarnings.any { it.contains("RAM admission") })
         }
     }
 

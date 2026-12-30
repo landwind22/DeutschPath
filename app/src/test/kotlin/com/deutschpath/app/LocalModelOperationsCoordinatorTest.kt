@@ -246,5 +246,10 @@ class LocalModelOperationsCoordinatorTest {
         advanceUntilIdle()
         assertEquals(1, sttChangedCalls)
         assertTrue(coordinator.status.value!!.message.contains("corrupt"))
+
+        engine.removeException = IllegalStateException("sidecar delete failed")
+        coordinator.removeModel(LocalSttModelPaths.TINY_ASR_MODEL_ID)
+        advanceUntilIdle()
+        assertEquals(2, sttChangedCalls)
     }
 }

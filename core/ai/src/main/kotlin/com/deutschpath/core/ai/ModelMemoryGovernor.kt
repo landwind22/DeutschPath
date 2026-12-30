@@ -473,6 +473,23 @@ object ModelCatalog {
     internal fun legacyFile(modelsRoot: File, entry: CatalogEntry): File? =
         entry.legacyRelativePath?.let { File(modelsRoot, it) }
 
+    private val retiredRelativePaths = listOf(
+        "stt/sherpa_de.onnx",
+        "stt/sherpa_de",
+    )
+
+    internal fun cleanupRetiredModels(modelsRoot: File) {
+        retiredRelativePaths.forEach { rel ->
+            val target = File(modelsRoot, rel)
+            val parent = target.parentFile
+            runCatching { target.deleteRecursively() }
+            if (parent != null) {
+                runCatching { File(parent, "${target.name}.sha256").delete() }
+                runCatching { File(parent, "${target.name}.bak").delete() }
+            }
+        }
+    }
+
     internal fun resolveInstalledFile(modelsRoot: File, entry: CatalogEntry): File? {
         val canonical = canonicalFile(modelsRoot, entry)
         if (canonical != null && canonical.exists()) return canonical

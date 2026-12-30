@@ -485,6 +485,31 @@ class LocalModelManagerTest {
     }
 
     @Test
+    fun `cleanupRetiredModels deletes legacy sherpa files and sidecars without touching tinyasr`() {
+        val tempRoot = Files.createTempDirectory("dp-retired-sherpa").toFile()
+        try {
+            val sttDir = File(tempRoot, "stt").apply { mkdirs() }
+            val legacyOnnx = File(sttDir, "sherpa_de.onnx").apply { writeBytes("old".toByteArray()) }
+            val legacyOnnxSha = File(sttDir, "sherpa_de.onnx.sha256").apply { writeText("a".repeat(64)) }
+            val legacyDir = File(sttDir, "sherpa_de").apply { mkdirs() }
+            val legacyNested = File(legacyDir, "tokens.txt").apply { writeText("t") }
+            val legacyDirSha = File(sttDir, "sherpa_de.sha256").apply { writeText("b".repeat(64)) }
+            val activeTiny = File(sttDir, "fr-de.tzf.gz").apply { writeBytes("keep".toByteArray()) }
+
+            ModelCatalog.cleanupRetiredModels(tempRoot)
+
+            assertFalse(legacyOnnx.exists())
+            assertFalse(legacyOnnxSha.exists())
+            assertFalse(legacyDir.exists())
+            assertFalse(legacyNested.exists())
+            assertFalse(legacyDirSha.exists())
+            assertTrue(activeTiny.exists())
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `evaluateModelRamFit uses live probe or passed capabilities without redundant IPC`() = runTest {
         val tempRoot = Files.createTempDirectory("dp-model-mgr-ram").toFile()
         try {
