@@ -507,5 +507,34 @@ class ContentPackAndBackupTest {
         val decodedV2 = BackupSanitizer.sanitize(v2Json, json, setOf("pack_a1_core"))
         assertEquals(emptyList<com.deutschpath.core.model.CallSessionRecord>(), decodedV2.callSessions)
         assertEquals(emptyList<com.deutschpath.core.model.LearnerMemoryFact>(), decodedV2.learnerMemoryFacts)
+        assertEquals(emptyList<Long>(), decodedV2.preferences.streakFreezeUsedEpochDays)
+    }
+
+    @Test
+    fun `backup sanitizer drops out-of-range deduplicates and caps streakFreezeUsedEpochDays`() {
+        val rawDays = (0..75).map { it.toLong() } + listOf(-10L, 50L, 50L, 999_999L)
+        val backup = DeutschPathBackup(
+            schemaVersion = DeutschPathBackup.CURRENT_SCHEMA_VERSION,
+            exportedAtEpochMs = 1L,
+            completedLessonIds = emptyList(),
+            lessonBestScores = emptyMap(),
+            dailyActivities = emptyList(),
+            srsCards = emptyList(),
+            unlockedAchievements = emptyList(),
+            installedPackIds = listOf("pack_a1_core"),
+            preferences = UserPreferences(
+                streakFreezeAvailable = false,
+                streakFreezeUsedEpochDays = rawDays,
+            ),
+        )
+        val sanitized = BackupSanitizer.sanitize(json.encodeToString(backup), json, setOf("pack_a1_core"))
+        val frozen = sanitized.preferences.streakFreezeUsedEpochDays
+        assertEquals(false, sanitized.preferences.streakFreezeAvailable)
+        assertEquals(60, frozen.size)
+        assertEquals(75L, frozen.first())
+        assertEquals(16L, frozen.last())
+        assertTrue(frozen.none { it < 0L || it > 100_000L })
+        assertEquals(frozen.sortedDescending(), frozen)
+        assertEquals(frozen.size, frozen.toSet().size)
     }
 }

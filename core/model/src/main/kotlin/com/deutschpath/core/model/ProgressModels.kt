@@ -73,6 +73,8 @@ data class UserProgress(
     val totalCallsCompleted: Int = 0,
     val blindCallsCompleted: Int = 0,
     val totalCallMinutes: Int = 0,
+    val streakFreezeProtected: Boolean = false,
+    val streakFreezeRechargeDays: Int = 0,
 ) {
     val level: Int get() = (totalXp / 150) + 1
     val xpIntoCurrentLevel: Int get() = totalXp % 150
@@ -124,4 +126,5 @@ data class UserPreferences(
     val sttEnginePreference: SttEnginePreference = SttEnginePreference.AUTO,
     val hapticsEnabled: Boolean = true,
     val streakFreezeAvailable: Boolean = true,
+    val streakFreezeUsedEpochDays: List<Long> = emptyList(),
 )

@@ -94,6 +94,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.core.domain.progress.StreakCalculator
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.RoadmapData
@@ -586,17 +587,22 @@ private fun RoadmapColumn(
                             ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
                                         text = "Live Video & Coach Calls",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.weight(1f),
                                     )
-                                    val freezeLabel = if (state.preferences.streakFreezeAvailable) " · Freeze Ready" else ""
+                                    val freezeLabel = when {
+                                        state.progress.streakFreezeProtected -> "Freeze Shielding"
+                                        state.preferences.streakFreezeAvailable -> "Freeze Ready"
+                                        else -> "Freeze ${state.progress.streakFreezeRechargeDays}/${StreakCalculator.FREEZE_RECHARGE_ACTIVE_DAYS}d"
+                                    }
                                     Text(
-                                        text = "${state.progress.callStreakDays}d call streak$freezeLabel",
+                                        text = "${state.progress.callStreakDays}d call streak · $freezeLabel",
                                         style = MaterialTheme.typography.labelSmall,
                                     )
                                 }
@@ -851,7 +857,11 @@ private fun RoadmapHud(
                 MetricPill(
                     icon = Icons.Rounded.LocalFireDepartment,
                     value = "${state.progress.currentStreakDays}",
-                    contentDesc = "${state.progress.currentStreakDays} day streak",
+                    contentDesc = if (state.progress.streakFreezeProtected) {
+                        "${state.progress.currentStreakDays} day streak, protected by streak freeze"
+                    } else {
+                        "${state.progress.currentStreakDays} day streak"
+                    },
                     tint = semantic.streakTint,
                     onClick = onOpenProfile,
                 )

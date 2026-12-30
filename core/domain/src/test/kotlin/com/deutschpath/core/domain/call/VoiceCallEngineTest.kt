@@ -4,6 +4,7 @@ import com.deutschpath.core.model.CallPersona
 import com.deutschpath.core.model.CaptionVisibilityMode
 import com.deutschpath.core.model.Exercise
 import com.deutschpath.core.model.WordPair
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -92,6 +93,28 @@ class VoiceCallEngineTest {
             assertTrue("Missing why for ${ex.id}", explanation.whyRuleApplies.isNotBlank())
             assertTrue("Missing example for ${ex.id}", explanation.targetExample.isNotBlank())
             assertTrue("Missing tip for ${ex.id}", explanation.memoryTip.isNotBlank())
+        }
+    }
+
+    @Test
+    fun `voice call engine uses root locale for pet lookup and coffee trigger under turkish locale`() {
+        val originalLocale = Locale.getDefault()
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"))
+        try {
+            val topic = CallTopicCatalog.findOrDefault("berlin_cafe")
+            val catFacts = LearnerMemoryExtractor.extract("Ich habe eine Katze.", 1L)
+            val catReply = engine.reply(CallPersona.KLARA, topic, "Ich habe eine Katze.", 1, catFacts, 2L)
+            assertTrue("Expected deine Katze, got ${catReply.partnerTurn.german}", catReply.partnerTurn.german.contains("deine Katze"))
+            assertTrue("Expected cat in English, got ${catReply.partnerTurn.english}", catReply.partnerTurn.english.contains("cat"))
+
+            val dogFacts = LearnerMemoryExtractor.extract("Ich habe einen Hund.", 1L)
+            val dogReply = engine.reply(CallPersona.KLARA, topic, "Ich habe einen Hund.", 1, dogFacts, 2L)
+            assertTrue("Expected dog in English, got ${dogReply.partnerTurn.english}", dogReply.partnerTurn.english.contains("dog"))
+
+            val coffeeReply = engine.reply(CallPersona.KLARA, topic, "ICH TRINKE KAFFEE.", 1, emptyList(), 2L)
+            assertTrue("Expected oat milk prompt, got ${coffeeReply.partnerTurn.german}", coffeeReply.partnerTurn.german.contains("Hafermilch"))
+        } finally {
+            Locale.setDefault(originalLocale)
         }
     }
 }

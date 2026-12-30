@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -42,7 +43,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.deutschpath.core.domain.repository.CurriculumRepository
@@ -54,6 +58,7 @@ import com.deutschpath.core.ui.components.ExpressiveProgressBar
 import com.deutschpath.core.ui.theme.LocalDeutschPathColors
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
+import java.util.Locale
 import javax.inject.Inject
 import kotlin.random.Random
 import kotlinx.coroutines.Job
@@ -77,6 +82,7 @@ data class MatchPairItem(
 data class MatchBlitzUiState(
     val isLoading: Boolean = true,
     val isFinished: Boolean = false,
+    val isPaused: Boolean = false,
     val remainingSeconds: Int = MATCH_BLITZ_SECONDS,
     val matchedPairs: Int = 0,
     val combo: Int = 0,
@@ -110,6 +116,7 @@ class MatchBlitzViewModel @Inject constructor(
     private var vocabPool: List<MatchPairItem> = emptyList()
     private var timerJob: Job? = null
     private var roundRecorded = false
+    private var isPaused = false
     private var loadedUnitId: String? = null
     private var hasLoaded = false
     private val rng = Random.Default
@@ -133,8 +140,9 @@ class MatchBlitzViewModel @Inject constructor(
 
     fun startNewRound() {
         timerJob?.cancel()
+        timerJob = null
         if (vocabPool.isEmpty()) {
-            _uiState.update { it.copy(isLoading = false, isFinished = false, boardPairs = emptyList()) }
+            _uiState.update { it.copy(isLoading = false, isFinished = false, isPaused = false, boardPairs = emptyList()) }
             return
         }
         roundRecorded = false
@@ -143,6 +151,7 @@ class MatchBlitzViewModel @Inject constructor(
             MatchBlitzUiState(
                 isLoading = false,
                 isFinished = false,
+                isPaused = isPaused,
                 remainingSeconds = MatchBlitzUiState.MATCH_BLITZ_SECONDS,
                 matchedPairs = 0,
                 combo = 0,
@@ -153,21 +162,27 @@ class MatchBlitzViewModel @Inject constructor(
                 rightOrder = board.shuffled(rng),
             )
         }
+        startTimer()
+    }
+
+    private fun startTimer() {
+        val current = _uiState.value
+        if (isPaused || current.isFinished || current.boardPairs.isEmpty() || current.remainingSeconds <= 0) return
         timerJob = viewModelScope.launch {
             while (isActive) {
                 delay(1_000L)
                 var ended = false
-                _uiState.update { current ->
-                    if (current.isFinished) {
+                _uiState.update { state ->
+                    if (state.isFinished) {
                         ended = true
-                        current
+                        state
                     } else {
-                        val nextSec = (current.remainingSeconds - 1).coerceAtLeast(0)
+                        val nextSec = (state.remainingSeconds - 1).coerceAtLeast(0)
                         if (nextSec == 0) {
                             ended = true
-                            current.copy(remainingSeconds = 0, isFinished = true)
+                            state.copy(remainingSeconds = 0, isFinished = true, isPaused = false)
                         } else {
-                            current.copy(remainingSeconds = nextSec)
+                            state.copy(remainingSeconds = nextSec)
                         }
                     }
                 }
@@ -179,9 +194,25 @@ class MatchBlitzViewModel @Inject constructor(
         }
     }
 
+    fun onPause() {
+        isPaused = true
+        timerJob?.cancel()
+        timerJob = null
+        ttsEngine.stop()
+        _uiState.update { if (it.isFinished || it.isLoading) it else it.copy(isPaused = true) }
+    }
+
+    fun onResume() {
+        isPaused = false
+        _uiState.update { if (it.isPaused) it.copy(isPaused = false) else it }
+        if (timerJob?.isActive != true) {
+            startTimer()
+        }
+    }
+
     fun selectGerman(pairId: String) {
         val current = _uiState.value
-        if (current.isFinished || pairId in current.matchedIds) return
+        if (current.isFinished || current.isPaused || pairId in current.matchedIds) return
         current.boardPairs.firstOrNull { it.id == pairId }?.let {
             ttsEngine.speak(it.german, TtsSpeed.NORMAL)
         }
@@ -190,7 +221,7 @@ class MatchBlitzViewModel @Inject constructor(
 
     fun selectEnglish(pairId: String) {
         val current = _uiState.value
-        if (current.isFinished || pairId in current.matchedIds) return
+        if (current.isFinished || current.isPaused || pairId in current.matchedIds) return
         evaluateSelection(germanId = current.selectedGermanId, englishId = pairId)
     }
 
@@ -248,8 +279,9 @@ class MatchBlitzViewModel @Inject constructor(
 
     fun finishEarly() {
         timerJob?.cancel()
+        timerJob = null
         ttsEngine.stop()
-        _uiState.update { it.copy(isFinished = true) }
+        _uiState.update { it.copy(isFinished = true, isPaused = false) }
         recordRoundIfNeeded()
     }
 
@@ -276,8 +308,8 @@ class MatchBlitzViewModel @Inject constructor(
         val seenDe = mutableSetOf<String>()
         val seenEn = mutableSetOf<String>()
         return entries.mapNotNull { entry ->
-            val deKey = entry.displayGerman.trim().lowercase()
-            val enKey = entry.english.trim().lowercase()
+            val deKey = entry.displayGerman.trim().lowercase(Locale.ROOT)
+            val enKey = entry.english.trim().lowercase(Locale.ROOT)
             if (deKey.isEmpty() || enKey.isEmpty()) return@mapNotNull null
             if (!seenDe.add(deKey) || !seenEn.add(enKey)) return@mapNotNull null
             MatchPairItem(
@@ -306,6 +338,21 @@ fun MatchBlitzRoute(
     viewModel: MatchBlitzViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(unitId) { viewModel.start(unitId) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> viewModel.onPause()
+                Lifecycle.Event.ON_RESUME -> viewModel.onResume()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.onPause()
+        }
+    }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     MatchBlitzScreen(
         state = state,
@@ -485,7 +532,13 @@ fun MatchBlitzScreen(
                         fontWeight = FontWeight.Bold,
                     )
                 }
-                if (state.mismatchFeedback) {
+                if (state.isPaused) {
+                    Text(
+                        "Paused — resume to continue the timer.",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                } else if (state.mismatchFeedback) {
                     Text(
                         "Not a match — try another pair.",
                         style = MaterialTheme.typography.labelLarge,
@@ -512,6 +565,7 @@ fun MatchBlitzScreen(
                                 text = pair.german,
                                 isSelected = state.selectedGermanId == pair.id,
                                 isMatched = pair.id in state.matchedIds,
+                                isPaused = state.isPaused,
                                 onClick = { onSelectGerman(pair.id) },
                             )
                         }
@@ -525,6 +579,7 @@ fun MatchBlitzScreen(
                                 text = pair.english,
                                 isSelected = state.selectedEnglishId == pair.id,
                                 isMatched = pair.id in state.matchedIds,
+                                isPaused = state.isPaused,
                                 onClick = { onSelectEnglish(pair.id) },
                             )
                         }
@@ -564,12 +619,13 @@ private fun MatchWordTile(
     text: String,
     isSelected: Boolean,
     isMatched: Boolean,
+    isPaused: Boolean,
     onClick: () -> Unit,
 ) {
     val semantic = LocalDeutschPathColors.current
     Surface(
         onClick = onClick,
-        enabled = !isMatched,
+        enabled = !isMatched && !isPaused,
         shape = MaterialTheme.shapes.medium,
         color = when {
             isMatched -> semantic.successContainer.copy(alpha = 0.55f)

@@ -1,19 +1,29 @@
 package com.deutschpath.app
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.deutschpath.app.ui.alphabet.AlphabetLabScreen
 import com.deutschpath.app.ui.alphabet.AlphabetLabUiState
+import com.deutschpath.app.ui.call.BlindGermanCaption
 import com.deutschpath.app.ui.call.PostCallScorecardScreen
 import com.deutschpath.app.ui.call.VoiceVideoCallScreen
 import com.deutschpath.app.ui.call.VoiceVideoCallUiState
@@ -26,6 +36,7 @@ import com.deutschpath.app.ui.match.MatchBlitzUiState
 import com.deutschpath.app.ui.match.MatchPairItem
 import com.deutschpath.app.ui.path.PathScreen
 import com.deutschpath.app.ui.path.PathUiState
+import com.deutschpath.app.ui.practice.LiveCallsHubCard
 import com.deutschpath.app.ui.radio.RadioEpisodeScreen
 import com.deutschpath.app.ui.radio.RadioEpisodeUiState
 import com.deutschpath.app.ui.video.VideoLessonScreen
@@ -912,5 +923,66 @@ class DeutschPathUiTest {
         composeRule.onNodeWithText("German hidden — tap to peek").assertIsDisplayed()
         composeRule.onNodeWithText("Show DE").performClick()
         assertTrue(toggled)
+    }
+
+    @Test
+    fun `blind german caption avoids clipping short and multiline text at 1_3x dark mode`() {
+        val longText = "Entschuldigung, könnten Sie das bitte noch einmal langsam und deutlich wiederholen, damit ich alles gut verstehe?"
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.3f)) {
+                DeutschPathTheme(themeMode = ThemeMode.DARK) {
+                    Column(modifier = Modifier.width(240.dp)) {
+                        BlindGermanCaption(
+                            text = "Hallo!",
+                            isHidden = true,
+                            textStyle = MaterialTheme.typography.titleLarge,
+                            onClick = {},
+                            modifier = Modifier.testTag("short_caption"),
+                        )
+                        BlindGermanCaption(
+                            text = longText,
+                            isHidden = true,
+                            textStyle = MaterialTheme.typography.titleLarge,
+                            onClick = {},
+                            modifier = Modifier.testTag("long_caption"),
+                        )
+                    }
+                }
+            }
+        }
+        val labels = composeRule.onAllNodesWithText("German hidden — tap to peek")
+        val shortContainer = composeRule.onNodeWithTag("short_caption").getUnclippedBoundsInRoot()
+        val shortLabel = labels[0].getUnclippedBoundsInRoot()
+        assertTrue("Short label top clipped: $shortLabel vs $shortContainer", shortLabel.top >= shortContainer.top)
+        assertTrue("Short label bottom clipped: $shortLabel vs $shortContainer", shortLabel.bottom <= shortContainer.bottom)
+
+        val longContainer = composeRule.onNodeWithTag("long_caption").getUnclippedBoundsInRoot()
+        val longLabel = labels[1].getUnclippedBoundsInRoot()
+        assertTrue("Long label top clipped: $longLabel vs $longContainer", longLabel.top >= longContainer.top)
+        assertTrue("Long label bottom clipped: $longLabel vs $longContainer", longLabel.bottom <= longContainer.bottom)
+        assertTrue(composeRule.onAllNodesWithText("Hallo!").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText(longText).fetchSemanticsNodes().isEmpty())
+    }
+
+    @Test
+    fun `practice calls hub topic chips honor klara and bruno persona switcher`() {
+        val launched = mutableListOf<Pair<String, String?>>()
+        composeRule.setContent {
+            DeutschPathTheme {
+                LiveCallsHubCard(
+                    callStreakDays = 2,
+                    totalCallsCompleted = 4,
+                    onStartCall = { persona, topicId -> launched += persona to topicId },
+                )
+            }
+        }
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Café Order (A1.1)"))
+        composeRule.onNodeWithText("Café Order (A1.1)").performClick()
+        assertEquals("KLARA" to "berlin_cafe", launched.last())
+
+        composeRule.onNodeWithText("Topics: Bruno").performClick()
+        composeRule.onNodeWithText("Café Order (A1.1)").performClick()
+        assertEquals("BRUNO" to "berlin_cafe", launched.last())
     }
 }
