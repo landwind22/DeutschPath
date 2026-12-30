@@ -1,3 +1,52 @@
+import javax.inject.Inject
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ListProperty
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+import org.gradle.process.ExecOperations
+
+abstract class BuildTinyAsrNativeLibsTask : DefaultTask() {
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val buildScript: RegularFileProperty
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val nativeSources: ConfigurableFileCollection
+
+    @get:Input
+    abstract val abis: ListProperty<String>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun buildNativeLibs() {
+        val outDir = outputDir.get().asFile
+        outDir.deleteRecursively()
+        outDir.mkdirs()
+        execOperations.exec {
+            commandLine(
+                "bash",
+                buildScript.get().asFile.absolutePath,
+                outDir.absolutePath,
+                abis.get().joinToString(","),
+            )
+        }
+    }
+}
+
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.serialization)
@@ -17,6 +66,40 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        unitTests.all { test ->
+            listOf("deutschpath.runHostJniTest", "java.library.path").forEach { key ->
+                System.getProperty(key)?.let { value ->
+                    test.systemProperty(key, value)
+                }
+            }
+        }
+    }
+}
+
+val tinyAsrNativeDir = layout.projectDirectory.dir("native")
+val buildTinyAsrNativeLibs = tasks.register<BuildTinyAsrNativeLibsTask>("buildTinyAsrNativeLibs") {
+    buildScript.set(tinyAsrNativeDir.file("build_android_jni.sh"))
+    nativeSources.from(
+        tinyAsrNativeDir.file("tinyasr_static/Cargo.toml"),
+        tinyAsrNativeDir.file("tinyasr_static/Cargo.lock"),
+        tinyAsrNativeDir.dir("tinyasr_static/src").asFileTree,
+        tinyAsrNativeDir.file("third_party/tinyasr/Cargo.toml"),
+        tinyAsrNativeDir.dir("third_party/tinyasr/src").asFileTree,
+        tinyAsrNativeDir.dir("jni").asFileTree,
+    )
+    abis.set(listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86"))
+    outputDir.set(layout.buildDirectory.dir("generated/jniLibs/tinyasr"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(
+            buildTinyAsrNativeLibs,
+            BuildTinyAsrNativeLibsTask::outputDir,
+        )
     }
 }
 

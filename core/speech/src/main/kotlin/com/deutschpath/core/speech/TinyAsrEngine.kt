@@ -10,6 +10,9 @@ import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.OutputStream
 import java.util.Locale
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -33,6 +36,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 
@@ -46,7 +50,9 @@ internal interface TinyAsrSttBackend {
 
 internal interface TinyAsrNativeRuntime {
     fun isNativeLibraryAvailable(): Boolean
+    fun supportsFileLoading(): Boolean = false
     fun loadModels(asrBytes: ByteArray, vadBytes: ByteArray): Long
+    fun loadModelsFromFiles(asrPath: String, vadPath: String): Long = 0L
     fun freeModels(modelsPtr: Long)
     fun createSession(modelsPtr: Long, langs: String, beam: Int, lowCpu: Int): Long
     fun pushAudio(sessionPtr: Long, pcmFloat32: FloatArray, sampleCount: Int): String?
@@ -88,7 +94,9 @@ internal object TinyAsrJniBridge {
         }
     }
 
+    external fun nativeVersion(): Int
     external fun nativeLoadModels(asrBytes: ByteArray, vadBytes: ByteArray): Long
+    external fun nativeLoadModelsFromFiles(asrPath: String, vadPath: String): Long
     external fun nativeFreeModels(modelsPtr: Long)
     external fun nativeCreateSession(modelsPtr: Long, langs: String, beam: Int, lowCpu: Int): Long
     external fun nativePushAudio(sessionPtr: Long, pcmFloat32: FloatArray, sampleCount: Int): String?
@@ -98,8 +106,11 @@ internal object TinyAsrJniBridge {
 
 internal class JniTinyAsrNativeRuntime : TinyAsrNativeRuntime {
     override fun isNativeLibraryAvailable(): Boolean = TinyAsrJniBridge.ensureLoaded()
+    override fun supportsFileLoading(): Boolean = true
     override fun loadModels(asrBytes: ByteArray, vadBytes: ByteArray): Long =
         TinyAsrJniBridge.nativeLoadModels(asrBytes, vadBytes)
+    override fun loadModelsFromFiles(asrPath: String, vadPath: String): Long =
+        TinyAsrJniBridge.nativeLoadModelsFromFiles(asrPath, vadPath)
     override fun freeModels(modelsPtr: Long) = TinyAsrJniBridge.nativeFreeModels(modelsPtr)
     override fun createSession(modelsPtr: Long, langs: String, beam: Int, lowCpu: Int): Long =
         TinyAsrJniBridge.nativeCreateSession(modelsPtr, langs, beam, lowCpu)
@@ -112,6 +123,7 @@ internal class JniTinyAsrNativeRuntime : TinyAsrNativeRuntime {
 
 internal class TinyAsrModelStore(
     private val modelsRoot: File,
+    private val tempCacheDir: File? = null,
 ) {
     fun resolveAsrFile(): File? =
         listOf(
@@ -129,20 +141,51 @@ internal class TinyAsrModelStore(
 
     fun readVadBytes(file: File): ByteArray = readModelBytes(file, MAX_VAD_DECOMPRESSED_BYTES)
 
-    fun readModelBytes(file: File, maxDecompressedBytes: Long): ByteArray {
-        val buffered = BufferedInputStream(FileInputStream(file))
-        var gzip = false
-        val input = try {
-            buffered.mark(2)
-            val b0 = buffered.read()
-            val b1 = buffered.read()
-            buffered.reset()
-            gzip = b0 == 0x1F && b1 == 0x8B
-            if (gzip) GZIPInputStream(buffered) else buffered
-        } catch (e: Exception) {
-            runCatching { buffered.close() }
-            throw e
+    fun <T> withUncompressedModelPaths(
+        asrFile: File,
+        vadFile: File,
+        block: (asrPath: String, vadPath: String) -> T,
+    ): T {
+        val tempFiles = mutableListOf<File>()
+        try {
+            val asrPath = materializeUncompressedPath(asrFile, MAX_ASR_DECOMPRESSED_BYTES, tempFiles)
+            val vadPath = materializeUncompressedPath(vadFile, MAX_VAD_DECOMPRESSED_BYTES, tempFiles)
+            return block(asrPath, vadPath)
+        } finally {
+            tempFiles.forEach { file -> runCatching { file.delete() } }
         }
+    }
+
+    private fun materializeUncompressedPath(
+        file: File,
+        maxDecompressedBytes: Long,
+        tempFiles: MutableList<File>,
+    ): String {
+        val (stream, gzip) = openModelStream(file)
+        return stream.use { input ->
+            if (!gzip) {
+                val len = file.length()
+                if (len == 0L) {
+                    throw IllegalArgumentException("Model file ${file.name} is empty.")
+                }
+                if (len > maxDecompressedBytes) {
+                    throwOversized(file, maxDecompressedBytes)
+                }
+                return@use file.absolutePath
+            }
+            val parent = (tempCacheDir ?: file.parentFile)?.apply { mkdirs() }
+                ?: throw IllegalStateException("No temp directory available for ${file.name}.")
+            val tempFile = File.createTempFile("tinyasr_", ".bin", parent)
+            tempFiles += tempFile
+            FileOutputStream(tempFile).use { output ->
+                copyBounded(input, output, file, maxDecompressedBytes)
+            }
+            tempFile.absolutePath
+        }
+    }
+
+    fun readModelBytes(file: File, maxDecompressedBytes: Long): ByteArray {
+        val (input, gzip) = openModelStream(file)
         return input.use { stream ->
             if (!gzip && file.length() > maxDecompressedBytes) {
                 throwOversized(file, maxDecompressedBytes)
@@ -153,21 +196,46 @@ internal class TinyAsrModelStore(
                 file.length().coerceIn(0L, maxDecompressedBytes).toInt()
             }
             val out = ByteArrayOutputStream(initialCapacity)
-            val buffer = ByteArray(STREAM_BUFFER_BYTES)
-            var total = 0L
-            while (true) {
-                val read = stream.read(buffer)
-                if (read == -1) break
-                total += read
-                if (total > maxDecompressedBytes) {
-                    throwOversized(file, maxDecompressedBytes)
-                }
-                out.write(buffer, 0, read)
-            }
-            if (total == 0L) {
-                throw IllegalArgumentException("Model file ${file.name} is empty.")
-            }
+            copyBounded(stream, out, file, maxDecompressedBytes)
             out.toByteArray()
+        }
+    }
+
+    private fun copyBounded(
+        input: InputStream,
+        output: OutputStream,
+        file: File,
+        maxDecompressedBytes: Long,
+    ) {
+        val buffer = ByteArray(STREAM_BUFFER_BYTES)
+        var total = 0L
+        while (true) {
+            val read = input.read(buffer)
+            if (read == -1) break
+            total += read
+            if (total > maxDecompressedBytes) {
+                throwOversized(file, maxDecompressedBytes)
+            }
+            output.write(buffer, 0, read)
+        }
+        if (total == 0L) {
+            throw IllegalArgumentException("Model file ${file.name} is empty.")
+        }
+    }
+
+    private fun openModelStream(file: File): Pair<InputStream, Boolean> {
+        val buffered = BufferedInputStream(FileInputStream(file))
+        return try {
+            buffered.mark(2)
+            val b0 = buffered.read()
+            val b1 = buffered.read()
+            buffered.reset()
+            val gzip = b0 == 0x1F && b1 == 0x8B
+            val stream: InputStream = if (gzip) GZIPInputStream(buffered) else buffered
+            stream to gzip
+        } catch (e: Exception) {
+            runCatching { buffered.close() }
+            throw e
         }
     }
 
@@ -196,9 +264,15 @@ internal class TinyAsrEventParser(
         val wordTimestamps: List<SpokenWordTimestamp>,
     )
 
-    private val committedWords = mutableListOf<String>()
+    private data class WordToken(
+        val text: String,
+        val join: Boolean = false,
+    )
+
+    private val committedWords = mutableListOf<WordToken>()
     private val committedTimestamps = mutableListOf<SpokenWordTimestamp>()
-    private var lastPartial: String = ""
+    private var partialTokens: List<WordToken> = emptyList()
+    private var lastPartialText: String = ""
 
     fun consume(rawJson: String?): ParseUpdate {
         if (rawJson.isNullOrBlank()) return snapshot(endOfUtterance = false)
@@ -214,54 +288,100 @@ internal class TinyAsrEventParser(
             val obj = element as? JsonObject ?: return@forEach
             val type = (obj["type"] as? JsonPrimitive)?.contentOrNull?.lowercase(Locale.ROOT).orEmpty()
             when (type) {
-                "commit" -> {
+                "commit", "replace" -> {
+                    if (type == "replace") {
+                        committedWords.clear()
+                        committedTimestamps.clear()
+                    }
                     val words = obj["words"] as? JsonArray
                     if (words != null) {
-                        words.forEach { wordElement ->
-                            val wordObj = wordElement as? JsonObject ?: return@forEach
-                            val text = (wordObj["text"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
-                            if (text.isNotEmpty()) {
-                                committedWords += text
-                                val start = (wordObj["start"] as? JsonPrimitive)?.doubleOrNull
-                                val end = (wordObj["end"] as? JsonPrimitive)?.doubleOrNull
-                                if (start != null && end != null && start.isFinite() && end.isFinite() && start >= 0.0 && end >= start) {
-                                    committedTimestamps += SpokenWordTimestamp(
-                                        word = text,
-                                        startSeconds = start,
-                                        endSeconds = end,
-                                    )
-                                }
+                        parseWordEntries(words).forEach { (token, timestamp) ->
+                            committedWords += token
+                            if (timestamp != null) {
+                                committedTimestamps += timestamp
                             }
                         }
                     } else {
                         (obj["text"] as? JsonPrimitive)?.contentOrNull?.trim()
                             ?.takeIf { it.isNotEmpty() }
-                            ?.let { committedWords += it }
+                            ?.let { committedWords += WordToken(it) }
                     }
-                    lastPartial = ""
+                    partialTokens = emptyList()
+                    lastPartialText = ""
                 }
                 "partial" -> {
-                    lastPartial = (obj["text"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                    val open = obj["open"] as? JsonArray
+                    val tail = obj["tail"] as? JsonArray
+                    if (open != null || tail != null) {
+                        partialTokens = buildList {
+                            open?.let { array -> parseWordEntries(array).forEach { add(it.first) } }
+                            tail?.let { array -> parseWordEntries(array).forEach { add(it.first) } }
+                        }
+                        lastPartialText = ""
+                    } else {
+                        partialTokens = emptyList()
+                        lastPartialText = (obj["text"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+                    }
                 }
                 "eou", "end_of_utterance" -> {
-                    eou = true
+                    val hasProbability = obj.containsKey("p")
+                    val probability = (obj["p"] as? JsonPrimitive)?.doubleOrNull
+                    if (!hasProbability || (probability != null && probability.isFinite() && probability > EOU_THRESHOLD)) {
+                        eou = true
+                    }
                 }
             }
         }
         return snapshot(endOfUtterance = eou)
     }
 
+    private fun parseWordEntries(words: JsonArray): List<Pair<WordToken, SpokenWordTimestamp?>> =
+        words.mapNotNull { wordElement ->
+            val wordObj = wordElement as? JsonObject ?: return@mapNotNull null
+            val text = (wordObj["text"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+            if (text.isEmpty()) return@mapNotNull null
+            val join = (wordObj["join"] as? JsonPrimitive)?.booleanOrNull == true
+            val start = (wordObj["start"] as? JsonPrimitive)?.doubleOrNull
+            val end = (wordObj["end"] as? JsonPrimitive)?.doubleOrNull
+            val timestamp = if (start != null && end != null && start.isFinite() && end.isFinite() && start >= 0.0 && end >= start) {
+                SpokenWordTimestamp(
+                    word = text,
+                    startSeconds = start,
+                    endSeconds = end,
+                )
+            } else {
+                null
+            }
+            WordToken(text = text, join = join) to timestamp
+        }
+
+    private fun formatTokens(tokens: List<WordToken>): String = buildString {
+        tokens.forEachIndexed { index, token ->
+            if (index > 0 && !token.join) {
+                append(' ')
+            }
+            append(token.text)
+        }
+    }
+
     private fun snapshot(endOfUtterance: Boolean): ParseUpdate {
-        val display = if (lastPartial.isNotEmpty()) {
-            (committedWords + lastPartial).joinToString(" ")
-        } else {
-            committedWords.joinToString(" ")
+        val display = when {
+            partialTokens.isNotEmpty() -> formatTokens(committedWords + partialTokens)
+            lastPartialText.isNotEmpty() -> {
+                val prefix = formatTokens(committedWords)
+                if (prefix.isEmpty()) lastPartialText else "$prefix $lastPartialText"
+            }
+            else -> formatTokens(committedWords)
         }
         return ParseUpdate(
             displayText = display,
             endOfUtterance = endOfUtterance,
             wordTimestamps = committedTimestamps.toList(),
         )
+    }
+
+    private companion object {
+        const val EOU_THRESHOLD = 0.5
     }
 }
 
@@ -591,9 +711,15 @@ internal class TinyAsrSttAdapter(
         }
         freeLoadedModelsLocked()
         return runNativeOrFallback("TinyASR model load", null) {
-            val asrBytes = modelStore.readAsrBytes(asrFile)
-            val vadBytes = modelStore.readVadBytes(vadFile)
-            val ptr = runtime.loadModels(asrBytes, vadBytes)
+            val ptr = if (runtime.supportsFileLoading()) {
+                modelStore.withUncompressedModelPaths(asrFile, vadFile) { asrPath, vadPath ->
+                    runtime.loadModelsFromFiles(asrPath, vadPath)
+                }
+            } else {
+                val asrBytes = modelStore.readAsrBytes(asrFile)
+                val vadBytes = modelStore.readVadBytes(vadFile)
+                runtime.loadModels(asrBytes, vadBytes)
+            }
             if (ptr == 0L) {
                 null
             } else {

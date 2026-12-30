@@ -12,3 +12,4 @@ captures/
 .cxx/
 *.hprof
 .DS_Store
+core/speech/native/tinyasr_static/target/
