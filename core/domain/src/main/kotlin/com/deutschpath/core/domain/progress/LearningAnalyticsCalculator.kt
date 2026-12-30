@@ -60,7 +60,7 @@ object LearningAnalyticsCalculator {
             )
         }
 
-        val last7 = bars.takeLast(minOf(7, bars.size))
+        val last7 = bars.takeLast(7)
         return StudyAnalyticsSummary(
             days = bars,
             todayXp = bars.lastOrNull()?.xpEarned ?: 0,

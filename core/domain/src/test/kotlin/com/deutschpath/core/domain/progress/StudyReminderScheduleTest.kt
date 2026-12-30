@@ -36,6 +36,14 @@ class StudyReminderScheduleTest {
             minimumLeadMinutes = 60L,
         )
         assertEquals(24L * 3_600_000L + 5_000L, delay)
+
+        val nearMidnight = ZonedDateTime.of(2026, 12, 30, 23, 59, 55, 0, utc)
+        val midnightDelay = StudyReminderSchedule.computeNextDelayMillis(
+            now = nearMidnight,
+            targetHour = 0,
+            minimumLeadMinutes = 60L,
+        )
+        assertEquals(24L * 3_600_000L + 5_000L, midnightDelay)
     }
 
     @Test

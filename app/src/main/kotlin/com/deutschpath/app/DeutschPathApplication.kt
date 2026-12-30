@@ -1,7 +1,12 @@
 package com.deutschpath.app
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.deutschpath.core.ai.ModelMemoryGovernor
@@ -37,6 +42,28 @@ class DeutschPathApplication : Application(), Configuration.Provider {
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    private val timeChangeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val action = intent?.action ?: return
+            if (action == Intent.ACTION_TIMEZONE_CHANGED || action == Intent.ACTION_TIME_CHANGED) {
+                val pendingResult = goAsync()
+                appScope.launch {
+                    try {
+                        studyReminderScheduler.syncOnZoneChangeLatest {
+                            userPreferencesRepository.observePreferences().first()
+                        }
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        Log.e("DeutschPath", "Study reminder zone-change sync failed", e)
+                    } finally {
+                        pendingResult.finish()
+                    }
+                }
+            }
+        }
+    }
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -44,6 +71,15 @@ class DeutschPathApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        ContextCompat.registerReceiver(
+            this,
+            timeChangeReceiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                addAction(Intent.ACTION_TIME_CHANGED)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         appScope.launch {
             try {
                 databaseSeeder.ensureSeeded()
@@ -53,7 +89,9 @@ class DeutschPathApplication : Application(), Configuration.Provider {
                 Log.e("DeutschPath", "Initial curriculum seeding failed", e)
             }
             try {
-                studyReminderScheduler.syncOnStartup(userPreferencesRepository.observePreferences().first())
+                studyReminderScheduler.syncOnStartupLatest {
+                    userPreferencesRepository.observePreferences().first()
+                }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {

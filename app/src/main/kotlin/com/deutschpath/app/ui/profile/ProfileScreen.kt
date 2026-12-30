@@ -1,8 +1,11 @@
 package com.deutschpath.app.ui.profile
 
 import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.ContentResolver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -57,6 +60,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -78,7 +83,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.deutschpath.core.data.packs.DatabaseSeeder
@@ -118,7 +126,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.time.Duration
 import java.time.LocalDate
+import java.time.ZonedDateTime
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -128,15 +138,15 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class ProfileStatusEvent(
@@ -328,7 +338,11 @@ class ProfileViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val localStatusFlow = MutableStateFlow<ProfileStatusEvent?>(null)
-    private val reminderSyncMutex = Mutex()
+    private val currentEpochDayFlow = MutableStateFlow(LocalDate.now().toEpochDay())
+
+    fun refreshCurrentDay() {
+        currentEpochDayFlow.value = LocalDate.now().toEpochDay()
+    }
 
     private fun setLocalStatus(message: String) {
         localStatusFlow.value = modelOpsCoordinator.nextStatusEvent(message)
@@ -364,11 +378,16 @@ class ProfileViewModel @Inject constructor(
                 modelOpsCoordinator.status,
                 modelOpsCoordinator.busyModelId,
                 voiceCallRepository.observeMemoryFacts(),
-            ) { localStatus, modelStatus, busyId, facts ->
-                val latestMessage = listOfNotNull(localStatus, modelStatus)
-                    .maxByOrNull { it.seq }
-                    ?.message
-                Triple(latestMessage, busyId, facts)
+                currentEpochDayFlow,
+            ) { localStatus, modelStatus, busyId, facts, todayEpochDay ->
+                ProfileExtras(
+                    latestMessage = listOfNotNull(localStatus, modelStatus)
+                        .maxByOrNull { it.seq }
+                        ?.message,
+                    busyModelId = busyId,
+                    memoryFacts = facts,
+                    todayEpochDay = todayEpochDay,
+                )
             },
         ) { packs, prefs, aiState, extras ->
             ProfileMeta(
@@ -377,9 +396,10 @@ class ProfileViewModel @Inject constructor(
                 caps = aiState.first,
                 catalog = aiState.second,
                 ramFitById = aiState.third,
-                busyModelId = extras.second,
-                memoryFacts = extras.third,
-                status = extras.first,
+                busyModelId = extras.busyModelId,
+                memoryFacts = extras.memoryFacts,
+                status = extras.latestMessage,
+                todayEpochDay = extras.todayEpochDay,
             )
         },
     ) { core, meta ->
@@ -388,7 +408,7 @@ class ProfileViewModel @Inject constructor(
             cefrEstimate = core.cefrEstimate,
             studyAnalytics = LearningAnalyticsCalculator.compute(
                 activities = core.dailyActivities,
-                todayEpochDay = LocalDate.now().toEpochDay(),
+                todayEpochDay = meta.todayEpochDay,
                 dailyGoalXp = meta.prefs.dailyXpGoal,
                 frozenEpochDays = core.progress.streakFreezeUsedEpochDays.toSet(),
             ),
@@ -410,20 +430,24 @@ class ProfileViewModel @Inject constructor(
 
     fun setDailyReminderEnabled(enabled: Boolean, notificationsEnabled: Boolean = true) {
         viewModelScope.launch {
-            reminderSyncMutex.withLock {
-                var updatedPrefs: UserPreferences? = null
+            try {
                 preferencesRepository.update { current ->
-                    current.copy(dailyReminderEnabled = enabled).also { updatedPrefs = it }
+                    current.copy(dailyReminderEnabled = enabled)
                 }
-                updatedPrefs?.let(studyReminderScheduler::sync)
-                val hour = updatedPrefs?.dailyReminderHour ?: StudyReminderSchedule.DEFAULT_REMINDER_HOUR
+                val latest = studyReminderScheduler.syncLatest {
+                    preferencesRepository.observePreferences().first()
+                }
                 setLocalStatus(
                     when {
-                        !enabled -> "Daily offline reminder turned off."
-                        !notificationsEnabled -> "Daily offline reminder saved for ${StudyReminderSchedule.formatHourLabel(hour)}, but notifications are turned off in Android settings."
-                        else -> "Daily offline reminder scheduled for ${StudyReminderSchedule.formatHourLabel(hour)}."
+                        !latest.dailyReminderEnabled -> "Daily offline reminder turned off."
+                        !notificationsEnabled -> "Daily offline reminder saved for ${StudyReminderSchedule.formatHourLabel(latest.dailyReminderHour)}, but notifications are turned off in Android settings."
+                        else -> "Daily offline reminder scheduled for ${StudyReminderSchedule.formatHourLabel(latest.dailyReminderHour)}."
                     },
                 )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                setLocalStatus("Could not update reminder: ${e.message ?: "storage error"}")
             }
         }
     }
@@ -431,25 +455,36 @@ class ProfileViewModel @Inject constructor(
     fun setDailyReminderHour(hour: Int) {
         val clamped = hour.coerceIn(0, 23)
         viewModelScope.launch {
-            reminderSyncMutex.withLock {
-                var updatedPrefs: UserPreferences? = null
+            try {
                 preferencesRepository.update { current ->
-                    current.copy(dailyReminderHour = clamped).also { updatedPrefs = it }
+                    current.copy(dailyReminderHour = clamped)
                 }
-                updatedPrefs?.let(studyReminderScheduler::sync)
-                if (updatedPrefs?.dailyReminderEnabled == true) {
-                    setLocalStatus("Daily offline reminder updated to ${StudyReminderSchedule.formatHourLabel(clamped)}.")
+                val latest = studyReminderScheduler.syncLatest {
+                    preferencesRepository.observePreferences().first()
                 }
+                if (latest.dailyReminderEnabled) {
+                    setLocalStatus("Daily offline reminder updated to ${StudyReminderSchedule.formatHourLabel(latest.dailyReminderHour)}.")
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                setLocalStatus("Could not update reminder time: ${e.message ?: "storage error"}")
             }
         }
     }
 
     fun onNotificationPermissionDenied() {
         viewModelScope.launch {
-            reminderSyncMutex.withLock {
+            try {
                 preferencesRepository.update { it.copy(dailyReminderEnabled = false) }
-                studyReminderScheduler.cancel()
+                studyReminderScheduler.syncLatest {
+                    preferencesRepository.observePreferences().first()
+                }
                 setLocalStatus("Enable notification permission in Android settings to receive daily study reminders.")
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                setLocalStatus("Could not update reminder: ${e.message ?: "storage error"}")
             }
         }
     }
@@ -587,6 +622,12 @@ class ProfileViewModel @Inject constructor(
         val cefrEstimate: CefrEstimate,
         val dailyActivities: List<DailyActivity>,
     )
+    private data class ProfileExtras(
+        val latestMessage: String?,
+        val busyModelId: String?,
+        val memoryFacts: List<LearnerMemoryFact>,
+        val todayEpochDay: Long,
+    )
     private data class ProfileMeta(
         val packs: List<ContentPack>,
         val prefs: UserPreferences,
@@ -596,6 +637,7 @@ class ProfileViewModel @Inject constructor(
         val busyModelId: String?,
         val memoryFacts: List<LearnerMemoryFact>,
         val status: String?,
+        val todayEpochDay: Long,
     )
 }
 
@@ -605,8 +647,47 @@ fun ProfileRoute(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var pendingModelIdForSaf by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingExpectedSha256ForSaf by rememberSaveable { mutableStateOf<String?>(null) }
+
+    DisposableEffect(context, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshCurrentDay()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                viewModel.refreshCurrentDay()
+            }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter().apply {
+                addAction(Intent.ACTION_DATE_CHANGED)
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            },
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            val now = ZonedDateTime.now()
+            val nextMidnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+            val delayMs = Duration.between(now, nextMidnight).toMillis().coerceAtLeast(1_000L)
+            delay(delayMs)
+            viewModel.refreshCurrentDay()
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json"),

@@ -137,6 +137,15 @@ interface UserPreferencesRepository {
 interface StudyReminderScheduler {
     fun sync(preferences: UserPreferences)
     fun syncOnStartup(preferences: UserPreferences)
+    suspend fun syncLatest(readPreferences: suspend () -> UserPreferences): UserPreferences =
+        readPreferences().also(::sync)
+    suspend fun syncOnStartupLatest(readPreferences: suspend () -> UserPreferences) {
+        syncOnStartup(readPreferences())
+    }
+    suspend fun syncOnZoneChange(preferences: UserPreferences) = sync(preferences)
+    suspend fun syncOnZoneChangeLatest(readPreferences: suspend () -> UserPreferences) {
+        syncOnZoneChange(readPreferences())
+    }
     fun scheduleNextAfterRun(preferences: UserPreferences)
     fun cancel()
 }

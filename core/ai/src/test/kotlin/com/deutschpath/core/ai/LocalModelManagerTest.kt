@@ -826,6 +826,7 @@ class LocalModelManagerTest {
                     Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
                 },
             )
+            testScheduler.runCurrent()
             val authentic = "authentic-v1-weights".toByteArray()
             val authenticSha = sha256Hex(authentic)
             val dir = File(tempRoot, "llm").apply { mkdirs() }

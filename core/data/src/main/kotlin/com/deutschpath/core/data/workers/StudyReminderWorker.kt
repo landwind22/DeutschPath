@@ -57,7 +57,7 @@ class StudyReminderWorker @AssistedInject constructor(
         throw ce
     } catch (e: Exception) {
         Log.w("DeutschPath", "Study reminder worker attempt $runAttemptCount failed", e)
-        if (runAttemptCount < 2) Result.retry() else Result.failure()
+        Result.retry()
     }
 
     private fun hasNotificationPermission(): Boolean {

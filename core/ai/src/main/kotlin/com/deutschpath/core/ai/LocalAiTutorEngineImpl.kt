@@ -758,10 +758,7 @@ class LocalAiTutorEngineImpl internal constructor(
                     }
                     val canonical = ModelCatalog.canonicalFile(modelsRoot, entry)
                     if (canonical != null) {
-                        val backup = backupFileFor(canonical)
-                        if (backup.exists() && !backup.delete()) {
-                            throw IOException("Failed to delete model backup: ${backup.name}")
-                        }
+                        deleteBackupOrThrow(backupFileFor(canonical))
                         deletePathAndSidecar(canonical)
                     }
                     val legacy = ModelCatalog.legacyFile(modelsRoot, entry)
@@ -804,7 +801,6 @@ class LocalAiTutorEngineImpl internal constructor(
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (_: IOException) {
-                    Unit
                 }
             }
         }
@@ -870,21 +866,17 @@ class LocalAiTutorEngineImpl internal constructor(
         modelId: String,
         targetFile: File,
         action: BackupRecoveryAction,
-    ): Boolean {
+    ) {
         val backup = backupFileFor(targetFile)
-        return when (action) {
-            BackupRecoveryAction.None -> false
-            BackupRecoveryAction.DeleteBackup -> {
-                deleteBackupOrThrow(backup)
-                false
-            }
+        when (action) {
+            BackupRecoveryAction.None -> return
+            BackupRecoveryAction.DeleteBackup -> deleteBackupOrThrow(backup)
             BackupRecoveryAction.RestoreBackup -> {
                 if (!ensureModelUnloadedLocked(modelId, "Recovering interrupted backup for $modelId")) {
                     throw IOException("Could not unload active model $modelId before recovering backup.")
                 }
                 moveFile(backup, targetFile)
                 syncCatalogLocked()
-                true
             }
             is BackupRecoveryAction.Fail -> throw action.error
         }

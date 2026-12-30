@@ -30,7 +30,7 @@ class LearningAnalyticsCalculatorTest {
     }
 
     @Test
-    fun `mixed activities compute exact totals goal counts fill fractions and frozen state`() {
+    fun `mixed activities compute exact totals goal counts and frozen state`() {
         val summary = LearningAnalyticsCalculator.compute(
             activities = listOf(
                 DailyActivity(today, xpEarned = 60, lessonsCompleted = 2, reviewsCompleted = 5, speakingAttempts = 3),

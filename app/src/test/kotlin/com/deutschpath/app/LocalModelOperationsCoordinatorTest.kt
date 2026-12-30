@@ -143,7 +143,15 @@ class LocalModelOperationsCoordinatorTest {
         assertEquals("llama32_1b_q4", coordinator.busyModelId.value)
 
         dispatcher.scheduler.runCurrent()
+        assertEquals("llama32_1b_q4", coordinator.busyModelId.value)
         assertEquals(1, engine.importCalls)
+        assertEquals(0, engine.verifyCalls)
+        assertEquals(0, engine.removeCalls)
+
+        coordinator.verifyModel("gemma4_e2b_q4")
+        coordinator.removeModel("qwen25_15b_q4")
+        dispatcher.scheduler.runCurrent()
+        assertEquals("llama32_1b_q4", coordinator.busyModelId.value)
         assertEquals(0, engine.verifyCalls)
         assertEquals(0, engine.removeCalls)
 

@@ -1056,7 +1056,7 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
             preferencesRepository.update { backup.preferences }
         }
         try {
-            studyReminderScheduler.sync(backup.preferences)
+            studyReminderScheduler.syncLatest { preferencesRepository.observePreferences().first() }
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {

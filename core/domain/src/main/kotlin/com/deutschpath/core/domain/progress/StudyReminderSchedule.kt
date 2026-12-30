@@ -22,11 +22,11 @@ object StudyReminderSchedule {
         val hour = targetHour.coerceIn(0, 23)
         val lead = minimumLeadMinutes.coerceAtLeast(0L)
         val earliest = now.plusMinutes(lead)
-        val todayCandidate = now.toLocalDate().atTime(hour, 0).atZone(now.zone)
-        val nextTrigger = if (todayCandidate.isAfter(earliest)) {
-            todayCandidate
-        } else {
-            now.toLocalDate().plusDays(1).atTime(hour, 0).atZone(now.zone)
+        var dayOffset = 0L
+        var nextTrigger = now.toLocalDate().atTime(hour, 0).atZone(now.zone)
+        while (!nextTrigger.isAfter(earliest)) {
+            dayOffset++
+            nextTrigger = now.toLocalDate().plusDays(dayOffset).atTime(hour, 0).atZone(now.zone)
         }
         return Duration.between(now, nextTrigger).toMillis().coerceAtLeast(1_000L)
     }

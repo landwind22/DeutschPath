@@ -151,4 +151,51 @@ class StudyReminderWorkerLogicTest {
             cancelled,
         )
     }
+
+    @Test
+    fun `scheduler replaces pending run on zone change when idle and keeps running work`() = kotlinx.coroutines.test.runTest {
+        val enqueued = mutableListOf<Triple<String, ExistingWorkPolicy, OneTimeWorkRequest>>()
+        val cancelled = mutableListOf<String>()
+        var storedZone: String? = "UTC"
+        var running = false
+        val activeZone = java.time.ZoneId.of("Europe/Berlin")
+        val scheduler = StudyReminderSchedulerImpl(
+            enqueueUnique = { name, policy, request -> enqueued += Triple(name, policy, request) },
+            cancelWork = { name -> cancelled += name },
+            readStoredZone = { storedZone },
+            writeStoredZone = { storedZone = it },
+            hasRunningWork = { running },
+            zoneIdProvider = { activeZone },
+        )
+        val enabled = UserPreferences(dailyReminderEnabled = true, dailyReminderHour = 19)
+
+        scheduler.syncOnStartupLatest { enabled }
+        assertEquals(ExistingWorkPolicy.REPLACE, enqueued.last().second)
+        assertEquals("Europe/Berlin", storedZone)
+
+        storedZone = "UTC"
+        running = true
+        scheduler.syncOnStartupLatest { enabled }
+        assertEquals(ExistingWorkPolicy.KEEP, enqueued.last().second)
+        assertEquals("UTC", storedZone)
+
+        val countWhileRunning = enqueued.size
+        scheduler.syncOnZoneChangeLatest { enabled }
+        assertEquals(countWhileRunning, enqueued.size)
+
+        running = false
+        scheduler.syncOnZoneChangeLatest { enabled }
+        assertEquals(ExistingWorkPolicy.REPLACE, enqueued.last().second)
+        assertEquals("Europe/Berlin", storedZone)
+
+        var currentPrefs = UserPreferences(dailyReminderEnabled = true, dailyReminderHour = 20)
+        val synced = scheduler.syncLatest { currentPrefs }
+        assertEquals(currentPrefs, synced)
+        assertEquals(ExistingWorkPolicy.REPLACE, enqueued.last().second)
+
+        currentPrefs = UserPreferences(dailyReminderEnabled = false, dailyReminderHour = 20)
+        scheduler.syncLatest { currentPrefs }
+        assertEquals(listOf(StudyReminderSchedulerImpl.UNIQUE_WORK_NAME), cancelled)
+        assertEquals(null, storedZone)
+    }
 }
