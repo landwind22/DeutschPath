@@ -98,6 +98,7 @@ import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.LocalAiTutorEngine
 import com.deutschpath.core.domain.repository.ProgressBackupRepository
 import com.deutschpath.core.domain.repository.ProgressRepository
+import com.deutschpath.core.domain.repository.SpeechRecognizerEngine
 import com.deutschpath.core.domain.repository.SrsRepository
 import com.deutschpath.core.domain.repository.StudyReminderScheduler
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
@@ -113,6 +114,7 @@ import com.deutschpath.core.model.ContentPack
 import com.deutschpath.core.model.DailyActivity
 import com.deutschpath.core.model.DeviceAiCapabilities
 import com.deutschpath.core.model.LearnerMemoryFact
+import com.deutschpath.core.model.LocalSttModelPaths
 import com.deutschpath.core.model.ModelRamFit
 import com.deutschpath.core.model.PackInstallState
 import com.deutschpath.core.model.SttEnginePreference
@@ -160,6 +162,7 @@ data class ProfileStatusEvent(
 @Singleton
 class LocalModelOperationsCoordinator private constructor(
     private val aiTutorEngine: LocalAiTutorEngine,
+    private val onLocalSttModelChanged: () -> Unit,
     private val openInputStream: (Uri) -> InputStream?,
     private val resolveDisplayName: (Uri) -> String?,
     dispatcher: CoroutineDispatcher,
@@ -168,18 +171,24 @@ class LocalModelOperationsCoordinator private constructor(
     constructor(
         @ApplicationContext context: Context,
         aiTutorEngine: LocalAiTutorEngine,
+        speechRecognizerEngine: SpeechRecognizerEngine,
     ) : this(
         aiTutorEngine = aiTutorEngine,
+        speechRecognizerEngine = speechRecognizerEngine,
         contentResolver = context.applicationContext.contentResolver,
         dispatcher = Dispatchers.IO,
     )
 
     private constructor(
         aiTutorEngine: LocalAiTutorEngine,
+        speechRecognizerEngine: SpeechRecognizerEngine,
         contentResolver: ContentResolver,
         dispatcher: CoroutineDispatcher,
     ) : this(
         aiTutorEngine = aiTutorEngine,
+        onLocalSttModelChanged = {
+            speechRecognizerEngine.unloadLocalModel()
+        },
         openInputStream = { uri -> contentResolver.openInputStream(uri) },
         resolveDisplayName = { uri -> resolveUriDisplayName(uri, contentResolver) },
         dispatcher = dispatcher,
@@ -225,6 +234,7 @@ class LocalModelOperationsCoordinator private constructor(
             } catch (e: Exception) {
                 _status.value = nextStatusEvent("Model import failed: ${e.message}")
             } finally {
+                notifyIfLocalSttModel(modelId)
                 _busyModelId.value = null
             }
         }
@@ -240,6 +250,7 @@ class LocalModelOperationsCoordinator private constructor(
                         _status.value = nextStatusEvent("Integrity verified (SHA-256 ${sha.take(12)}…).")
                     }
                     .onFailure { error ->
+                        notifyIfLocalSttModel(modelId)
                         _status.value = nextStatusEvent("Verification failed: ${error.message}")
                     }
             } catch (ce: CancellationException) {
@@ -269,19 +280,30 @@ class LocalModelOperationsCoordinator private constructor(
             } catch (e: Exception) {
                 _status.value = nextStatusEvent("Model removal failed: ${e.message}")
             } finally {
+                notifyIfLocalSttModel(modelId)
                 _busyModelId.value = null
             }
+        }
+    }
+
+    private fun notifyIfLocalSttModel(modelId: String) {
+        if (modelId == LocalSttModelPaths.TINY_ASR_MODEL_ID ||
+            modelId == LocalSttModelPaths.SILERO_VAD_MODEL_ID
+        ) {
+            onLocalSttModelChanged()
         }
     }
 
     internal companion object {
         fun createForTest(
             aiTutorEngine: LocalAiTutorEngine,
+            onLocalSttModelChanged: () -> Unit = {},
             openInputStream: (Uri) -> InputStream? = { null },
             resolveDisplayName: (Uri) -> String? = { it.lastPathSegment },
             dispatcher: CoroutineDispatcher = Dispatchers.IO,
         ): LocalModelOperationsCoordinator = LocalModelOperationsCoordinator(
             aiTutorEngine = aiTutorEngine,
+            onLocalSttModelChanged = onLocalSttModelChanged,
             openInputStream = openInputStream,
             resolveDisplayName = resolveDisplayName,
             dispatcher = dispatcher,
@@ -321,6 +343,7 @@ data class ProfileUiState(
     val modelRamFitById: Map<String, ModelRamFit> = emptyMap(),
     val busyModelId: String? = null,
     val memoryFacts: List<LearnerMemoryFact> = emptyList(),
+    val activeSttEngine: String = "Android Offline STT (de-DE)",
     val statusMessage: String? = null,
 )
 
@@ -333,6 +356,7 @@ class ProfileViewModel @Inject constructor(
     private val preferencesRepository: UserPreferencesRepository,
     private val voiceCallRepository: VoiceCallRepository,
     private val aiTutorEngine: LocalAiTutorEngine,
+    private val speechRecognizerEngine: SpeechRecognizerEngine,
     private val modelOpsCoordinator: LocalModelOperationsCoordinator,
     private val studyReminderScheduler: StudyReminderScheduler,
     private val computeCefrEstimate: ComputeCefrEstimateUseCase,
@@ -369,11 +393,16 @@ class ProfileViewModel @Inject constructor(
         combine(
             packRepository.observePacks(),
             preferencesRepository.observePreferences(),
-            combine(aiTutorEngine.capabilities, aiTutorEngine.modelCatalog) { caps, catalog ->
-                Triple(
-                    caps,
-                    catalog,
-                    catalog.associate { it.id to aiTutorEngine.evaluateModelRamFit(it.id, caps) },
+            combine(
+                aiTutorEngine.capabilities,
+                aiTutorEngine.modelCatalog,
+                speechRecognizerEngine.activeEngineName,
+            ) { caps, catalog, sttName ->
+                AiAndSpeechMeta(
+                    caps = caps,
+                    catalog = catalog,
+                    ramFitById = catalog.associate { it.id to aiTutorEngine.evaluateModelRamFit(it.id, caps) },
+                    activeSttEngine = sttName,
                 )
             },
             combine(
@@ -396,9 +425,10 @@ class ProfileViewModel @Inject constructor(
             ProfileMeta(
                 packs = packs,
                 prefs = prefs,
-                caps = aiState.first,
-                catalog = aiState.second,
-                ramFitById = aiState.third,
+                caps = aiState.caps,
+                catalog = aiState.catalog,
+                ramFitById = aiState.ramFitById,
+                activeSttEngine = aiState.activeSttEngine,
                 busyModelId = extras.busyModelId,
                 memoryFacts = extras.memoryFacts,
                 status = extras.latestMessage,
@@ -423,12 +453,23 @@ class ProfileViewModel @Inject constructor(
             modelRamFitById = meta.ramFitById,
             busyModelId = meta.busyModelId,
             memoryFacts = meta.memoryFacts,
+            activeSttEngine = meta.activeSttEngine,
             statusMessage = meta.status,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileUiState())
 
     fun updatePreferences(transform: (UserPreferences) -> UserPreferences) {
-        viewModelScope.launch { preferencesRepository.update(transform) }
+        viewModelScope.launch {
+            var sttChanged = false
+            preferencesRepository.update { current ->
+                val next = transform(current)
+                sttChanged = next.sttEnginePreference != current.sttEnginePreference
+                next
+            }
+            if (sttChanged) {
+                speechRecognizerEngine.refreshAvailability()
+            }
+        }
     }
 
     private val reminderWriteMutex = Mutex()
@@ -515,6 +556,7 @@ class ProfileViewModel @Inject constructor(
     fun unloadModel() {
         viewModelScope.launch {
             aiTutorEngine.unloadActiveModel("Manual RAM release")
+            speechRecognizerEngine.unloadLocalModel()
             setLocalStatus("Released active on-device model RAM.")
         }
     }
@@ -637,12 +679,19 @@ class ProfileViewModel @Inject constructor(
         val memoryFacts: List<LearnerMemoryFact>,
         val todayEpochDay: Long,
     )
+    private data class AiAndSpeechMeta(
+        val caps: DeviceAiCapabilities,
+        val catalog: List<AiModelSpec>,
+        val ramFitById: Map<String, ModelRamFit>,
+        val activeSttEngine: String,
+    )
     private data class ProfileMeta(
         val packs: List<ContentPack>,
         val prefs: UserPreferences,
         val caps: DeviceAiCapabilities,
         val catalog: List<AiModelSpec>,
         val ramFitById: Map<String, ModelRamFit>,
+        val activeSttEngine: String,
         val busyModelId: String?,
         val memoryFacts: List<LearnerMemoryFact>,
         val status: String?,
@@ -1476,6 +1525,11 @@ private fun LazyListScope.profileSettingsAndBackupItems(
                         )
                     }
                 }
+                Text(
+                    "Active STT: ${state.activeSttEngine}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
 
                 ToggleRow(
                     label = "Dynamic Color (Android 12+)",

@@ -8,6 +8,7 @@ import com.deutschpath.core.model.AiBackendType
 import com.deutschpath.core.model.AiModelKind
 import com.deutschpath.core.model.AiModelSpec
 import com.deutschpath.core.model.DeviceAiCapabilities
+import com.deutschpath.core.model.LocalSttModelPaths
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
@@ -434,17 +435,29 @@ object ModelCatalog {
             acceptedExtensions = listOf("onnx"),
         ),
         CatalogEntry(
-            id = "sherpa_de_streaming",
-            name = "Sherpa-ONNX German STT",
+            id = LocalSttModelPaths.TINY_ASR_MODEL_ID,
+            name = "TinyASR German (fr-de)",
             kind = AiModelKind.STT,
-            quantization = "ONNX int8",
-            estimatedSizeMb = 96,
-            estimatedPeakRamMb = 190,
-            minRecommendedDeviceRamMb = 3072,
-            notes = "Optional streaming offline de-DE acoustic model slot (falls back to Android Offline STT).",
-            relativePath = "stt/sherpa_de.onnx",
-            legacyRelativePath = "stt/sherpa_de",
-            acceptedExtensions = listOf("onnx", "tar", "zip", "bin"),
+            quantization = "INT4 Zipformer",
+            estimatedSizeMb = 36,
+            estimatedPeakRamMb = 46,
+            minRecommendedDeviceRamMb = 2048,
+            notes = "Optional offline German STT (fr-de.tzf.gz, ~46 MB RAM) with word timestamps and unified shadowing capture. Pair with Silero VAD.",
+            relativePath = LocalSttModelPaths.TINY_ASR_RELATIVE_PATH,
+            legacyRelativePath = LocalSttModelPaths.TINY_ASR_RAW_RELATIVE_PATH,
+            acceptedExtensions = listOf("tzf.gz", "tzf"),
+        ),
+        CatalogEntry(
+            id = LocalSttModelPaths.SILERO_VAD_MODEL_ID,
+            name = "Silero VAD (for TinyASR)",
+            kind = AiModelKind.STT,
+            quantization = "ONNX v5/v6",
+            estimatedSizeMb = 2,
+            estimatedPeakRamMb = 12,
+            minRecommendedDeviceRamMb = 2048,
+            notes = "Voice activity detector (silero_vad.onnx or .onnx.gz) paired with TinyASR for silence and end-of-turn detection.",
+            relativePath = LocalSttModelPaths.SILERO_VAD_RELATIVE_PATH,
+            acceptedExtensions = listOf("onnx", "onnx.gz"),
         ),
     )
 
@@ -459,6 +472,23 @@ object ModelCatalog {
 
     internal fun legacyFile(modelsRoot: File, entry: CatalogEntry): File? =
         entry.legacyRelativePath?.let { File(modelsRoot, it) }
+
+    private val retiredRelativePaths = listOf(
+        "stt/sherpa_de.onnx",
+        "stt/sherpa_de",
+    )
+
+    internal fun cleanupRetiredModels(modelsRoot: File) {
+        retiredRelativePaths.forEach { rel ->
+            val target = File(modelsRoot, rel)
+            val parent = target.parentFile
+            runCatching { target.deleteRecursively() }
+            if (parent != null) {
+                runCatching { File(parent, "${target.name}.sha256").delete() }
+                runCatching { File(parent, "${target.name}.bak").delete() }
+            }
+        }
+    }
 
     internal fun resolveInstalledFile(modelsRoot: File, entry: CatalogEntry): File? {
         val canonical = canonicalFile(modelsRoot, entry)

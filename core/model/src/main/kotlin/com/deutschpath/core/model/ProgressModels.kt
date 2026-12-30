@@ -113,6 +113,7 @@ enum class AiEnginePreference(val label: String) {
 @Serializable
 enum class SttEnginePreference(val label: String) {
     AUTO("Auto (Best Offline)"),
+    TINY_ASR("TinyASR Local (Offline)"),
     MLKIT_GENAI("ML Kit GenAI STT"),
     ANDROID_OFFLINE("Android Offline STT"),
 }

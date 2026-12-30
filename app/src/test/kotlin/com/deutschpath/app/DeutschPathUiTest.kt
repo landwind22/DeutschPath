@@ -78,11 +78,13 @@ import com.deutschpath.core.model.LearningUnit
 import com.deutschpath.core.model.Lesson
 import com.deutschpath.core.model.LessonType
 import com.deutschpath.core.model.ModelRamFit
+import com.deutschpath.core.model.PronunciationResult
 import com.deutschpath.core.model.QuestKind
 import com.deutschpath.core.model.RadioEpisode
 import com.deutschpath.core.model.RadioLine
 import com.deutschpath.core.model.ReviewRating
 import com.deutschpath.core.model.Section
+import com.deutschpath.core.model.SpokenWordTimestamp
 import com.deutschpath.core.model.SrsCard
 import com.deutschpath.core.model.StoryDialogue
 import com.deutschpath.core.model.ThemeMode
@@ -93,8 +95,11 @@ import com.deutschpath.core.model.VideoCheckpoint
 import com.deutschpath.core.model.VideoCue
 import com.deutschpath.core.model.VideoLesson
 import com.deutschpath.core.model.VocabEntry
+import com.deutschpath.core.model.WordMatchStatus
 import com.deutschpath.core.model.WordPair
+import com.deutschpath.core.model.WordPronunciationFeedback
 import com.deutschpath.core.ui.components.GermanUmlautToolbar
+import com.deutschpath.core.ui.components.PronunciationFeedbackCard
 import com.deutschpath.core.ui.theme.DeutschPathTheme
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -1537,5 +1542,67 @@ class DeutschPathUiTest {
         composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("21:00"))
         composeRule.onNodeWithText("08:00").performClick()
         assertEquals(8, selectedHour)
+    }
+
+    @Test
+    fun `profile screen renders TinyASR STT chip and active engine subtitle at 1_3x dark mode`() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.3f)) {
+                DeutschPathTheme(themeMode = ThemeMode.DARK) {
+                    ProfileScreen(
+                        state = ProfileUiState(activeSttEngine = "TinyASR Local (de-DE)"),
+                        onClearMemoryFacts = {},
+                        onDeleteMemoryFact = {},
+                        onInstallPack = {},
+                        onRemovePack = {},
+                        onUnloadModel = {},
+                        onLaunchModelImport = { _, _ -> },
+                        onVerifyModel = {},
+                        onRemoveModel = {},
+                        onUpdatePreferences = {},
+                        onRefillHearts = {},
+                        onExportBackup = {},
+                        onImportBackup = {},
+                        onResetAllProgress = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("TinyASR Local (Offline)"))
+        composeRule.onNodeWithText("TinyASR Local (Offline)").assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Active STT: TinyASR Local (de-DE)"))
+        composeRule.onNodeWithText("Active STT: TinyASR Local (de-DE)").assertIsDisplayed()
+    }
+
+    @Test
+    fun `pronunciation feedback card renders word timing pills at 1_3x dark mode`() {
+        val result = PronunciationResult(
+            targetText = "Guten Tag",
+            transcript = "Guten Tag",
+            score = 100,
+            wordFeedback = listOf(
+                WordPronunciationFeedback("Guten", "guten", WordMatchStatus.MATCH, 1f),
+                WordPronunciationFeedback("Tag", "tag", WordMatchStatus.MATCH, 1f),
+            ),
+            tips = listOf("Ausgezeichnet!"),
+            wordTimestamps = listOf(
+                SpokenWordTimestamp("Guten", 0.10, 0.45),
+                SpokenWordTimestamp("Tag", 0.50, 0.90),
+            ),
+        )
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.3f)) {
+                DeutschPathTheme(themeMode = ThemeMode.DARK) {
+                    PronunciationFeedbackCard(result = result)
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("2 timed words · 0.8s").assertIsDisplayed()
+        composeRule.onNodeWithText("Guten 0.35s").assertIsDisplayed()
+        composeRule.onNodeWithText("Tag 0.40s").assertIsDisplayed()
     }
 }
