@@ -163,7 +163,7 @@ class DeutschPathEmulatorRegressionTest {
     }
 
     private fun verifyVideoRadioAndMatchBlitzFlows() {
-        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Match Blitz (60s)"))
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Play Match Blitz"))
         composeRule.onNodeWithText("Play Match Blitz").performClick()
         waitForText("Finish")
         composeRule.onNodeWithText("Finish").performClick()
@@ -195,7 +195,7 @@ class DeutschPathEmulatorRegressionTest {
     }
 
     private fun verifyAlphabetPhonicsLabFlow() {
-        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Alphabet & Phonics Lab (A1.1)"))
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Open Alphabet Lab"))
         composeRule.onNodeWithText("Open Alphabet Lab").performClick()
         waitForText("Das Alphabet · Phonics Lab")
         composeRule.onNodeWithText("Ä").performClick()
@@ -214,7 +214,7 @@ class DeutschPathEmulatorRegressionTest {
     }
 
     private fun verifyMasteryLabFlow() {
-        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Mastery & Fluency Lab (B2–C1)"))
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Open Mastery Lab"))
         composeRule.onNodeWithText("Open Mastery Lab").performClick()
         waitForText("Mastery & Fluency Lab")
         waitForText("bekommen", substring = true)

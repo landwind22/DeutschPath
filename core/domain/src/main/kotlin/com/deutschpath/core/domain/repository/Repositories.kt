@@ -16,6 +16,8 @@ import com.deutschpath.core.model.GrammarGuide
 import com.deutschpath.core.model.LearnerMemoryFact
 import com.deutschpath.core.model.LearningUnit
 import com.deutschpath.core.model.Lesson
+import com.deutschpath.core.model.ModelImportResult
+import com.deutschpath.core.model.ModelRamFit
 import com.deutschpath.core.model.RadioEpisode
 import com.deutschpath.core.model.RoleplayMessage
 import com.deutschpath.core.model.RoleplayScenario
@@ -216,4 +218,19 @@ interface LocalAiTutorEngine {
     fun roleplayScenarios(): List<RoleplayScenario>
     suspend fun unloadActiveModel(reason: String = "Manual unload")
     suspend fun refreshCapabilities()
+    fun evaluateModelRamFit(
+        modelId: String,
+        capabilities: DeviceAiCapabilities? = null,
+    ): ModelRamFit = ModelRamFit(fits = true)
+    suspend fun importLocalModel(
+        modelId: String,
+        sourceFileName: String?,
+        openInputStream: () -> java.io.InputStream?,
+        expectedSha256: String? = null,
+    ): Result<ModelImportResult> =
+        Result.failure(UnsupportedOperationException("Local model import is not supported."))
+    suspend fun verifyLocalModelIntegrity(modelId: String): Result<String> =
+        Result.failure(UnsupportedOperationException("Local model verification is not supported."))
+    suspend fun removeLocalModel(modelId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Local model removal is not supported."))
 }

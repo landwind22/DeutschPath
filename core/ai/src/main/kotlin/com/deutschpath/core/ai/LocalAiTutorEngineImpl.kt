@@ -17,6 +17,8 @@ import com.deutschpath.core.model.CallTurn
 import com.deutschpath.core.model.DeviceAiCapabilities
 import com.deutschpath.core.model.Exercise
 import com.deutschpath.core.model.LearnerMemoryFact
+import com.deutschpath.core.model.ModelImportResult
+import com.deutschpath.core.model.ModelRamFit
 import com.deutschpath.core.model.RoleplayMessage
 import com.deutschpath.core.model.RoleplayScenario
 import com.deutschpath.core.model.TutorCorrectionResult
@@ -26,7 +28,15 @@ import com.google.mlkit.genai.prompt.Generation
 import com.google.mlkit.genai.prompt.GenerativeModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.io.IOException
+import java.io.InputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -34,7 +44,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -129,6 +141,23 @@ class DefaultLiteRtAdapter : LiteRtLocalModelAdapter {
     override fun unload() = Unit
 }
 
+private fun moveFileAtomically(source: File, target: File) {
+    try {
+        Files.move(
+            source.toPath(),
+            target.toPath(),
+            StandardCopyOption.REPLACE_EXISTING,
+            StandardCopyOption.ATOMIC_MOVE,
+        )
+    } catch (_: AtomicMoveNotSupportedException) {
+        Files.move(
+            source.toPath(),
+            target.toPath(),
+            StandardCopyOption.REPLACE_EXISTING,
+        )
+    }
+}
+
 @Singleton
 class LocalAiTutorEngineImpl internal constructor(
     private val modelsRoot: File,
@@ -138,6 +167,8 @@ class LocalAiTutorEngineImpl internal constructor(
     private val preferencesRepository: UserPreferencesRepository,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + ioDispatcher),
+    private val maxModelImportBytes: Long = DEFAULT_MAX_MODEL_IMPORT_BYTES,
+    private val moveFile: (File, File) -> Unit = ::moveFileAtomically,
 ) : LocalAiTutorEngine {
 
     @Inject
@@ -157,6 +188,7 @@ class LocalAiTutorEngineImpl internal constructor(
 
     private val ruleTutor = RuleBasedGermanTutor()
     private val explainAnswerUseCase = ExplainMyAnswerUseCase(ruleTutor)
+    private val modelStorageMutex = Mutex()
     private val inferenceMutex = Mutex()
     private var handledUnloadEpoch: Long = 0L
 
@@ -176,6 +208,7 @@ class LocalAiTutorEngineImpl internal constructor(
             }
         }
         scope.launch {
+            recoverAllInterruptedBackupsSafely()
             preferencesRepository.observePreferences()
                 .map { it.aiEnginePreference }
                 .distinctUntilChanged()
@@ -447,6 +480,424 @@ class LocalAiTutorEngineImpl internal constructor(
             closeAllProvidersLocked(epoch)
             syncCatalogLocked()
         }
+    }
+
+    override fun evaluateModelRamFit(
+        modelId: String,
+        capabilities: DeviceAiCapabilities?,
+    ): ModelRamFit {
+        val spec = _modelCatalog.value.firstOrNull { it.id == modelId }
+            ?: return ModelRamFit(fits = false, reason = "Unknown model: $modelId")
+        val decision = if (capabilities != null) {
+            governor.evaluateLoad(spec, capabilities)
+        } else {
+            governor.evaluateLoad(spec)
+        }
+        return when (decision) {
+            is LoadDecision.Allowed -> ModelRamFit(fits = true)
+            is LoadDecision.Rejected -> ModelRamFit(fits = false, reason = decision.reason)
+        }
+    }
+
+    override suspend fun importLocalModel(
+        modelId: String,
+        sourceFileName: String?,
+        openInputStream: () -> InputStream?,
+        expectedSha256: String?,
+    ): Result<ModelImportResult> = withContext(ioDispatcher) {
+        val entry = ModelCatalog.findEntry(modelId)
+            ?: return@withContext Result.failure(IllegalArgumentException("Unknown model slot: $modelId"))
+        if (entry.isBuiltInSystemService) {
+            return@withContext Result.failure(
+                IllegalArgumentException("${entry.name} is a built-in system service and cannot be imported."),
+            )
+        }
+        val normalizedExpected = expectedSha256?.trim()?.takeIf { it.isNotEmpty() }?.lowercase(Locale.ROOT)
+        if (normalizedExpected != null && !ModelCatalog.SHA256_REGEX.matches(normalizedExpected)) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Expected SHA-256 must be a 64-character hexadecimal string."),
+            )
+        }
+        if (!sourceFileName.isNullOrBlank()) {
+            val ext = sourceFileName.substringAfterLast('.', missingDelimiterValue = "").lowercase(Locale.ROOT)
+            if (ext !in entry.acceptedExtensions) {
+                val allowed = entry.acceptedExtensions.joinToString(", ") { ".$it" }
+                return@withContext Result.failure(
+                    IllegalArgumentException("Unsupported file format for ${entry.name}. Allowed: $allowed."),
+                )
+            }
+        }
+        val targetFile = ModelCatalog.canonicalFile(modelsRoot, entry)
+            ?: return@withContext Result.failure(IllegalStateException("No storage path configured for $modelId."))
+
+        modelStorageMutex.withLock {
+            val parentDir = targetFile.parentFile
+                ?: return@withLock Result.failure(IllegalStateException("Invalid storage directory for $modelId."))
+            if (!parentDir.mkdirs() && !parentDir.isDirectory) {
+                return@withLock Result.failure(IOException("Could not create model directory: ${parentDir.name}"))
+            }
+            val sidecarFile = ModelCatalog.sha256SidecarFile(targetFile)
+            val backupFile = backupFileFor(targetFile)
+            val tempFile = try {
+                if (recoverInterruptedBackup(targetFile, deleteBackupIfUnmatched = true)) {
+                    inferenceMutex.withLock { syncCatalogLocked() }
+                }
+                sweepStaleTempFiles(parentDir, targetFile.name)
+                File.createTempFile("${targetFile.name}.", ".tmp", parentDir)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                return@withLock Result.failure(e)
+            }
+            var tempSidecar: File? = null
+            var committed = false
+            try {
+                val inputStream = openInputStream()
+                    ?: return@withLock Result.failure(IllegalStateException("Could not open selected model file."))
+                val digest = MessageDigest.getInstance("SHA-256")
+                val buffer = ByteArray(STREAM_BUFFER_BYTES)
+                var totalBytes = 0L
+                inputStream.use { input ->
+                    FileOutputStream(tempFile).use { output ->
+                        while (true) {
+                            currentCoroutineContext().ensureActive()
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            totalBytes += read
+                            if (totalBytes > maxModelImportBytes) {
+                                return@withLock Result.failure(
+                                    IllegalArgumentException(
+                                        "Model file exceeds maximum allowed size of ${maxModelImportBytes / (1024L * 1024L)} MB.",
+                                    ),
+                                )
+                            }
+                            digest.update(buffer, 0, read)
+                            output.write(buffer, 0, read)
+                        }
+                        output.flush()
+                        output.fd.sync()
+                    }
+                }
+                if (totalBytes == 0L) {
+                    return@withLock Result.failure(IllegalArgumentException("Selected model file is empty."))
+                }
+                val computedSha = digest.digest().toHexStringLower()
+                if (normalizedExpected != null && computedSha != normalizedExpected) {
+                    return@withLock Result.failure(
+                        IllegalArgumentException(
+                            "SHA-256 mismatch: expected ${normalizedExpected.take(12)}…, got ${computedSha.take(12)}….",
+                        ),
+                    )
+                }
+
+                val stagedSidecar = writeTempSha256Sidecar(sidecarFile, computedSha)
+                tempSidecar = stagedSidecar
+                val updatedSpec = inferenceMutex.withLock {
+                    if (!ensureModelUnloadedLocked(modelId, "Replacing local model $modelId")) {
+                        return@withLock null
+                    }
+                    val hadExisting = targetFile.exists()
+                    if (hadExisting) {
+                        moveFile(targetFile, backupFile)
+                    }
+                    try {
+                        moveFile(tempFile, targetFile)
+                        moveFile(stagedSidecar, sidecarFile)
+                    } catch (e: Exception) {
+                        try {
+                            if (backupFile.exists()) {
+                                moveFile(backupFile, targetFile)
+                            } else {
+                                targetFile.delete()
+                            }
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (rollbackError: Exception) {
+                            e.addSuppressed(rollbackError)
+                        }
+                        syncCatalogLocked()
+                        throw e
+                    }
+                    committed = true
+                    backupFile.delete()
+                    val legacy = ModelCatalog.legacyFile(modelsRoot, entry)
+                    if (legacy != null && legacy != targetFile && legacy.exists()) {
+                        deletePathAndSidecar(legacy)
+                    }
+                    syncCatalogLocked()
+                    _modelCatalog.value.first { it.id == modelId }
+                } ?: return@withLock Result.failure(
+                    IllegalStateException("Could not unload active model $modelId before modifying storage."),
+                )
+
+                val ramWarning = (governor.evaluateLoad(updatedSpec) as? LoadDecision.Rejected)?.reason
+                Result.success(
+                    ModelImportResult(
+                        spec = updatedSpec,
+                        sha256 = computedSha,
+                        bytesWritten = totalBytes,
+                        ramCheckWarning = ramWarning,
+                    ),
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                if (committed) {
+                    inferenceMutex.withLock { syncCatalogLocked() }
+                }
+                Result.failure(e)
+            } finally {
+                tempFile.delete()
+                tempSidecar?.delete()
+            }
+        }
+    }
+
+    override suspend fun verifyLocalModelIntegrity(modelId: String): Result<String> = withContext(ioDispatcher) {
+        val entry = ModelCatalog.findEntry(modelId)
+            ?: return@withContext Result.failure(IllegalArgumentException("Unknown model slot: $modelId"))
+        if (entry.isBuiltInSystemService) {
+            return@withContext Result.failure(
+                IllegalArgumentException("${entry.name} is a built-in system service and cannot be verified on disk."),
+            )
+        }
+        modelStorageMutex.withLock {
+            try {
+                val canonical = ModelCatalog.canonicalFile(modelsRoot, entry)
+                if (canonical != null && recoverInterruptedBackup(canonical, deleteBackupIfUnmatched = false)) {
+                    inferenceMutex.withLock { syncCatalogLocked() }
+                }
+                val installed = ModelCatalog.resolveInstalledFile(modelsRoot, entry)
+                    ?: return@withLock Result.failure(IllegalStateException("${entry.name} is not installed locally."))
+                if (!installed.isFile) {
+                    return@withLock Result.failure(
+                        IllegalStateException("${entry.name} uses a legacy directory layout; re-import it as a single file."),
+                    )
+                }
+                val computed = sha256OfFile(installed)
+                when (val sidecarState = ModelCatalog.inspectSha256Sidecar(installed)) {
+                    is ModelCatalog.SidecarReadResult.Corrupt -> {
+                        unloadModelIfActive(modelId, "Corrupt checksum sidecar for $modelId")
+                        Result.failure(
+                            IllegalStateException(
+                                "Integrity check failed: stored checksum sidecar for ${entry.name} is corrupted or unreadable. Re-import the model file.",
+                            ),
+                        )
+                    }
+                    is ModelCatalog.SidecarReadResult.Valid -> {
+                        if (sidecarState.sha256 != computed) {
+                            unloadModelIfActive(modelId, "Integrity check failed for $modelId")
+                            Result.failure(
+                                IllegalStateException(
+                                    "Integrity check failed: stored SHA-256 ${sidecarState.sha256.take(12)}… does not match on-disk ${computed.take(12)}…. Re-import the model file.",
+                                ),
+                            )
+                        } else {
+                            Result.success(computed)
+                        }
+                    }
+                    is ModelCatalog.SidecarReadResult.Missing -> {
+                        writeSha256SidecarAtomically(installed, computed)
+                        inferenceMutex.withLock { syncCatalogLocked() }
+                        Result.success(computed)
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+        }
+    }
+
+    private fun ensureModelUnloadedLocked(modelId: String, reason: String): Boolean {
+        if (!flushPendingUnloadLocked()) return false
+        if (governor.activeModelId == modelId) {
+            val epoch = governor.unloadActive(
+                reason = reason,
+                notifyCallback = false,
+            )!!
+            val closed = closeAllProvidersLocked(epoch)
+            syncCatalogLocked()
+            if (!closed) return false
+        }
+        return flushPendingUnloadLocked()
+    }
+
+    private suspend fun unloadModelIfActive(modelId: String, reason: String) {
+        inferenceMutex.withLock {
+            ensureModelUnloadedLocked(modelId, reason)
+        }
+    }
+
+    override suspend fun removeLocalModel(modelId: String): Result<Unit> = withContext(ioDispatcher) {
+        val entry = ModelCatalog.findEntry(modelId)
+            ?: return@withContext Result.failure(IllegalArgumentException("Unknown model slot: $modelId"))
+        if (entry.isBuiltInSystemService) {
+            return@withContext Result.failure(
+                IllegalArgumentException("${entry.name} is a built-in system service and cannot be removed."),
+            )
+        }
+        modelStorageMutex.withLock {
+            inferenceMutex.withLock {
+                try {
+                    if (!ensureModelUnloadedLocked(modelId, "Removed local model $modelId")) {
+                        return@withLock Result.failure(
+                            IllegalStateException("Could not unload active model $modelId before modifying storage."),
+                        )
+                    }
+                    val canonical = ModelCatalog.canonicalFile(modelsRoot, entry)
+                    if (canonical != null) {
+                        val backup = backupFileFor(canonical)
+                        if (backup.exists() && !backup.delete()) {
+                            throw IOException("Failed to delete model backup: ${backup.name}")
+                        }
+                        deletePathAndSidecar(canonical)
+                    }
+                    val legacy = ModelCatalog.legacyFile(modelsRoot, entry)
+                    if (legacy != null && legacy != canonical) {
+                        deletePathAndSidecar(legacy)
+                    }
+                    syncCatalogLocked()
+                    Result.success(Unit)
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (e: Exception) {
+                    syncCatalogLocked()
+                    Result.failure(e)
+                }
+            }
+        }
+    }
+
+    private fun backupFileFor(targetFile: File): File =
+        File(targetFile.parentFile, "${targetFile.name}.bak")
+
+    private suspend fun recoverAllInterruptedBackupsSafely() {
+        modelStorageMutex.withLock {
+            var recoveredAny = false
+            ModelCatalog.canonicalModelFiles(modelsRoot).forEach { targetFile ->
+                try {
+                    if (recoverInterruptedBackup(targetFile, deleteBackupIfUnmatched = false)) {
+                        recoveredAny = true
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (_: IOException) {
+                    Unit
+                }
+            }
+            if (recoveredAny) {
+                inferenceMutex.withLock { syncCatalogLocked() }
+            }
+        }
+    }
+
+    private suspend fun recoverInterruptedBackup(
+        targetFile: File,
+        deleteBackupIfUnmatched: Boolean,
+    ): Boolean {
+        val backup = backupFileFor(targetFile)
+        if (!backup.exists()) return false
+        if (!targetFile.exists()) {
+            moveFile(backup, targetFile)
+            return true
+        }
+        val sidecarState = ModelCatalog.inspectSha256Sidecar(targetFile)
+        if (sidecarState is ModelCatalog.SidecarReadResult.Valid) {
+            if (targetFile.isFile && sha256OfFile(targetFile) == sidecarState.sha256) {
+                backup.delete()
+                return false
+            }
+            if (backup.isFile && sha256OfFile(backup) == sidecarState.sha256) {
+                moveFile(backup, targetFile)
+                return true
+            }
+        }
+        if (deleteBackupIfUnmatched) {
+            backup.delete()
+            return false
+        }
+        throw IOException("Interrupted model replacement detected for ${targetFile.name}; re-import the model file.")
+    }
+
+    private suspend fun sha256OfFile(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(STREAM_BUFFER_BYTES)
+        FileInputStream(file).use { input ->
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val read = input.read(buffer)
+                if (read == -1) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().toHexStringLower()
+    }
+
+    private fun writeTempSha256Sidecar(sidecar: File, sha256: String): File {
+        val parentDir = sidecar.parentFile
+            ?: throw IOException("Missing sidecar parent directory for ${sidecar.name}")
+        val tempSidecar = File.createTempFile("${sidecar.name}.", ".tmp", parentDir)
+        try {
+            FileOutputStream(tempSidecar).use { output ->
+                output.write(sha256.toByteArray(Charsets.UTF_8))
+                output.flush()
+                output.fd.sync()
+            }
+            return tempSidecar
+        } catch (e: Exception) {
+            tempSidecar.delete()
+            throw e
+        }
+    }
+
+    private fun writeSha256SidecarAtomically(targetFile: File, sha256: String) {
+        val sidecar = ModelCatalog.sha256SidecarFile(targetFile)
+        val tempSidecar = writeTempSha256Sidecar(sidecar, sha256)
+        try {
+            moveFileAtomically(tempSidecar, sidecar)
+        } finally {
+            tempSidecar.delete()
+        }
+    }
+
+    private fun sweepStaleTempFiles(parentDir: File, baseName: String) {
+        val prefix = "$baseName."
+        parentDir.listFiles()?.forEach { candidate ->
+            if (candidate.isFile && candidate.name.endsWith(".tmp") && candidate.name.startsWith(prefix)) {
+                candidate.delete()
+            }
+        }
+    }
+
+    private fun deletePathAndSidecar(path: File) {
+        if (path.exists()) {
+            val deleted = if (path.isDirectory) path.deleteRecursively() else path.delete()
+            if (!deleted) {
+                throw IOException("Failed to delete model file: ${path.name}")
+            }
+        }
+        val sidecar = ModelCatalog.sha256SidecarFile(path)
+        if (sidecar.exists() && !sidecar.delete()) {
+            throw IOException("Failed to delete checksum sidecar: ${sidecar.name}")
+        }
+    }
+
+    private fun ByteArray.toHexStringLower(): String {
+        val hex = CharArray(size * 2)
+        for (i in indices) {
+            val v = this[i].toInt() and 0xFF
+            hex[i * 2] = HEX_CHARS[v ushr 4]
+            hex[i * 2 + 1] = HEX_CHARS[v and 0x0F]
+        }
+        return String(hex)
+    }
+
+    private companion object {
+        const val STREAM_BUFFER_BYTES = 64 * 1024
+        const val DEFAULT_MAX_MODEL_IMPORT_BYTES = 4L * 1024L * 1024L * 1024L
+        val HEX_CHARS = "0123456789abcdef".toCharArray()
     }
 
     private fun abortIfTrimmedLocked(expectedEpoch: Long): Boolean {

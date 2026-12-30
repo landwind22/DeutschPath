@@ -8,7 +8,10 @@ import com.deutschpath.core.model.AiBackendType
 import com.deutschpath.core.model.AiModelKind
 import com.deutschpath.core.model.AiModelSpec
 import com.deutschpath.core.model.DeviceAiCapabilities
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileInputStream
+import java.util.Locale
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -109,16 +112,40 @@ class ModelMemoryGovernor(
         if (spec.isBuiltInSystemService) return LoadDecision.Allowed
         val snap = memoryProbe.snapshot()
         val safeBudgetMb = computeSafeBudgetMb(snap.totalRamMb, snap.isLowRamDevice, snap.previousOomDetected)
+        return evaluateAgainst(
+            spec = spec,
+            availableRamMb = snap.availableRamMb,
+            safeBudgetMb = safeBudgetMb,
+            previousOomDetected = snap.previousOomDetected,
+        )
+    }
+
+    fun evaluateLoad(spec: AiModelSpec, capabilities: DeviceAiCapabilities): LoadDecision {
+        if (spec.isBuiltInSystemService) return LoadDecision.Allowed
+        return evaluateAgainst(
+            spec = spec,
+            availableRamMb = capabilities.availableRamMb,
+            safeBudgetMb = capabilities.safeModelBudgetMb,
+            previousOomDetected = capabilities.previousOomDetected,
+        )
+    }
+
+    private fun evaluateAgainst(
+        spec: AiModelSpec,
+        availableRamMb: Int,
+        safeBudgetMb: Int,
+        previousOomDetected: Boolean,
+    ): LoadDecision {
         if (spec.estimatedPeakRamMb > safeBudgetMb) {
-            val suffix = if (snap.previousOomDetected) " (tightened after recent low-memory exit)" else ""
+            val suffix = if (previousOomDetected) " (tightened after recent low-memory exit)" else ""
             return LoadDecision.Rejected(
                 "${spec.name} needs ~${spec.estimatedPeakRamMb} MB peak RAM, exceeding this device's safe ${safeBudgetMb} MB budget$suffix.",
             )
         }
         val minRequiredFree = spec.estimatedPeakRamMb + MIN_HEADROOM_MB
-        if (snap.availableRamMb < minRequiredFree) {
+        if (availableRamMb < minRequiredFree) {
             return LoadDecision.Rejected(
-                "Only ${snap.availableRamMb} MB RAM is free; need at least $minRequiredFree MB to load ${spec.name} safely.",
+                "Only $availableRamMb MB RAM is free; need at least $minRequiredFree MB to load ${spec.name} safely.",
             )
         }
         return LoadDecision.Allowed
@@ -322,8 +349,32 @@ class ModelMemoryGovernor(
 }
 
 object ModelCatalog {
-    fun defaultSpecs(modelsRoot: File, aiCoreAvailable: Boolean, activeModelId: String?): List<AiModelSpec> = listOf(
-        AiModelSpec(
+    internal val SHA256_REGEX = Regex("^[0-9a-f]{64}$")
+    private const val MAX_SIDECAR_BYTES = 256L
+
+    internal sealed interface SidecarReadResult {
+        data object Missing : SidecarReadResult
+        data class Valid(val sha256: String) : SidecarReadResult
+        data object Corrupt : SidecarReadResult
+    }
+
+    internal data class CatalogEntry(
+        val id: String,
+        val name: String,
+        val kind: AiModelKind,
+        val quantization: String,
+        val estimatedSizeMb: Int,
+        val estimatedPeakRamMb: Int,
+        val minRecommendedDeviceRamMb: Int,
+        val notes: String,
+        val isBuiltInSystemService: Boolean = false,
+        val relativePath: String? = null,
+        val legacyRelativePath: String? = null,
+        val acceptedExtensions: List<String> = emptyList(),
+    )
+
+    private val entries: List<CatalogEntry> = listOf(
+        CatalogEntry(
             id = "gemini_nano_aicore",
             name = "Gemini Nano (AICore)",
             kind = AiModelKind.LLM,
@@ -333,10 +384,8 @@ object ModelCatalog {
             minRecommendedDeviceRamMb = 6144,
             notes = "Preferred zero-APK-bloat engine on AICore-enabled Android devices.",
             isBuiltInSystemService = true,
-            isDownloaded = aiCoreAvailable,
-            isActive = activeModelId == "gemini_nano_aicore",
         ),
-        AiModelSpec(
+        CatalogEntry(
             id = "gemma4_e2b_q4",
             name = "Gemma 4 E2B",
             kind = AiModelKind.LLM,
@@ -345,10 +394,10 @@ object ModelCatalog {
             estimatedPeakRamMb = 1850,
             minRecommendedDeviceRamMb = 6144,
             notes = "Balanced multilingual quality; auto-unloads when idle on 6 GB RAM phones.",
-            isDownloaded = File(modelsRoot, "llm/gemma4_e2b_q4.litertlm").exists(),
-            isActive = activeModelId == "gemma4_e2b_q4",
+            relativePath = "llm/gemma4_e2b_q4.litertlm",
+            acceptedExtensions = listOf("litertlm", "task", "bin"),
         ),
-        AiModelSpec(
+        CatalogEntry(
             id = "llama32_1b_q4",
             name = "Llama 3.2 1B Instruct",
             kind = AiModelKind.LLM,
@@ -357,10 +406,10 @@ object ModelCatalog {
             estimatedPeakRamMb = 1150,
             minRecommendedDeviceRamMb = 4096,
             notes = "Fast low-memory fallback ideal for tight RAM headroom.",
-            isDownloaded = File(modelsRoot, "llm/llama32_1b_q4.gguf").exists(),
-            isActive = activeModelId == "llama32_1b_q4",
+            relativePath = "llm/llama32_1b_q4.gguf",
+            acceptedExtensions = listOf("gguf", "bin"),
         ),
-        AiModelSpec(
+        CatalogEntry(
             id = "qwen25_15b_q4",
             name = "Qwen 2.5 1.5B",
             kind = AiModelKind.LLM,
@@ -369,10 +418,10 @@ object ModelCatalog {
             estimatedPeakRamMb = 1420,
             minRecommendedDeviceRamMb = 6144,
             notes = "Compact multilingual option for German sentence explanations.",
-            isDownloaded = File(modelsRoot, "llm/qwen25_15b_q4.gguf").exists(),
-            isActive = activeModelId == "qwen25_15b_q4",
+            relativePath = "llm/qwen25_15b_q4.gguf",
+            acceptedExtensions = listOf("gguf", "bin"),
         ),
-        AiModelSpec(
+        CatalogEntry(
             id = "piper_de_thorsten",
             name = "Piper German Voice",
             kind = AiModelKind.TTS,
@@ -381,10 +430,10 @@ object ModelCatalog {
             estimatedPeakRamMb = 140,
             minRecommendedDeviceRamMb = 3072,
             notes = "Optional compact neural de-DE voice pack slot (falls back to Android Offline TTS).",
-            isDownloaded = File(modelsRoot, "tts/de_DE-thorsten.onnx").exists(),
-            isActive = false,
+            relativePath = "tts/de_DE-thorsten.onnx",
+            acceptedExtensions = listOf("onnx"),
         ),
-        AiModelSpec(
+        CatalogEntry(
             id = "sherpa_de_streaming",
             name = "Sherpa-ONNX German STT",
             kind = AiModelKind.STT,
@@ -393,8 +442,93 @@ object ModelCatalog {
             estimatedPeakRamMb = 190,
             minRecommendedDeviceRamMb = 3072,
             notes = "Optional streaming offline de-DE acoustic model slot (falls back to Android Offline STT).",
-            isDownloaded = File(modelsRoot, "stt/sherpa_de").exists(),
-            isActive = false,
+            relativePath = "stt/sherpa_de.onnx",
+            legacyRelativePath = "stt/sherpa_de",
+            acceptedExtensions = listOf("onnx", "tar", "zip", "bin"),
         ),
     )
+
+    internal fun findEntry(modelId: String): CatalogEntry? = entries.firstOrNull { it.id == modelId }
+
+    internal fun canonicalModelFiles(modelsRoot: File): List<File> =
+        entries.filterNot { it.isBuiltInSystemService }.mapNotNull { canonicalFile(modelsRoot, it) }
+
+    internal fun canonicalFile(modelsRoot: File, entry: CatalogEntry): File? =
+        entry.relativePath?.let { File(modelsRoot, it) }
+
+    internal fun legacyFile(modelsRoot: File, entry: CatalogEntry): File? =
+        entry.legacyRelativePath?.let { File(modelsRoot, it) }
+
+    internal fun resolveInstalledFile(modelsRoot: File, entry: CatalogEntry): File? {
+        val canonical = canonicalFile(modelsRoot, entry)
+        if (canonical != null && canonical.exists()) return canonical
+        val legacy = legacyFile(modelsRoot, entry)
+        if (legacy != null && legacy.exists()) return legacy
+        return null
+    }
+
+    internal fun sha256SidecarFile(targetFile: File): File =
+        File(targetFile.parentFile, "${targetFile.name}.sha256")
+
+    internal fun inspectSha256Sidecar(targetFile: File): SidecarReadResult {
+        val sidecar = sha256SidecarFile(targetFile)
+        if (!sidecar.exists()) return SidecarReadResult.Missing
+        if (!sidecar.isFile) return SidecarReadResult.Corrupt
+        return try {
+            val maxBytes = MAX_SIDECAR_BYTES.toInt()
+            val out = ByteArrayOutputStream()
+            val buffer = ByteArray(maxBytes + 1)
+            FileInputStream(sidecar).use { input ->
+                var total = 0
+                while (total <= maxBytes) {
+                    val read = input.read(buffer, 0, maxBytes + 1 - total)
+                    if (read == -1) break
+                    total += read
+                    if (total > maxBytes) return SidecarReadResult.Corrupt
+                    out.write(buffer, 0, read)
+                }
+                if (total == 0) return SidecarReadResult.Corrupt
+            }
+            val text = out.toString(Charsets.UTF_8.name())
+                .trim()
+                .lowercase(Locale.ROOT)
+            if (SHA256_REGEX.matches(text)) {
+                SidecarReadResult.Valid(text)
+            } else {
+                SidecarReadResult.Corrupt
+            }
+        } catch (_: Exception) {
+            SidecarReadResult.Corrupt
+        }
+    }
+
+    internal fun readSha256Sidecar(targetFile: File): String? =
+        (inspectSha256Sidecar(targetFile) as? SidecarReadResult.Valid)?.sha256
+
+    private fun installedSizeBytes(file: File): Long = when {
+        file.isFile -> file.length()
+        file.isDirectory -> file.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        else -> 0L
+    }
+
+    fun defaultSpecs(modelsRoot: File, aiCoreAvailable: Boolean, activeModelId: String?): List<AiModelSpec> =
+        entries.map { entry ->
+            val installedFile = if (entry.isBuiltInSystemService) null else resolveInstalledFile(modelsRoot, entry)
+            AiModelSpec(
+                id = entry.id,
+                name = entry.name,
+                kind = entry.kind,
+                quantization = entry.quantization,
+                estimatedSizeMb = entry.estimatedSizeMb,
+                estimatedPeakRamMb = entry.estimatedPeakRamMb,
+                minRecommendedDeviceRamMb = entry.minRecommendedDeviceRamMb,
+                notes = entry.notes,
+                isBuiltInSystemService = entry.isBuiltInSystemService,
+                isDownloaded = if (entry.isBuiltInSystemService) aiCoreAvailable else installedFile != null,
+                isActive = activeModelId == entry.id,
+                acceptedExtensions = entry.acceptedExtensions,
+                installedSizeBytes = installedFile?.let(::installedSizeBytes) ?: 0L,
+                installedSha256 = installedFile?.takeIf { it.isFile }?.let(::readSha256Sidecar),
+            )
+        }
 }
