@@ -10,13 +10,13 @@ Seven focused Gradle modules under package root `com.deutschpath`:
 
 ```mermaid
 flowchart TD
-    app[":app<br/>Navigation 3, adaptive UI, ViewModels, R8"]
+    app[":app<br/>Navigation 3, adaptive UI, ViewModels, R8, AAB splits"]
     ui[":core:ui<br/>Material 3 Expressive theme, gender pills, tables, waveform"]
-    data[":core:data<br/>Room 2.8, DataStore 1.3, WorkManager 2.12, JSON packs"]
-    speech[":core:speech<br/>ML Kit GenAI TTS/STT + Android Offline TTS/STT + PCM WAV"]
+    data[":core:data<br/>Room 2.8 (v4), DataStore 1.3, WorkManager 2.12, 7 JSON packs"]
+    speech[":core:speech<br/>TinyASR Rust+C JNI (4 ABIs, 16 KB) + ML Kit GenAI + Android Offline"]
     ai[":core:ai<br/>ModelMemoryGovernor (6 GB RAM) + Gemini Nano + LiteRT seam"]
-    domain[":core:domain<br/>SM-2, CEFR estimator, pronunciation scorer, rule-based tutor, use cases"]
-    model[":core:model<br/>Immutable Kotlinx-serializable domain & backup models"]
+    domain[":core:domain<br/>SM-2, CEFR estimator, pronunciation scorer, voice call engine, tutor"]
+    model[":core:model<br/>Immutable Kotlinx-serializable domain, call & backup models"]
 
     app --> ui
     app --> data
@@ -34,19 +34,19 @@ flowchart TD
     domain --> model
 ```
 
-Unidirectional data flow: UI reads reactive `StateFlow` / `Flow` sourced strictly from local Room/DataStore repositories. Network/model downloads and content pack installs run asynchronously in `WorkManager`.
+Unidirectional data flow: UI reads reactive `StateFlow` / `Flow` sourced strictly from local Room and DataStore repositories. Content pack installs and daily offline study reminders run asynchronously in `WorkManager`.
 
 ---
 
-## 2. Key Data Models & Room Schema
+## 2. Key Data Models & Room Schema (v4)
 
-Schema is exported under `core/data/schemas/com.deutschpath.core.data.db.DeutschPathDatabase/1.json`.
+Schema snapshots are exported under `core/data/schemas/com.deutschpath.core.data.db.DeutschPathDatabase/` (`1.json` through `4.json`) with explicit migrations `MIGRATION_1_2`, `MIGRATION_2_3`, and `MIGRATION_3_4` (no destructive fallback).
 
-- **Curriculum tables**: `sections`, `units`, `lessons`, `exercises` (polymorphic `Exercise` sealed interface JSON), `vocabulary` (with `der`/`die`/`das` enum, plural, IPA, example sentence), `grammar_guides`, `stories`.
-- **Progress & SRS tables**: `lesson_completions`, `story_completions`, `daily_activity`, `achievements`, `user_stats`, `srs_cards` (unique index on `vocabId`, query index on `nextReviewEpochDay`).
+- **Curriculum & media tables**: `sections`, `units` (with optional `radioId`, `videoId`, `roleplayId`), `lessons`, `exercises` (polymorphic `Exercise` sealed interface JSON), `vocabulary` (`der`/`die`/`das` enum, plural, IPA, example sentence), `grammar_guides`, `stories`, `radio_episodes`, `video_lessons`.
+- **Progress, SRS & call memory tables**: `lesson_completions`, `story_completions`, `radio_completions`, `video_completions`, `quest_claims`, `daily_activity`, `achievements`, `user_stats` (including `matchBlitzBestScore`, `streakFreezeAvailable`, `streakFreezeUsedEpochDaysCsv`), `srs_cards` (unique index on `vocabId`, query index on `nextReviewEpochDay`), `call_sessions`, `learner_memory_facts`.
 - **Modular packs**: `content_packs` tracks pack version, validated asset file name (`^[a-z0-9_]+\.json$`), SHA-256 checksum, `installState`, and `progressPercent`.
-- **Preferences**: `DataStore<Preferences>` (`themeMode`, `useDynamicColor`, `dailyXpGoal`, `heartsEnabled`, `defaultTtsSpeed`, `aiEnginePreference`, `sttEnginePreference`, `hapticsEnabled`, `streakFreezeAvailable`).
-- **Backup & security**: Versioned `DeutschPathBackup` (`schemaVersion = 1`) serialized to JSON via Storage Access Framework (`CreateDocument` / `OpenDocument`) offloaded to `Dispatchers.IO` with bounded streaming reads, `BackupSanitizer` (5 MB DoS cap via zero-allocation UTF-8 length, lower+upper field clamping, finite ease-factor bounds, pack ID allowlist), and transactional Room restore. Room uses `JournalMode.TRUNCATE` so `deutschpath.db` is a single self-contained file with no `-wal`/`-shm` sidecars omitted by Android Auto Backup (`data_extraction_rules.xml`, `backup_rules.xml`). The app declares zero `INTERNET` permission in its manifest and makes zero network requests (note: ML Kit transitively merges `INTERNET` for its optional transport service, which stays untouched to avoid breaking Play Services/AICore integration), and `network_security_config.xml` disallows cleartext traffic.
+- **Preferences**: `DataStore<Preferences>` (`themeMode`, `useDynamicColor`, `dailyXpGoal`, `dailyReminderEnabled`, `dailyReminderHour`, `heartsEnabled`, `defaultTtsSpeed`, `aiEnginePreference`, `sttEnginePreference`, `hapticsEnabled`, `streakFreezeAvailable`, `streakFreezeUsedEpochDays`).
+- **Backup & security**: Versioned `DeutschPathBackup` (`schemaVersion = 2`, backward-compatible with v1 imports) serialized to JSON via Storage Access Framework offloaded to `Dispatchers.IO` with bounded streaming reads, `BackupSanitizer` (5 MB DoS cap, field clamping, finite ease-factor bounds, pack ID allowlist), and transactional Room restore. Room uses `JournalMode.TRUNCATE` so `deutschpath.db` is a single self-contained file compatible with Android Auto Backup (`data_extraction_rules.xml`, `backup_rules.xml`). The app declares zero `INTERNET` permission in its manifest (ML Kit transitively merges `INTERNET` for its optional transport service), and `network_security_config.xml` disallows cleartext traffic.
 
 ---
 
@@ -54,76 +54,68 @@ Schema is exported under `core/data/schemas/com.deutschpath.core.data.db.Deutsch
 
 Routes are `@Serializable sealed interface AppRoute : NavKey` rendered with `NavDisplay` + `rememberNavBackStack` + `rememberViewModelStoreNavEntryDecorator` + predictive back (`android:enableOnBackInvokedCallback="true"`).
 
-Top-level adaptive shell uses `NavigationSuiteScaffold` (bottom navigation bar on phone, navigation rail on medium/foldable, drawer on expanded tablet):
-- **Path (`AppRoute.Path`)**: Visual staggered roadmap grouped by CEFR Section. Expands into an adaptive **two-pane layout** at `maxWidth >= 700.dp` (node roadmap left, unit objectives & lessons pane right).
-- **Review (`AppRoute.Review`)**: Segmented SM-2 flip-card review queue + searchable offline German dictionary with gender filter chips and one-tap SRS addition.
-- **Practice (`AppRoute.Practice`)**: Speaking & Shadowing Lab (live PCM recording + replay + pronunciation feedback), Reading Stories, 5 Roleplay scenarios, and Sentence Grammar Checker.
-- **Profile (`AppRoute.Profile`)**: CEFR readiness card, XP/Level/Streak metrics, Achievements, Offline Content Packs installer (WorkManager), 6 GB RAM & AI Model Governor telemetry/catalog, Theme/Goal/Hearts/Speed settings, JSON Export/Import.
+Top-level adaptive shell uses `NavigationSuiteScaffold` (bottom navigation bar on phone, rail on medium/foldable, drawer on expanded tablet):
+- **Path (`AppRoute.Path`)**: Visual staggered roadmap across CEFR sections (`A1` → `C1`), daily quests, streak freeze status, and adaptive two-pane layout at `maxWidth >= 700.dp`.
+- **Review (`AppRoute.Review`)**: SM-2 flip-card review queue + searchable offline German dictionary with gender filters and one-tap SRS addition.
+- **Practice (`AppRoute.Practice`)**: Speaking & Shadowing Lab, Klara & Bruno Voice/Video Calls, Reading Stories, Roleplay scenarios, DeutschRadio episodes, Video Lessons with interactive subtitles, 60s Match Blitz, Alphabet & Phonics Lab, and Mastery & Fluency Lab.
+- **Profile (`AppRoute.Profile`)**: CEFR readiness card, 14-day study analytics, call streaks and Klara/Bruno offline memory inspector, achievements, offline content pack installer, 6 GB RAM & AI Model Governor catalog (with SAF import + SHA-256 verification), daily reminder scheduling, settings, and JSON Export/Import.
 
-Full-screen learning destinations (navigation chrome hidden):
-- `LessonPlayer(unitId, lessonId)`: 6 exercise types (`MultipleChoice`, `FillInTheBlank` + `GermanUmlautToolbar`, `WordMatch`, `SentenceBuild`, `ListeningComprehension`, `SpeakingDrill`) with deterministic option shuffling per exercise ID, active-listening STT gating, and double-tap evaluation/completion guards.
-- `UnitGuidebook(unitId)`: Learning objectives, explicit grammar explanations, scrollable paradigm tables, tappable TTS examples & vocabulary.
-- `StoryReader(storyId)`: Interactive speaker bubbles, TTS playback, translation toggle, grammar notes, comprehension questions.
-- `RoleplaySession(scenarioId)`: Multi-turn offline German chat + inline grammar corrections + `"free_tutor"` mode.
+Full-screen destinations (navigation chrome hidden):
+- `LessonPlayer(unitId, lessonId)`: 6 exercise types (`MultipleChoice`, `FillInTheBlank` + `GermanUmlautToolbar`, `WordMatch`, `SentenceBuild`, `ListeningComprehension`, `SpeakingDrill`) plus **Explain My Answer**.
+- `UnitGuidebook(unitId)`: Learning objectives, paradigm charts, tappable TTS examples and vocabulary.
+- `StoryReader(storyId)`, `RoleplaySession(scenarioId)`, `RadioEpisode(episodeId)`, `VideoLesson(videoId)`, `MatchBlitz(unitId)`.
+- `VoiceVideoCall(personaName, topicId)`: Native 60fps Compose animated Klara & Bruno personas, blind-listening blur-to-reveal transcript, real-time voice interaction with corrections, offline learner memory facts, and call streaks.
+- `AlphabetLab` & `MasteryLab`: Interactive German alphabet/phonics drills (`ä/ö/ü/ß`, `ich`/`ach`-Laut), idioms, gender signals, and 90-day fluency drills.
 
 ---
 
-## 4. Offline Speech Pipeline (TTS + STT + Shadowing)
+## 4. Offline Speech Pipeline (TinyASR Native JNI + ML Kit GenAI + Fallbacks)
 
 - **TTS (`:core:speech`)**:
-  1. `MlKitGenAiTtsAdapter` (`com.google.mlkit:genai-text-to-speech:1.0.0-alpha2`) when a German voice is `FeatureStatus.AVAILABLE`.
-  2. `AndroidSystemTtsAdapter` universal fallback locking `Locale.GERMANY`, preferring offline voices (`!isNetworkConnectionRequired`), adjustable speed (`0.7x / 1.0x / 1.15x`), and word range callbacks.
+  1. `MlKitGenAiTtsAdapter` (`com.google.mlkit:genai-text-to-speech:1.0.0-alpha2`) when a German voice is `FeatureStatus.AVAILABLE` (with `AudioTrack.STATE_INITIALIZED` check before playback).
+  2. `AndroidSystemTtsAdapter` fallback locking `Locale.GERMANY`, preferring offline voices (`!isNetworkConnectionRequired`), adjustable speed (`0.7x / 1.0x / 1.15x`), and word range callbacks.
 - **STT (`:core:speech`)**:
-  1. `MlKitGenAiSttAdapter` (`com.google.mlkit:genai-speech-recognition:1.0.0-beta1`) configured with `Locale.GERMANY` and `MODE_ADVANCED`.
-  2. `AndroidOfflineSttAdapter` universal fallback dispatched on `Dispatchers.Main` with `EXTRA_PREFER_OFFLINE = true` and partial results streaming.
-- **Shadowing Recorder**: `LocalPcmAudioRecorder` records 16 kHz mono 16-bit PCM WAV to app cache with live RMS metering and local playback comparison.
-- **Pronunciation Scorer (`:core:domain`)**: `GermanTextNormalizer` (`ß`↔`ss`, digits 0–20↔words) + DP word alignment + German phonetic key (`ei`/`ie`, umlauts, `ch`, `w`, `z`, `sch`, final devoicing) yielding 0–100 scores and English-speaker tips.
+  1. `TinyAsrSttAdapter` (preferred when optional local `fr-de.tzf.gz` + `silero_vad.onnx` packs are imported via Profile; ~46 MB RAM, word timestamps, Silero VAD, unified shadowing capture). Backed by vendored Apache-2.0 `dkaraush/tinyasr` (`c2e03f26442ab2e4b9e14c3919a85eede2f86d84`, zero crates.io deps) compiled as a Rust `staticlib` (`tinyasr_static`) + C JNI glue (`tinyasr_jni.c`) into `libtinyasr_jni.so` across all 4 ABIs (`arm64-v8a`, `armeabi-v7a` with `HWCAP_NEON` runtime guard, `x86_64`, `x86`). Version-scripted to export strictly `JNI_OnLoad` + the 8 `TinyAsrJniBridge_*` symbols, linked with 16 KB ELF alignment, strict UTF-16→UTF-8 JNI string decoding, `nativeVersion() == 10` handshake in `ensureLoaded()`, bounded gzip decompression (`copyBounded`), and stale `tinyasr_*.bin` startup cleanup.
+  2. `MlKitGenAiSttAdapter` (`com.google.mlkit:genai-speech-recognition:1.0.0-beta1`) probing `MODE_ADVANCED` → `MODE_BASIC` for `Locale.GERMANY`.
+  3. `AndroidOfflineSttAdapter` fallback dispatched on `Dispatchers.Main` with `EXTRA_PREFER_OFFLINE = true`.
+- **Shadowing Recorder & Scorer**: `LocalPcmAudioRecorder` records 16 kHz mono 16-bit PCM WAV to cache (accepting PCM ingested from TinyASR); `GermanPronunciationScorer` + `GermanTextNormalizer` align words with German phonetic keys for 0–100 feedback.
 
 ---
 
 ## 5. SM-2 Spaced Repetition & Progress Tracking
 
-`Sm2Scheduler` implements SM-2 deterministically:
-- `AGAIN -> q=1` (resets repetitions to `0`, interval `1d`, increments `lapses`).
-- `HARD -> q=3`, `GOOD -> q=4`, `EASY -> q=5`.
-- Successful intervals: `rep 0 -> 1d`, `rep 1 -> 6d`, `rep >= 2 -> round(interval * easeFactor)`.
-- Ease factor floor: `1.3`.
-- Cards with `intervalDays >= 6` count as mastered in `CefrEstimator` (`Pre-A1`, `A1.1`, `A1.2`, `A1–A2`, `A2-Ready`).
+`Sm2Scheduler` implements deterministic SM-2 (`AGAIN -> q=1`, `HARD -> q=3`, `GOOD -> q=4`, `EASY -> q=5`, intervals `1d -> 6d -> round(interval * easeFactor)`, ease floor `1.3`). Cards with `intervalDays >= 6` count as mastered in `CefrEstimator` (`Pre-A1` through `C1`). Daily offline reminders run via `StudyReminderWorker` (WorkManager) and reschedule on startup and timezone/time changes.
 
 ---
 
-## 6. Sample A1–A2 Curriculum & Grammar Explainers
+## 6. Modular CEFR Curriculum (A1 → C1)
 
-- **Bundled Core (`pack_a1_core.json`, Sections 1–2, 5 units, 15 lessons, 75 exercises, 85 vocab entries, 5 guides, 5 stories)**:
-  - Unit 1 (*Hallo & Willkommen*): Greetings, `Sie`/`du`, umlauts/pronunciation rules, `sein` conjugation paradigm.
-  - Unit 2 (*Zahlen, Familie & haben*): Numbers 0–20, family, `der/die/das` + plurals, `haben` conjugation paradigm.
-  - Unit 3 (*Im Café*): `möchten` paradigm, café adjectives, first masculine accusative (`einen Kaffee`).
-  - Unit 4 (*Auf dem Markt & Verneinung*): Nominative vs Accusative chart, `kein` vs `nicht`, regular `-en` verb endings.
-  - Unit 5 (*Wege, Wetter & Hobbys*): V2 word order & inversion chart, W-questions, vowel-changing verbs (`fahren`, `sprechen`, `lesen`, `essen`).
-- **Modular Expansion Pack (`pack_a2_bridge.json`, Section 3, Unit 6, 3 lessons, 15 exercises, 18 vocab entries, 1 guide, 1 story)**:
-  - Unit 6 (*Alltag, Zeit & Perfekt*): Separable verbs (`Satzklammer`), telling time (`halb`, `Viertel nach/vor`), Perfekt (`haben` vs `sein` + `Partizip II`).
+Seven content packs under `core/data/src/main/assets/packs/` (< 1 MB total JSON) plus 12 local MP4 clips (5.01 MB total) under `app/src/main/assets/videos/`:
+- `pack_a1_core.json` (bundled core): 8 units
+- `pack_a2_bridge.json`: 3 units
+- `pack_a2_navigator.json`: 4 units
+- `pack_b1_champion.json`: 3 units
+- `pack_b2_vanguard.json`: 3 units
+- `pack_c1_master.json`: 3 units
+- `pack_immersion_media.json`: immersion stories, radio episodes, and video lessons
+
+Totals verified by `ContentPackAndBackupTest`: **7 sections, 24 units, 72 lessons, ≥360 exercises, ≥425 vocab entries, 24 grammar guides, 28 stories, 21 radio episodes, and 16 video lessons**.
 
 ---
 
 ## 7. Memory / Performance & On-Device Model Management (6 GB RAM)
 
 `ModelMemoryGovernor` enforces hard guardrails probed via `ActivityManager.MemoryInfo`:
-- **Budget cap**: `<= 2048 MB` peak RAM on devices with `<= 6656 MB` RAM (`1024 MB` on low-RAM / `<= 4.2 GB` devices). On Android 11+ (`API 30+`), `ApplicationExitInfo` inspects recent low-memory/excessive-resource exits and tightens the safe budget by 25% (`2048 MB -> 1536 MB`) to prevent repeat OOM kills.
-- **Headroom & concurrency**: refuses load unless `availableRamMb >= estimatedPeakRamMb + 512 MB`; governor state is guarded with `synchronized(stateLock)` with `onUnloadCallback()` invoked outside the lock to prevent lock inversion.
-- **Single-model slot**: loading a new model evicts the previous one immediately.
-- **Idle & trim eviction**: auto-unloads after `120s` inactivity and responds to foreground low-memory and background trim pressure (`level >= 10`, covering API 26–33 `RUNNING_LOW`/`RUNNING_CRITICAL` and API 34+ `UI_HIDDEN`/`BACKGROUND`), offloading native model closes to `Dispatchers.IO`.
-- **Guaranteed offline fallback chain**:
-  1. ML Kit GenAI Prompt (`Gemini Nano` via AICore, 0 MB APK bloat)
-  2. `LiteRtLocalModelAdapter` seam for downloaded quantized models (`Gemma 4 E2B`, `Llama 3.2 1B`, `Qwen 2.5 1.5B`)
-  3. `RuleBasedGermanTutor` (0 ms latency, 0 MB RAM, checks noun capitalization, `sein`/`haben` conjugation, gender articles, accusative masculine, `kein` negation, and V2 word order).
+- **Budget cap**: `<= 2048 MB` peak RAM on `<= 6656 MB` devices (`1024 MB` on low-RAM / `<= 4.2 GB` devices), tightened 25% after recent `ApplicationExitInfo` low-memory/excessive-resource exits (API 30+).
+- **Headroom, single-model slot & eviction**: requires `availableRamMb >= estimatedPeakRamMb + 512 MB`; auto-unloads after `120s` idle and on `onTrimMemory(level >= 10)` (also unloads TinyASR).
+- **Guaranteed offline AI fallback chain**: ML Kit GenAI Prompt (Gemini Nano / AICore) → `LiteRtLocalModelAdapter` seam → `RuleBasedGermanTutor` (0 ms, 0 MB RAM).
 
 ---
 
-## 8. Build Configuration Notes (December 2026 Standards)
+## 8. Build, Signing & Release Configuration
 
-- **Gradle 9.6.0 / AGP 9.5.3 / built-in Kotlin**: Android modules omit `org.jetbrains.kotlin.android` and use `KSP 2.3.10` exclusively (no `kapt`).
-- **SDK levels**: `compileSdk = 37`, `targetSdk = 37`, `minSdk = 26`.
-- **Startup & rendering optimization**: Bundled Baseline Profile (`app/src/main/baseline-prof.txt`) + `androidx.profileinstaller:profileinstaller:1.4.1`, Material 3 Expressive `1.5.0` `LinearWavyProgressIndicator` / `LoadingIndicator` with `rememberReduceMotion()` fallback to `MotionScheme.standard()` and static bars when `ANIMATOR_DURATION_SCALE == 0`.
-- **16 KB page size readiness**: `packaging { jniLibs { useLegacyPackaging = false } }` verified via `zipalign -c -P 16 -v 4`.
-- **Release shrinking**: `isMinifyEnabled = true`, `isShrinkResources = true`, with targeted keep rules for Kotlinx Serialization, Navigation 3 route keys, Room, Hilt WorkManager workers, and optional ML Kit GenAI classes.
-- **Core versions**: Compose BOM `2026.09.00` (Compose `1.12.x`) + Material 3 Expressive `1.5.0` (`MaterialExpressiveTheme`, `material3-adaptive-navigation-suite:1.5.0`), Navigation 3 `1.0.0`, Hilt `2.59.2`, Room `2.8.5`, DataStore `1.3.0`, WorkManager `2.12.0`, Kotlinx Serialization `1.10.0`.
+- **Toolchain**: Gradle `9.6.0`, AGP `9.5.3` (built-in Kotlin, `KSP 2.3.10`), `compileSdk = 37`, `targetSdk = 37`, `minSdk = 26`, Rust `staticlib` + Android NDK `r27+` (`build_android_jni.sh` rejects NDK `< r27`).
+- **Play App Bundle & Shrinking**: `bundle { abi { enableSplit = true }; density { enableSplit = true }; language { enableSplit = false } }`, `isMinifyEnabled = true`, `isShrinkResources = true`, `lint { checkReleaseBuilds = true; abortOnError = true }`, `useLegacyPackaging = false` (all `.so` entries `PT_LOAD >= 0x4000`).
+- **Release Signing**: Leave credentials unset for unsigned local/CI verification builds, or supply all four via environment variables (`DEUTSCHPATH_KEYSTORE_PATH`, `DEUTSCHPATH_KEYSTORE_PASSWORD`, `DEUTSCHPATH_KEY_ALIAS`, `DEUTSCHPATH_KEY_PASSWORD`) or matching Gradle properties (`deutschpath.keystorePath`, `deutschpath.keystorePassword`, `deutschpath.keyAlias`, `deutschpath.keyPassword`).
+- **Baseline Profile**: `app/src/main/baseline-prof.txt` + `androidx.profileinstaller` matching current DEX signatures including `TinyAsrJniBridge.ensureLoaded()` and `SpeechRecognizerEngineImpl.refreshAvailability()`.
+- **Core versions**: Compose BOM `2026.09.00`, Material 3 Expressive `1.5.0`, Navigation 3 `1.0.0`, Hilt `2.59.2`, Room `2.8.5`, DataStore `1.3.0`, WorkManager `2.12.0`, Kotlinx Serialization `1.10.0`.

@@ -120,6 +120,23 @@ class TinyAsrEngineTest {
             ),
             replaced.wordTimestamps,
         )
+
+        assertFalse(parser.consume("""[{"type":"eou","at":1.20,"p":null}]""").endOfUtterance)
+        assertFalse(parser.consume("""[{"type":"eou","at":1.20,"p":"bad"}]""").endOfUtterance)
+        assertFalse(parser.consume("""[{"type":"eou","at":1.20,"p":0.5}]""").endOfUtterance)
+        assertTrue(parser.consume("""[{"type":"eou","at":1.20,"p":0.51}]""").endOfUtterance)
+
+        val joinedPartial = parser.consume(
+            """[{"type":"partial","open":[{"text":"?","join":true}],"tail":[]}]""",
+        )
+        assertEquals("Hallo!?", joinedPartial.displayText)
+
+        val emptyPartial = parser.consume("""[{"type":"partial","open":[],"tail":[]}]""")
+        assertEquals("Hallo!", emptyPartial.displayText)
+
+        val emptyReplace = parser.consume("""[{"type":"replace","words":[]}]""")
+        assertEquals("", emptyReplace.displayText)
+        assertTrue(emptyReplace.wordTimestamps.isEmpty())
     }
 
     @Test
@@ -145,14 +162,17 @@ class TinyAsrEngineTest {
         assertFalse(File(observedAsrPath).exists())
 
         var thrownPath = ""
+        var threw = false
         try {
             store.withUncompressedModelPaths(gzAsr, vad) { asrPath, _ ->
                 thrownPath = asrPath
                 throw IllegalStateException("boom")
             }
         } catch (_: IllegalStateException) {
+            threw = true
             assertFalse(File(thrownPath).exists())
         }
+        assertTrue(threw)
         assertTrue(cacheDir.listFiles().orEmpty().isEmpty())
 
         var bombRejected = false
@@ -195,6 +215,36 @@ class TinyAsrEngineTest {
             assertTrue(loadedFromFiles)
             assertFalse(loadedFromBytes)
             assertTrue(cacheDir.listFiles().orEmpty().isEmpty())
+        }
+    }
+
+    @Test
+    fun `model store and adapter startup sweep orphaned tinyasr temp files only`() = runTest {
+        withTempModelRoot { root ->
+            val cacheDir = File(root, "cache").apply { mkdirs() }
+            val stale1 = File(cacheDir, "tinyasr_orphan1.bin").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            val stale2 = File(cacheDir, "tinyasr_orphan2.bin").apply { writeBytes(byteArrayOf(4, 5)) }
+            val keepFile = File(cacheDir, "shadow_attempt_1.wav").apply { writeBytes(byteArrayOf(6, 7)) }
+            val keepDir = File(cacheDir, "tinyasr_dir.bin").apply { mkdirs() }
+
+            TinyAsrSttAdapter(
+                modelStore = TinyAsrModelStore(root, tempCacheDir = cacheDir),
+                runtime = FakeNativeRuntime(),
+                audioCapture = FakeAudioCapture(emptyList()),
+                shadowRecorder = FakeShadowRecorder(),
+                nativeDispatcher = StandardTestDispatcher(testScheduler),
+            )
+            advanceUntilIdle()
+
+            assertFalse(stale1.exists())
+            assertFalse(stale2.exists())
+            assertTrue(keepFile.exists())
+            assertTrue(keepDir.exists())
+
+            val stale3 = File(cacheDir, "tinyasr_orphan3.bin").apply { writeBytes(byteArrayOf(8)) }
+            TinyAsrModelStore(root, tempCacheDir = cacheDir).cleanupStaleTempFiles()
+            assertFalse(stale3.exists())
+            assertTrue(keepFile.exists())
         }
     }
 

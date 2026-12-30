@@ -1,3 +1,4 @@
+import java.io.File
 import javax.inject.Inject
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
@@ -70,9 +71,31 @@ android {
 
     testOptions {
         unitTests.all { test ->
-            listOf("deutschpath.runHostJniTest", "java.library.path").forEach { key ->
-                System.getProperty(key)?.let { value ->
-                    test.systemProperty(key, value)
+            val runHostJni = providers.systemProperty("deutschpath.runHostJniTest").orNull
+            val javaLibPath = providers.systemProperty("java.library.path").orNull
+            runHostJni?.let { value ->
+                test.systemProperty("deutschpath.runHostJniTest", value)
+            }
+            javaLibPath?.let { value ->
+                val normalizedEntries = value.split(File.pathSeparator)
+                    .filter { it.isNotBlank() }
+                    .map { dir ->
+                        val f = File(dir)
+                        if (f.isAbsolute) f else rootProject.file(dir)
+                    }
+                if (normalizedEntries.isNotEmpty()) {
+                    test.systemProperty(
+                        "java.library.path",
+                        normalizedEntries.joinToString(File.pathSeparator) { it.absolutePath },
+                    )
+                    if (runHostJni.equals("true", ignoreCase = true)) {
+                        val soFiles = normalizedEntries
+                            .map { dir -> File(dir, "libtinyasr_jni.so") }
+                            .filter { it.isFile }
+                        if (soFiles.isNotEmpty()) {
+                            test.inputs.files(soFiles).withPathSensitivity(PathSensitivity.NAME_ONLY)
+                        }
+                    }
                 }
             }
         }

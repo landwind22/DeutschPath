@@ -49,24 +49,32 @@ jobs:
         run: |
           found_ndk=""
           if [[ -d "$ANDROID_HOME/ndk" ]]; then
-            for entry in "$ANDROID_HOME"/ndk/*; do
+            while IFS= read -r entry; do
               [[ -d "$entry/toolchains/llvm/prebuilt/linux-x86_64/bin" ]] || continue
-              major="$(basename "$entry")"
-              major="${major%%.*}"
+              rev=""
+              if [[ -f "$entry/source.properties" ]]; then
+                rev="$(sed -n 's/^Pkg\.Revision[[:space:]]*=[[:space:]]*//p' "$entry/source.properties" | head -n 1 | tr -d '[:space:]')"
+              fi
+              if [[ -z "$rev" ]]; then
+                rev="$(basename "$entry")"
+              fi
+              major="${rev%%.*}"
               if [[ "$major" =~ ^[0-9]+$ && "$major" -ge 27 ]]; then
                 found_ndk="$entry"
-                break
               fi
-            done
+            done < <(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V)
           fi
           if [[ -z "$found_ndk" ]]; then
             "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006"
+            found_ndk="$ANDROID_HOME/ndk/27.1.12297006"
           fi
+          echo "ANDROID_NDK_HOME=$found_ndk" >> "$GITHUB_ENV"
 
       - name: Set up Rust toolchain for Android targets
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+          components: clippy
 
       - name: Cache TinyASR Cargo build artifacts
         uses: actions/cache@v4
@@ -90,41 +98,110 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Run TinyASR Rust bridge unit tests
+      - name: Lint and test TinyASR Rust bridge
         env:
           CARGO_TARGET_DIR: core/speech/build/tinyasr-cargo-target
-        run: cargo test --manifest-path core/speech/native/tinyasr_static/Cargo.toml --locked
-
-      - name: Build and verify host TinyASR JNI bridge
         run: |
-          core/speech/native/build_android_jni.sh --host core/speech/build/host-jni
-          ./gradlew :core:speech:testDebugUnitTest --no-daemon -Djava.library.path="$PWD/core/speech/build/host-jni" -Ddeutschpath.runHostJniTest=true -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+          cargo clippy --manifest-path core/speech/native/tinyasr_static/Cargo.toml --no-deps --all-targets --locked -- -D warnings
+          cargo test --manifest-path core/speech/native/tinyasr_static/Cargo.toml --locked
 
-      - name: Run tests, lint, and debug APK builds
-        run: ./gradlew testDebugUnitTest :core:domain:test :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+      - name: Build host TinyASR JNI bridge
+        run: core/speech/native/build_android_jni.sh --host core/speech/build/host-jni
 
-      - name: Verify 16 KB ELF alignment and packaged TinyASR libraries
+      - name: Run tests, lint, APKs, and release AAB
+        run: ./gradlew testDebugUnitTest :core:domain:test :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :app:bundleRelease --no-daemon -Djava.library.path="$PWD/core/speech/build/host-jni" -Ddeutschpath.runHostJniTest=true -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+
+      - name: Verify host JNI test, 16 KB ELF alignment, exported symbols, and R8 retention
         run: |
           python3 - <<'PY'
-          import subprocess, tempfile, zipfile
+          import glob, os, subprocess, tempfile, zipfile
+          import xml.etree.ElementTree as ET
 
-          apk = "app/build/outputs/apk/debug/app-debug.apk"
+          xml_path = "core/speech/build/test-results/testDebugUnitTest/TEST-com.deutschpath.core.speech.TinyAsrHostJniTest.xml"
+          root = ET.parse(xml_path).getroot()
+          t = int(root.attrib.get("tests", 0))
+          f = int(root.attrib.get("failures", 0))
+          e = int(root.attrib.get("errors", 0))
+          s = int(root.attrib.get("skipped", 0))
+          if t < 1 or f or e or s:
+              raise SystemExit(f"TinyAsrHostJniTest failed/skipped: tests={t} failures={f} errors={e} skipped={s}")
+          print(f"TinyAsrHostJniTest passed: tests={t} skipped={s}")
+
           expected_abis = {"arm64-v8a", "armeabi-v7a", "x86_64", "x86"}
-          found_tinyasr = set()
-          with tempfile.TemporaryDirectory() as d:
-              with zipfile.ZipFile(apk) as z:
-                  sos = sorted(n for n in z.namelist() if n.endswith(".so"))
+          expected_syms = sorted([
+              "JNI_OnLoad",
+              "Java_com_deutschpath_core_speech_TinyAsrJniBridge_nativeCreateSession",
+              "Java_com_deutschpath_core_speech_TinyAsrJniBridge_nativeFinishSession",
+              "Java_com_deutschpath_core_speech_TinyAsrJniBridge_nativeFreeModels",
+              "Java_com_deutschpath_core_speech_TinyAsrJniBridge_nativeFreeSession",
+              "Java_com_deutschpath_core_speech_TinyAsrJniBridge_nativeLoadModels",
+              "Java_com_deutschpath_core_speech_TinyAsrJniBridge_nativeLoadModelsFromFiles",
+              "Java_com_deutschpath_core_speech_TinyAsrJniBridge_nativePushAudio",
+              "Java_com_deutschpath_core_speech_TinyAsrJniBridge_nativeVersion",
+          ])
+          artifacts = [
+              ("app/build/outputs/apk/debug/app-debug.apk", "lib/"),
+              ("app/build/outputs/apk/release/app-release-unsigned.apk", "lib/"),
+              ("app/build/outputs/bundle/release/app-release.aab", "base/lib/"),
+          ]
+          for artifact, prefix in artifacts:
+              found_tinyasr = set()
+              with tempfile.TemporaryDirectory() as d, zipfile.ZipFile(artifact) as z:
+                  sos = sorted(n for n in z.namelist() if n.startswith(prefix) and n.endswith(".so"))
                   for n in sos:
-                      if n.endswith("/libtinyasr_jni.so"):
-                          found_tinyasr.add(n.split("/")[1])
                       p = z.extract(n, d)
                       out = subprocess.check_output(["readelf", "-lW", p], text=True)
                       aligns = [line.split()[-1] for line in out.splitlines() if line.strip().startswith("LOAD")]
                       if not aligns or any(int(a, 16) < 0x4000 for a in aligns):
-                          raise SystemExit(f"Alignment failure for {n}: {aligns}")
-          if found_tinyasr != expected_abis:
-              raise SystemExit(f"Expected TinyASR ABIs {sorted(expected_abis)}, found {sorted(found_tinyasr)}")
-          print(f"Verified 16 KB ELF alignment across all {len(sos)} .so files (TinyASR ABIs: {sorted(found_tinyasr)})")
+                          raise SystemExit(f"Alignment failure in {artifact} for {n}: {aligns}")
+                      if n.endswith("/libtinyasr_jni.so"):
+                          abi = n[len(prefix):].split("/")[0]
+                          found_tinyasr.add(abi)
+                          nm = subprocess.check_output(["nm", "-D", "--defined-only", p], text=True)
+                          syms = sorted(line.split()[-1] for line in nm.splitlines() if line.strip())
+                          if syms != expected_syms:
+                              raise SystemExit(f"Unexpected symbols in {artifact} {n}: {syms}")
+              if found_tinyasr != expected_abis:
+                  raise SystemExit(f"Expected TinyASR ABIs {sorted(expected_abis)} in {artifact}, found {sorted(found_tinyasr)}")
+              print(f"Verified {artifact}: {len(sos)} .so aligned >= 16 KB, 4 TinyASR ABIs with 9 exact symbols")
+
+          release_apk = "app/build/outputs/apk/release/app-release-unsigned.apk"
+          zipalign = sorted(glob.glob(os.path.join(os.environ["ANDROID_HOME"], "build-tools", "*", "zipalign")))[-1]
+          for apk in ["app/build/outputs/apk/debug/app-debug.apk", release_apk]:
+              subprocess.check_call([zipalign, "-c", "-P", "16", "4", apk])
+              print(f"Verified zipalign -P 16 on {apk}")
+
+          dexdump = sorted(glob.glob(os.path.join(os.environ["ANDROID_HOME"], "build-tools", "*", "dexdump")))[-1]
+          required_native = {
+              "nativeVersion",
+              "nativeLoadModelsFromFiles",
+              "nativeCreateSession",
+              "nativePushAudio",
+              "nativeFinishSession",
+              "nativeFreeSession",
+              "nativeFreeModels",
+          }
+          found_native = set()
+          with tempfile.TemporaryDirectory() as d, zipfile.ZipFile(release_apk) as z:
+              for n in sorted(x for x in z.namelist() if x.endswith(".dex")):
+                  p = z.extract(n, d)
+                  out = subprocess.check_output([dexdump, p], text=True, errors="ignore")
+                  in_bridge = False
+                  last_name = None
+                  for line in out.splitlines():
+                      if "Class descriptor" in line:
+                          in_bridge = "Lcom/deutschpath/core/speech/TinyAsrJniBridge;" in line
+                          last_name = None
+                      elif in_bridge:
+                          if "name          :" in line:
+                              last_name = line.split("'")[1]
+                          elif "access        :" in line and "NATIVE" in line and last_name in required_native:
+                              found_native.add(last_name)
+                              last_name = None
+          missing = sorted(required_native - found_native)
+          if missing:
+              raise SystemExit(f"R8 stripped required TinyAsrJniBridge native methods: {missing}")
+          print(f"Verified R8 retained all {len(required_native)} used TinyAsrJniBridge native methods")
           PY
 
       - name: Upload test and lint reports

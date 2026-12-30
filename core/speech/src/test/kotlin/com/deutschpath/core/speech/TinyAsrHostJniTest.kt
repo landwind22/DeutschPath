@@ -34,6 +34,34 @@ class TinyAsrHostJniTest {
                 0L,
                 TinyAsrJniBridge.nativeLoadModelsFromFiles(badAsr.absolutePath, badVad.absolutePath),
             )
+            val unicodeMissing = dir.resolve("\uD83C\uDFA4_missing.tzf")
+            val unicodeBad = dir.resolve("\uD83C\uDFA4_bad.tzf").apply { writeBytes(junk) }
+            assertEquals(
+                0L,
+                TinyAsrJniBridge.nativeLoadModelsFromFiles(
+                    unicodeMissing.absolutePath,
+                    badVad.absolutePath,
+                ),
+            )
+            assertEquals(
+                0L,
+                TinyAsrJniBridge.nativeLoadModelsFromFiles(
+                    unicodeBad.absolutePath,
+                    badVad.absolutePath,
+                ),
+            )
+            assertEquals(
+                0L,
+                TinyAsrJniBridge.nativeLoadModelsFromFiles("bad\u0000path", badVad.absolutePath),
+            )
+            assertEquals(
+                0L,
+                TinyAsrJniBridge.nativeLoadModelsFromFiles("\uD800_bad.tzf", badVad.absolutePath),
+            )
+            assertEquals(
+                0L,
+                TinyAsrJniBridge.nativeLoadModelsFromFiles("\uDC00_bad.tzf", badVad.absolutePath),
+            )
         } finally {
             dir.deleteRecursively()
         }

@@ -3,8 +3,10 @@ HSPLcom/deutschpath/app/DeutschPathApplication;->onCreate()V
 HSPLcom/deutschpath/app/MainActivity;-><init>()V
 HSPLcom/deutschpath/app/MainActivity;->onCreate(Landroid/os/Bundle;)V
 HSPLcom/deutschpath/app/navigation/DeutschPathAppKt;->DeutschPathApp(Landroidx/compose/runtime/Composer;I)V
-HSPLcom/deutschpath/app/ui/path/PathScreenKt;->PathScreen(Lcom/deutschpath/app/ui/path/PathUiState;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
+HSPLcom/deutschpath/app/ui/path/PathScreenKt;->PathScreen(Lcom/deutschpath/app/ui/path/PathUiState;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;Landroidx/compose/runtime/Composer;III)V
 HSPLcom/deutschpath/core/data/packs/DatabaseSeeder;->ensureSeeded(Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/deutschpath/core/data/db/DeutschPathDatabase;-><init>()V
 HSPLcom/deutschpath/core/domain/srs/Sm2Scheduler;->schedule(Lcom/deutschpath/core/model/SrsCard;Lcom/deutschpath/core/model/ReviewRating;J)Lcom/deutschpath/core/model/SrsCard;
 HSPLcom/deutschpath/core/domain/ai/RuleBasedGermanTutor;->correctSentence(Ljava/lang/String;)Lcom/deutschpath/core/model/TutorCorrectionResult;
+HSPLcom/deutschpath/core/speech/TinyAsrJniBridge;->ensureLoaded()Z
+HSPLcom/deutschpath/core/speech/SpeechRecognizerEngineImpl;->refreshAvailability()V
