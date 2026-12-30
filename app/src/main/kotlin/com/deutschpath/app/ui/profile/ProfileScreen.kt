@@ -137,6 +137,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -428,14 +429,20 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch { preferencesRepository.update(transform) }
     }
 
+    private suspend fun persistAndSyncReminder(
+        transform: (UserPreferences) -> UserPreferences,
+    ): UserPreferences = withContext(NonCancellable + Dispatchers.IO) {
+        preferencesRepository.update(transform)
+        studyReminderScheduler.syncLatest {
+            preferencesRepository.observePreferences().first()
+        }
+    }
+
     fun setDailyReminderEnabled(enabled: Boolean, notificationsEnabled: Boolean = true) {
         viewModelScope.launch {
             try {
-                preferencesRepository.update { current ->
+                val latest = persistAndSyncReminder { current ->
                     current.copy(dailyReminderEnabled = enabled)
-                }
-                val latest = studyReminderScheduler.syncLatest {
-                    preferencesRepository.observePreferences().first()
                 }
                 setLocalStatus(
                     when {
@@ -456,11 +463,8 @@ class ProfileViewModel @Inject constructor(
         val clamped = hour.coerceIn(0, 23)
         viewModelScope.launch {
             try {
-                preferencesRepository.update { current ->
+                val latest = persistAndSyncReminder { current ->
                     current.copy(dailyReminderHour = clamped)
-                }
-                val latest = studyReminderScheduler.syncLatest {
-                    preferencesRepository.observePreferences().first()
                 }
                 if (latest.dailyReminderEnabled) {
                     setLocalStatus("Daily offline reminder updated to ${StudyReminderSchedule.formatHourLabel(latest.dailyReminderHour)}.")
@@ -476,10 +480,7 @@ class ProfileViewModel @Inject constructor(
     fun onNotificationPermissionDenied() {
         viewModelScope.launch {
             try {
-                preferencesRepository.update { it.copy(dailyReminderEnabled = false) }
-                studyReminderScheduler.syncLatest {
-                    preferencesRepository.observePreferences().first()
-                }
+                persistAndSyncReminder { it.copy(dailyReminderEnabled = false) }
                 setLocalStatus("Enable notification permission in Android settings to receive daily study reminders.")
             } catch (ce: CancellationException) {
                 throw ce
