@@ -148,6 +148,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class ProfileStatusEvent(
@@ -429,12 +431,18 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch { preferencesRepository.update(transform) }
     }
 
+    private val reminderWriteMutex = Mutex()
+
     private suspend fun persistAndSyncReminder(
         transform: (UserPreferences) -> UserPreferences,
-    ): UserPreferences = withContext(NonCancellable + Dispatchers.IO) {
-        preferencesRepository.update(transform)
-        studyReminderScheduler.syncLatest {
-            preferencesRepository.observePreferences().first()
+    ): UserPreferences = withContext(NonCancellable) {
+        reminderWriteMutex.withLock {
+            withContext(Dispatchers.IO) {
+                preferencesRepository.update(transform)
+                studyReminderScheduler.syncLatest {
+                    preferencesRepository.observePreferences().first()
+                }
+            }
         }
     }
 
