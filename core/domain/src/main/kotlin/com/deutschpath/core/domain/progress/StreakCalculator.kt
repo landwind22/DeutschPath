@@ -166,6 +166,25 @@ object StreakCalculator {
         return count
     }
 
+    private fun Sequence<Long>.normalizeFrozenDays(): List<Long> =
+        filter { it >= 0L }
+            .distinct()
+            .sortedDescending()
+            .take(MAX_STORED_FROZEN_DAYS)
+            .toList()
+
     private fun Set<Long>.normalizeFrozenDays(): List<Long> =
-        sortedDescending().take(MAX_STORED_FROZEN_DAYS)
+        asSequence().normalizeFrozenDays()
+
+    fun parseFrozenDaysCsv(csv: String): Set<Long> =
+        csv.split(',')
+            .asSequence()
+            .mapNotNull { it.trim().toLongOrNull() }
+            .normalizeFrozenDays()
+            .toSet()
+
+    fun formatFrozenDaysCsv(days: Collection<Long>): String =
+        days.asSequence()
+            .normalizeFrozenDays()
+            .joinToString(",")
 }

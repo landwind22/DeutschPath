@@ -175,6 +175,10 @@ data class UserStatsEntity(
     val storiesCompleted: Int = 0,
     @ColumnInfo(defaultValue = "0")
     val matchBlitzBestScore: Int = 0,
+    @ColumnInfo(defaultValue = "1")
+    val streakFreezeAvailable: Boolean = true,
+    @ColumnInfo(defaultValue = "''")
+    val streakFreezeUsedEpochDaysCsv: String = "",
 )
 
 @Entity(tableName = "story_completions")

@@ -29,7 +29,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CallSessionEntity::class,
         LearnerMemoryFactEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class DeutschPathDatabase : RoomDatabase() {
@@ -82,6 +82,13 @@ abstract class DeutschPathDatabase : RoomDatabase() {
                     "CREATE TABLE IF NOT EXISTS `learner_memory_facts` (`id` TEXT NOT NULL, `category` TEXT NOT NULL, `factKey` TEXT NOT NULL, `factValue` TEXT NOT NULL, `sourceQuote` TEXT NOT NULL, `updatedAtEpochDay` INTEGER NOT NULL, PRIMARY KEY(`id`))",
                 )
                 db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_learner_memory_facts_factKey` ON `learner_memory_facts` (`factKey`)")
+            }
+        }
+
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `user_stats` ADD COLUMN `streakFreezeAvailable` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `user_stats` ADD COLUMN `streakFreezeUsedEpochDaysCsv` TEXT NOT NULL DEFAULT ''")
             }
         }
     }

@@ -599,6 +599,7 @@ class LearningLoopViewModelTest {
         assertFalse(vm.uiState.value.isPaused)
 
         val stoppedBeforePause = tts.stopCalls
+        val spokenBeforePause = tts.spoken.size
         vm.onPause()
         assertEquals(stoppedBeforePause + 1, tts.stopCalls)
         assertTrue(vm.uiState.value.isPaused)
@@ -606,6 +607,7 @@ class LearningLoopViewModelTest {
         vm.selectGerman(firstPair.id)
         vm.selectEnglish(firstPair.id)
         assertEquals(0, vm.uiState.value.matchedPairs)
+        assertEquals(spokenBeforePause, tts.spoken.size)
         testDispatcher.scheduler.advanceTimeBy(5_000L)
         testDispatcher.scheduler.runCurrent()
         assertEquals(58, vm.uiState.value.remainingSeconds)

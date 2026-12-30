@@ -13,6 +13,7 @@ import com.deutschpath.core.data.packs.ContentPackIngestor
 import com.deutschpath.core.data.packs.DatabaseSeeder
 import com.deutschpath.core.data.repository.CurriculumRepositoryImpl
 import com.deutschpath.core.data.repository.JsonProgressBackupRepositoryImpl
+import com.deutschpath.core.data.repository.ProgressRepositoryImpl
 import com.deutschpath.core.domain.ai.RuleBasedGermanTutor
 import com.deutschpath.core.domain.repository.ContentPackRepository
 import com.deutschpath.core.domain.repository.CurriculumRepository
@@ -31,10 +32,12 @@ import java.util.Locale
 import kotlin.random.Random
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -492,6 +495,8 @@ class DeutschPathFuzzAndPerfTest {
                 assertEquals(0, db.progressDao().getUserStatsOnce()?.matchBlitzBestScore)
                 assertEquals(4, db.progressDao().getUserStatsOnce()?.heartsRemaining)
                 assertEquals(88, db.progressDao().getUserStatsOnce()?.bestSpeakingScore)
+                assertEquals(true, db.progressDao().getUserStatsOnce()?.streakFreezeAvailable)
+                assertEquals("", db.progressDao().getUserStatsOnce()?.streakFreezeUsedEpochDaysCsv)
                 assertEquals(1, db.progressDao().getCompletionsOnce().size)
                 assertEquals(95, db.progressDao().getCompletionsOnce().single().bestScore)
                 assertEquals(1, db.progressDao().getStoryCompletionsOnce().size)
@@ -513,6 +518,136 @@ class DeutschPathFuzzAndPerfTest {
                 assertEquals(1, db.progressDao().getStoryCompletionsOnce().size)
                 assertEquals(1, db.srsDao().getAllCardsOnce().size)
                 Log.i("DeutschPathDb", "MIGRATION_1_2 verified: v1 progress preserved & core pack upgraded v1->v2")
+            } finally {
+                db.close()
+            }
+        } finally {
+            context.deleteDatabase(dbName)
+        }
+    }
+
+    @Test
+    fun migration_v3_to_v4_and_atomicStreakFreeze_roundTrip(): Unit = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "deutschpath_mig34_test_${System.nanoTime()}.db"
+        val dbFile = context.getDatabasePath(dbName)
+        dbFile.parentFile?.mkdirs()
+
+        try {
+            SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { v3 ->
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `sections` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `subtitle` TEXT NOT NULL, `cefrLevel` TEXT NOT NULL, `orderIndex` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `units` (`id` TEXT NOT NULL, `sectionId` TEXT NOT NULL, `packId` TEXT NOT NULL, `title` TEXT NOT NULL, `titleGerman` TEXT NOT NULL, `description` TEXT NOT NULL, `cefrLevel` TEXT NOT NULL, `orderIndex` INTEGER NOT NULL, `iconKey` TEXT NOT NULL, `objectivesJson` TEXT NOT NULL, `hasGuidebook` INTEGER NOT NULL, `storyId` TEXT, `radioId` TEXT, `videoId` TEXT, `roleplayId` TEXT, PRIMARY KEY(`id`))")
+                v3.execSQL("CREATE INDEX IF NOT EXISTS `index_units_sectionId` ON `units` (`sectionId`)")
+                v3.execSQL("CREATE INDEX IF NOT EXISTS `index_units_packId` ON `units` (`packId`)")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `lessons` (`id` TEXT NOT NULL, `unitId` TEXT NOT NULL, `title` TEXT NOT NULL, `type` TEXT NOT NULL, `orderIndex` INTEGER NOT NULL, `xpReward` INTEGER NOT NULL, `estimatedMinutes` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                v3.execSQL("CREATE INDEX IF NOT EXISTS `index_lessons_unitId` ON `lessons` (`unitId`)")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `exercises` (`id` TEXT NOT NULL, `lessonId` TEXT NOT NULL, `orderIndex` INTEGER NOT NULL, `payloadJson` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                v3.execSQL("CREATE INDEX IF NOT EXISTS `index_exercises_lessonId` ON `exercises` (`lessonId`)")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `vocabulary` (`id` TEXT NOT NULL, `unitId` TEXT NOT NULL, `german` TEXT NOT NULL, `article` TEXT NOT NULL, `plural` TEXT, `english` TEXT NOT NULL, `ipa` TEXT NOT NULL, `partOfSpeech` TEXT NOT NULL, `exampleGerman` TEXT NOT NULL, `exampleEnglish` TEXT NOT NULL, `notes` TEXT, PRIMARY KEY(`id`))")
+                v3.execSQL("CREATE INDEX IF NOT EXISTS `index_vocabulary_unitId` ON `vocabulary` (`unitId`)")
+                v3.execSQL("CREATE INDEX IF NOT EXISTS `index_vocabulary_german` ON `vocabulary` (`german`)")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `grammar_guides` (`unitId` TEXT NOT NULL, `payloadJson` TEXT NOT NULL, PRIMARY KEY(`unitId`))")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `stories` (`id` TEXT NOT NULL, `unitId` TEXT NOT NULL, `packId` TEXT NOT NULL DEFAULT 'pack_a1_core', `payloadJson` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                v3.execSQL("CREATE INDEX IF NOT EXISTS `index_stories_unitId` ON `stories` (`unitId`)")
+                v3.execSQL("CREATE INDEX IF NOT EXISTS `index_stories_packId` ON `stories` (`packId`)")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `radio_episodes` (`id` TEXT NOT NULL, `unitId` TEXT NOT NULL, `packId` TEXT NOT NULL, `payloadJson` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                v3.execSQL("CREATE INDEX IF NOT EXISTS `index_radio_episodes_unitId` ON `radio_episodes` (`unitId`)")
+                v3.execSQL("CREATE INDEX IF NOT EXISTS `index_radio_episodes_packId` ON `radio_episodes` (`packId`)")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `video_lessons` (`id` TEXT NOT NULL, `unitId` TEXT NOT NULL, `packId` TEXT NOT NULL, `payloadJson` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                v3.execSQL("CREATE INDEX IF NOT EXISTS `index_video_lessons_unitId` ON `video_lessons` (`unitId`)")
+                v3.execSQL("CREATE INDEX IF NOT EXISTS `index_video_lessons_packId` ON `video_lessons` (`packId`)")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `srs_cards` (`id` TEXT NOT NULL, `vocabId` TEXT NOT NULL, `unitId` TEXT NOT NULL, `frontGerman` TEXT NOT NULL, `backEnglish` TEXT NOT NULL, `ipa` TEXT NOT NULL, `article` TEXT NOT NULL, `exampleGerman` TEXT NOT NULL, `repetitions` INTEGER NOT NULL, `intervalDays` INTEGER NOT NULL, `easeFactor` REAL NOT NULL, `nextReviewEpochDay` INTEGER NOT NULL, `totalReviews` INTEGER NOT NULL, `lapses` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                v3.execSQL("CREATE INDEX IF NOT EXISTS `index_srs_cards_nextReviewEpochDay` ON `srs_cards` (`nextReviewEpochDay`)")
+                v3.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_srs_cards_vocabId` ON `srs_cards` (`vocabId`)")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `lesson_completions` (`lessonId` TEXT NOT NULL, `unitId` TEXT NOT NULL, `bestScore` INTEGER NOT NULL, `completedCount` INTEGER NOT NULL, `lastCompletedEpochDay` INTEGER NOT NULL, PRIMARY KEY(`lessonId`))")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `story_completions` (`storyId` TEXT NOT NULL, `completedCount` INTEGER NOT NULL, `lastCompletedEpochDay` INTEGER NOT NULL, PRIMARY KEY(`storyId`))")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `radio_completions` (`episodeId` TEXT NOT NULL, `completedCount` INTEGER NOT NULL, `lastCompletedEpochDay` INTEGER NOT NULL, PRIMARY KEY(`episodeId`))")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `video_completions` (`videoId` TEXT NOT NULL, `completedCount` INTEGER NOT NULL, `lastCompletedEpochDay` INTEGER NOT NULL, PRIMARY KEY(`videoId`))")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `quest_claims` (`questId` TEXT NOT NULL, `epochDay` INTEGER NOT NULL, `rewardXp` INTEGER NOT NULL, PRIMARY KEY(`questId`))")
+                v3.execSQL("CREATE INDEX IF NOT EXISTS `index_quest_claims_epochDay` ON `quest_claims` (`epochDay`)")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `daily_activity` (`epochDay` INTEGER NOT NULL, `xpEarned` INTEGER NOT NULL, `lessonsCompleted` INTEGER NOT NULL, `reviewsCompleted` INTEGER NOT NULL, `speakingAttempts` INTEGER NOT NULL, PRIMARY KEY(`epochDay`))")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `achievements` (`id` TEXT NOT NULL, `unlockedAtEpochDay` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `user_stats` (`id` INTEGER NOT NULL, `heartsRemaining` INTEGER NOT NULL, `bestSpeakingScore` INTEGER NOT NULL, `storiesCompleted` INTEGER NOT NULL, `matchBlitzBestScore` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `content_packs` (`id` TEXT NOT NULL, `title` TEXT NOT NULL, `description` TEXT NOT NULL, `cefrLevel` TEXT NOT NULL, `version` INTEGER NOT NULL, `assetFileName` TEXT NOT NULL, `sizeKb` INTEGER NOT NULL, `isBundledCore` INTEGER NOT NULL, `installState` TEXT NOT NULL, `progressPercent` INTEGER NOT NULL, `sha256` TEXT, PRIMARY KEY(`id`))")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `call_sessions` (`id` TEXT NOT NULL, `persona` TEXT NOT NULL, `topicId` TEXT NOT NULL, `cefrLevel` TEXT NOT NULL, `epochDay` INTEGER NOT NULL, `durationSeconds` INTEGER NOT NULL, `userTurns` INTEGER NOT NULL, `averagePronunciation` INTEGER NOT NULL, `correctionsCount` INTEGER NOT NULL, `usedBlindListening` INTEGER NOT NULL, `xpEarned` INTEGER NOT NULL, `summary` TEXT NOT NULL, PRIMARY KEY(`id`))")
+                v3.execSQL("CREATE INDEX IF NOT EXISTS `index_call_sessions_epochDay` ON `call_sessions` (`epochDay`)")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS `learner_memory_facts` (`id` TEXT NOT NULL, `category` TEXT NOT NULL, `factKey` TEXT NOT NULL, `factValue` TEXT NOT NULL, `sourceQuote` TEXT NOT NULL, `updatedAtEpochDay` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+                v3.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_learner_memory_facts_factKey` ON `learner_memory_facts` (`factKey`)")
+                v3.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+                v3.execSQL("INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '4ffb15dd5b832af49485232c31361a75')")
+
+                v3.execSQL("INSERT INTO `user_stats` VALUES (0, 3, 91, 2, 7)")
+                v3.execSQL("INSERT INTO `call_sessions` VALUES ('c_v3', 'KLARA', 'berlin_cafe', 'A1_INTRO', 9, 45, 3, 84, 1, 1, 30, 'preserved')")
+                v3.execSQL("INSERT INTO `learner_memory_facts` VALUES ('mem_name', 'profile', 'name', 'Maya', 'Ich heiße Maya', 9)")
+                v3.version = 3
+            }
+
+            val db = DataProvidesModule.createDatabase(context, dbName)
+            try {
+                val migratedStats = db.progressDao().getUserStatsOnce()
+                assertEquals(3, migratedStats?.heartsRemaining)
+                assertEquals(91, migratedStats?.bestSpeakingScore)
+                assertEquals(2, migratedStats?.storiesCompleted)
+                assertEquals(7, migratedStats?.matchBlitzBestScore)
+                assertEquals(true, migratedStats?.streakFreezeAvailable)
+                assertEquals("", migratedStats?.streakFreezeUsedEpochDaysCsv)
+                assertEquals(1, db.callMemoryDao().getCallSessionsOnce().size)
+                assertEquals("Maya", db.callMemoryDao().getMemoryFactsOnce().single().factValue)
+
+                val progressRepo = ProgressRepositoryImpl(
+                    database = db,
+                    progressDao = db.progressDao(),
+                    srsDao = db.srsDao(),
+                    vocabDao = db.vocabDao(),
+                    callMemoryDao = db.callMemoryDao(),
+                )
+                val prefsFlow = MutableStateFlow(UserPreferences())
+                val prefsRepo = object : UserPreferencesRepository {
+                    override fun observePreferences(): Flow<UserPreferences> = prefsFlow
+                    override suspend fun update(transform: (UserPreferences) -> UserPreferences) {
+                        prefsFlow.value = transform(prefsFlow.value)
+                    }
+                }
+                val stubPackRepo = object : ContentPackRepository {
+                    override fun observePacks(): Flow<List<ContentPack>> = MutableStateFlow(emptyList())
+                    override suspend fun installPack(packId: String) = Unit
+                    override suspend fun removePack(packId: String) = Unit
+                }
+                val backupRepo = JsonProgressBackupRepositoryImpl(
+                    database = db,
+                    curriculumDao = db.curriculumDao(),
+                    progressDao = db.progressDao(),
+                    srsDao = db.srsDao(),
+                    packDao = db.packDao(),
+                    callMemoryDao = db.callMemoryDao(),
+                    preferencesRepository = prefsRepo,
+                    contentPackRepository = stubPackRepo,
+                    json = prodJson,
+                )
+
+                listOf(10L, 11L, 12L, 14L).forEach { day ->
+                    progressRepo.recordLessonCompletion("u1_l_$day", "unit_1", 100, 20, day)
+                }
+                val afterGap = db.progressDao().getUserStatsOnce()
+                assertEquals(false, afterGap?.streakFreezeAvailable)
+                assertEquals("13", afterGap?.streakFreezeUsedEpochDaysCsv)
+                assertFalse(progressRepo.observeUserProgress().first().streakFreezeAvailable)
+
+                val exported = backupRepo.exportBackupJson()
+                progressRepo.resetAllProgress()
+                val afterReset = db.progressDao().getUserStatsOnce()
+                assertEquals(true, afterReset?.streakFreezeAvailable)
+                assertEquals("", afterReset?.streakFreezeUsedEpochDaysCsv)
+                assertTrue(progressRepo.observeUserProgress().first().streakFreezeAvailable)
+
+                backupRepo.importBackupJson(exported).getOrThrow()
+                val afterImport = db.progressDao().getUserStatsOnce()
+                assertEquals(false, afterImport?.streakFreezeAvailable)
+                assertEquals("13", afterImport?.streakFreezeUsedEpochDaysCsv)
+                assertFalse(progressRepo.observeUserProgress().first().streakFreezeAvailable)
+                assertEquals(false, prefsFlow.value.streakFreezeAvailable)
+                assertEquals(listOf(13L), prefsFlow.value.streakFreezeUsedEpochDays)
+                Log.i("DeutschPathDb", "MIGRATION_3_4 verified: v3 progress preserved & atomic freeze round-tripped")
             } finally {
                 db.close()
             }

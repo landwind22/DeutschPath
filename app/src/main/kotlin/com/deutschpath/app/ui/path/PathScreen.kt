@@ -102,6 +102,7 @@ import com.deutschpath.core.domain.repository.SrsRepository
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import com.deutschpath.core.domain.usecase.ComputeCefrEstimateUseCase
 import com.deutschpath.core.domain.usecase.ComputeDailyQuestsUseCase
+import com.deutschpath.core.model.CallPersona
 import com.deutschpath.core.model.CefrEstimate
 import com.deutschpath.core.model.DailyActivity
 import com.deutschpath.core.model.DailyQuest
@@ -598,7 +599,7 @@ private fun RoadmapColumn(
                                     )
                                     val freezeLabel = when {
                                         state.progress.streakFreezeProtected -> "Freeze Shielding"
-                                        state.preferences.streakFreezeAvailable -> "Freeze Ready"
+                                        state.progress.streakFreezeAvailable -> "Freeze Ready"
                                         else -> "Freeze ${state.progress.streakFreezeRechargeDays}/${StreakCalculator.FREEZE_RECHARGE_ACTIVE_DAYS}d"
                                     }
                                     Text(
@@ -615,7 +616,7 @@ private fun RoadmapColumn(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     Button(
-                                        onClick = { onStartCall("KLARA", null) },
+                                        onClick = { onStartCall(CallPersona.KLARA.name, null) },
                                         modifier = Modifier
                                             .weight(1f)
                                             .defaultMinSize(minHeight = 48.dp),
@@ -625,7 +626,7 @@ private fun RoadmapColumn(
                                         Text("Call Klara")
                                     }
                                     FilledTonalButton(
-                                        onClick = { onStartCall("BRUNO", null) },
+                                        onClick = { onStartCall(CallPersona.BRUNO.name, null) },
                                         modifier = Modifier
                                             .weight(1f)
                                             .defaultMinSize(minHeight = 48.dp),

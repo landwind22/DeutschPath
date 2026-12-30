@@ -127,24 +127,41 @@ class RuleBasedGermanTutorTest {
                 "Ich komme, obwohl ihr kommen könntet.",
                 "Wir gehen, weil ihr arbeiten müsstet.",
                 "Ich freue mich, weil ihr gehen dürftet.",
-                "Ich weiß, dass ihr essen mögt.",
+                "Ich weiß, dass ihr arbeiten mögt.",
+                "ICH BIN müde.",
+                "Ich lerne, WEIL ich essen KÖNNTE.",
+                "Ich freue mich, weil wir essen gehen.",
+                "Ich bleibe, weil er arbeiten geht.",
             )
             validClauses.forEach { sentence ->
                 val result = tutor.correctSentence(sentence)
                 assertTrue("Expected valid clause for '$sentence', got ${result.issues}", result.isCorrect)
             }
+            val badSein = tutor.correctSentence("ICH IST müde.")
+            assertFalse(badSein.isCorrect)
+            assertTrue("Expected sein rule for ICH IST, got ${badSein.issues}", badSein.issues.any { it.rule.contains("sein") })
+
+            val badNeg = tutor.correctSentence("Ich habe NICHT EIN Auto.")
+            assertFalse(badNeg.isCorrect)
+            assertTrue("Expected kein fix for NICHT EIN, got ${badNeg.corrected}", badNeg.corrected.contains("kein"))
+
             val invalidClauses = listOf(
                 "Ich lerne, weil ich bin müde.",
+                "Ich lerne, WEIL ICH BIN müde.",
+                "Ich lerne, WEIL ich KÖNNTE essen.",
                 "Ich lerne, weil ich könnte essen.",
                 "Ich bleibe, weil ich müsste arbeiten.",
                 "Es wäre toll, wenn ihr würdet kommen.",
                 "Ich weiß, dass ihr werdet arbeiten.",
+                "Ich freue mich, weil ich gehe essen.",
             )
             invalidClauses.forEach { sentence ->
                 val result = tutor.correctSentence(sentence)
                 assertFalse("Expected invalid Nebensatz for '$sentence'", result.isCorrect)
                 assertTrue("Expected Nebensatz rule for '$sentence', got ${result.issues}", result.issues.any { it.rule.contains("Nebensatz") })
             }
+            val motionRewrite = tutor.correctSentence("Ich freue mich, weil ich gehe essen.")
+            assertTrue("Expected 'weil ich essen gehe', got ${motionRewrite.corrected}", motionRewrite.corrected.contains("weil ich essen gehe"))
         } finally {
             Locale.setDefault(originalLocale)
         }

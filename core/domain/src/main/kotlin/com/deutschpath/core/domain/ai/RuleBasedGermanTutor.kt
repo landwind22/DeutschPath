@@ -275,6 +275,42 @@ class RuleBasedGermanTutor {
     private val dativePreps = setOf("mit", "bei", "nach", "seit", "von", "zu", "aus")
     private val subjectPronouns = setOf("ich", "du", "er", "sie", "es", "wir", "ihr")
     private val wordRegex = Regex("[\\p{L}]+")
+    private val clauseAuxiliaryAndModalVerbs = setOf(
+        "bin", "bist", "ist", "sind", "seid",
+        "habe", "hast", "hat", "haben", "habt",
+        "kann", "kannst", "können", "könnt",
+        "muss", "musst", "müssen", "müsst",
+        "will", "willst", "wollen", "wollt",
+        "darf", "darfst", "dürfen", "dürft",
+        "soll", "sollst", "sollen", "sollt",
+        "mag", "magst", "mögen", "mögt",
+        "möchte", "möchtest", "möchten", "möchtet",
+        "wollte", "wolltest", "wollten", "wolltet",
+        "konnte", "konntest", "konnten", "konntet",
+        "sollte", "solltest", "sollten", "solltet",
+        "musste", "musstest", "mussten", "musstet",
+        "durfte", "durftest", "durften", "durftet",
+        "mochte", "mochtest", "mochten", "mochtet",
+        "könnte", "könntest", "könnten", "könntet",
+        "müsste", "müsstest", "müssten", "müsstet",
+        "dürfte", "dürftest", "dürften", "dürftet",
+        "würde", "würdest", "würden", "würdet",
+        "hätte", "hättest", "hätten", "hättet",
+        "wäre", "wärest", "wärst", "wären", "wäret", "wärt",
+        "wurde", "wurdest", "wurden", "wurdet",
+        "werde", "wirst", "wird", "werden", "werdet",
+    )
+    private val clauseLexicalInfinitives = setOf("gehen", "kommen", "arbeiten", "lernen", "essen", "trinken")
+    private val clauseMotionFiniteVerbs = setOf("gehe", "gehst", "geht", "gehen", "komme", "kommst", "kommt", "kommen")
+    private val clauseLexicalVerbs = clauseMotionFiniteVerbs + setOf(
+        "arbeite", "arbeitest", "arbeitet", "arbeiten",
+        "lerne", "lernst", "lernt", "lernen",
+        "esse", "isst", "essen",
+        "trinke", "trinkst", "trinkt", "trinken",
+    )
+    private val weilClauseRegex = Regex(
+        "(?iu)\\b(weil|dass|obwohl|wenn)\\s+(ich|du|er|sie|es|wir|ihr|Sie)\\s+(${(clauseAuxiliaryAndModalVerbs + clauseLexicalVerbs).joinToString("|")})\\s+([^.,!?]+)",
+    )
 
     fun correctSentence(input: String): TutorCorrectionResult {
         val trimmed = input.trim()
@@ -321,7 +357,7 @@ class RuleBasedGermanTutor {
     private fun fixNegation(input: String, issues: MutableList<GrammarIssue>): String {
         val regex = Regex("\\bnicht\\s+(einen|eine|ein)\\b", RegexOption.IGNORE_CASE)
         val match = regex.find(input) ?: return input
-        val replacement = "k${match.groupValues[1].lowercase()}"
+        val replacement = "k${match.groupValues[1].lowercase(Locale.ROOT)}"
         issues += GrammarIssue(
             span = match.value,
             rule = "Negation (kein vs nicht)",
@@ -336,8 +372,8 @@ class RuleBasedGermanTutor {
         val words = wordRegex.findAll(corrected).toList()
         for (idx in 0 until words.size - 1) {
             val subject = words[idx].value
-            val subjectKey = if (subject == "Sie") "Sie" else subject.lowercase()
-            val verb = words[idx + 1].value.lowercase()
+            val subjectKey = if (subject == "Sie") "Sie" else subject.lowercase(Locale.ROOT)
+            val verb = words[idx + 1].value.lowercase(Locale.ROOT)
 
             val expectedSein = seinForms[subjectKey]
             if (expectedSein != null && verb in seinForms.values && verb != expectedSein && !(subjectKey == "sie" && verb == "sind")) {
@@ -368,9 +404,9 @@ class RuleBasedGermanTutor {
         var corrected = input
         val tokens = wordRegex.findAll(corrected).toList()
         for (idx in 0 until tokens.size - 2) {
-            val verb = tokens[idx].value.lowercase()
-            val article = tokens[idx + 1].value.lowercase()
-            val nounLower = tokens[idx + 2].value.lowercase()
+            val verb = tokens[idx].value.lowercase(Locale.ROOT)
+            val article = tokens[idx + 1].value.lowercase(Locale.ROOT)
+            val nounLower = tokens[idx + 2].value.lowercase(Locale.ROOT)
             val gender = knownNounGenders[nounLower]
             if (verb in accusativeVerbs && gender == GrammaticalGender.DER && (article == "der" || article == "ein" || article == "kein")) {
                 val fixedArticle = when (article) {
@@ -398,11 +434,11 @@ class RuleBasedGermanTutor {
         var corrected = input
         val tokens = wordRegex.findAll(corrected).toList()
         for (idx in 0 until tokens.size - 1) {
-            val prevWord = tokens.getOrNull(idx - 1)?.value?.lowercase()
+            val prevWord = tokens.getOrNull(idx - 1)?.value?.lowercase(Locale.ROOT)
             if (prevWord in accusativeVerbs || prevWord in dativePreps || prevWord in accusativePreps) continue
-            val article = tokens[idx].value.lowercase()
+            val article = tokens[idx].value.lowercase(Locale.ROOT)
             val noun = tokens[idx + 1].value
-            val gender = knownNounGenders[noun.lowercase()] ?: continue
+            val gender = knownNounGenders[noun.lowercase(Locale.ROOT)] ?: continue
             val capitalizedNoun = noun.replaceFirstChar { it.uppercaseChar() }
             if (article in setOf("der", "die", "das") && article != gender.article) {
                 issues += GrammarIssue(
@@ -420,7 +456,7 @@ class RuleBasedGermanTutor {
                     span = "${tokens[idx].value} $noun",
                     rule = "Indefinite article gender",
                     suggestion = "ein $capitalizedNoun",
-                    explanation = "Use 'ein' (not 'eine') with ${gender.label.lowercase()} nouns like '$capitalizedNoun'.",
+                    explanation = "Use 'ein' (not 'eine') with ${gender.label.lowercase(Locale.ROOT)} nouns like '$capitalizedNoun'.",
                 )
                 corrected = corrected.replace(
                     Regex("\\b${Regex.escape(tokens[idx].value)}\\s+${Regex.escape(noun)}\\b"),
@@ -446,7 +482,7 @@ class RuleBasedGermanTutor {
         var corrected = input
         wordRegex.findAll(corrected).toList().forEach { match ->
             val token = match.value
-            val lower = token.lowercase()
+            val lower = token.lowercase(Locale.ROOT)
             if (lower in knownNounGenders && token.first().isLowerCase() && !(lower == "morgen" && match.range.first == 0)) {
                 val capitalized = token.replaceFirstChar { it.uppercaseChar() }
                 issues += GrammarIssue(
@@ -464,8 +500,8 @@ class RuleBasedGermanTutor {
     private fun fixV2WordOrder(input: String, issues: MutableList<GrammarIssue>): String {
         val tokens = wordRegex.findAll(input).toList()
         if (tokens.size < 3) return input
-        val first = tokens[0].value.lowercase()
-        val second = tokens[1].value.lowercase()
+        val first = tokens[0].value.lowercase(Locale.ROOT)
+        val second = tokens[1].value.lowercase(Locale.ROOT)
         val third = tokens[2].value
         if (first !in frontedAdverbs || second !in subjectPronouns) return input
         issues += GrammarIssue(
@@ -484,10 +520,10 @@ class RuleBasedGermanTutor {
         var corrected = input
         val tokens = wordRegex.findAll(corrected).toList()
         for (idx in 0 until tokens.size - 2) {
-            val prep = tokens[idx].value.lowercase()
+            val prep = tokens[idx].value.lowercase(Locale.ROOT)
             if (prep !in dativePreps) continue
-            val article = tokens[idx + 1].value.lowercase()
-            val nounLower = tokens[idx + 2].value.lowercase()
+            val article = tokens[idx + 1].value.lowercase(Locale.ROOT)
+            val nounLower = tokens[idx + 2].value.lowercase(Locale.ROOT)
             val gender = knownNounGenders[nounLower] ?: continue
             val expectedArticle = resolvePrepositionArticle(article, gender, isDative = true) ?: continue
             if (article != expectedArticle) {
@@ -543,7 +579,7 @@ class RuleBasedGermanTutor {
         val tempMatches = Regex("\\bich\\s+bin\\s+(heiß|kalt)\\b", RegexOption.IGNORE_CASE)
             .findAll(corrected).toList().asReversed()
         for (match in tempMatches) {
-            val adj = match.groupValues[1].lowercase()
+            val adj = match.groupValues[1].lowercase(Locale.ROOT)
             val startsSentence = isSentenceStart(corrected, match.range.first)
             val replacement = if (startsSentence) "Mir ist $adj" else "mir ist $adj"
             issues += GrammarIssue(
@@ -580,10 +616,10 @@ class RuleBasedGermanTutor {
         var corrected = input
         val tokens = wordRegex.findAll(corrected).toList()
         for (idx in 0 until tokens.size - 2) {
-            val prep = tokens[idx].value.lowercase()
+            val prep = tokens[idx].value.lowercase(Locale.ROOT)
             if (prep !in accusativePreps) continue
-            val article = tokens[idx + 1].value.lowercase()
-            val nounLower = tokens[idx + 2].value.lowercase()
+            val article = tokens[idx + 1].value.lowercase(Locale.ROOT)
+            val nounLower = tokens[idx + 2].value.lowercase(Locale.ROOT)
             val gender = knownNounGenders[nounLower] ?: continue
             val expectedArticle = resolvePrepositionArticle(article, gender, isDative = false) ?: continue
             if (article != expectedArticle) {
@@ -604,39 +640,15 @@ class RuleBasedGermanTutor {
     }
 
     private fun checkWeilVerbPosition(input: String, issues: MutableList<GrammarIssue>): String {
-        val clauseRegex = Regex("\\b(weil|dass|obwohl|wenn)\\s+(ich|du|er|sie|es|wir|ihr|Sie)\\s+(bin|bist|ist|sind|seid|habe|hast|hat|haben|habt|kann|kannst|können|könnt|muss|musst|müssen|müsst|will|willst|wollen|wollt|darf|darfst|dürfen|dürft|soll|sollst|sollen|sollt|mag|magst|mögen|mögt|möchte|möchtest|möchten|möchtet|wollte|wolltest|wollten|wolltet|konnte|konntest|konnten|konntet|sollte|solltest|sollten|solltet|musste|musstest|mussten|musstet|durfte|durftest|durften|durftet|mochte|mochtest|mochten|mochtet|könnte|könntest|könnten|könntet|müsste|müsstest|müssten|müsstet|dürfte|dürftest|dürften|dürftet|würde|würdest|würden|würdet|hätte|hättest|hätten|hättet|wäre|wärest|wärst|wären|wäret|wärt|wurde|wurdest|wurden|wurdet|werde|wirst|wird|werden|werdet|gehe|gehst|geht|gehen|komme|kommst|kommt|kommen|arbeite|arbeitest|arbeitet|arbeiten|lerne|lernst|lernt|lernen|esse|isst|essen|trinke|trinkst|trinkt|trinken)\\s+([^.,!?]+)", RegexOption.IGNORE_CASE)
-        val match = clauseRegex.find(input) ?: return input
+        val match = weilClauseRegex.find(input) ?: return input
         val conj = match.groupValues[1].lowercase(Locale.ROOT)
         val subject = match.groupValues[2]
         val verb = match.groupValues[3]
+        val verbLower = verb.lowercase(Locale.ROOT)
         val rest = match.groupValues[4].trim()
         val lastToken = rest.substringAfterLast(' ').lowercase(Locale.ROOT)
-        val trailingVerbs = setOf(
-            "bin", "bist", "ist", "sind", "seid",
-            "habe", "hast", "hat", "haben", "habt",
-            "kann", "kannst", "können", "könnt",
-            "muss", "musst", "müssen", "müsst",
-            "will", "willst", "wollen", "wollt",
-            "darf", "darfst", "dürfen", "dürft",
-            "soll", "sollst", "sollen", "sollt",
-            "mag", "magst", "mögen", "mögt",
-            "möchte", "möchtest", "möchten", "möchtet",
-            "wollte", "wolltest", "wollten", "wolltet",
-            "konnte", "konntest", "konnten", "konntet",
-            "sollte", "solltest", "sollten", "solltet",
-            "musste", "musstest", "mussten", "musstet",
-            "durfte", "durftest", "durften", "durftet",
-            "mochte", "mochtest", "mochten", "mochtet",
-            "könnte", "könntest", "könnten", "könntet",
-            "müsste", "müsstest", "müssten", "müsstet",
-            "dürfte", "dürftest", "dürften", "dürftet",
-            "würde", "würdest", "würden", "würdet",
-            "hätte", "hättest", "hätten", "hättet",
-            "wäre", "wärest", "wärst", "wären", "wäret", "wärt",
-            "wurde", "wurdest", "wurden", "wurdet",
-            "werde", "wirst", "wird", "werden", "werdet",
-        )
-        if (lastToken in trailingVerbs) return input
+        if (lastToken in clauseAuxiliaryAndModalVerbs) return input
+        if (verbLower in clauseLexicalInfinitives && lastToken in clauseMotionFiniteVerbs) return input
         val rewritten = "${match.groupValues[1]} $subject $rest $verb"
         issues += GrammarIssue(
             span = match.value.trim(),
@@ -960,7 +972,7 @@ class RuleBasedGermanTutor {
         turnCount: Int,
     ): RoleplayMessage {
         val correction = correctSentence(userText)
-        val lower = userText.lowercase()
+        val lower = userText.lowercase(Locale.ROOT)
 
         val (replyDe, replyEn) = when (scenario.id) {
             "cafe_order" -> when {
