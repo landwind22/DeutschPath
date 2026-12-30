@@ -1,5 +1,6 @@
 package com.deutschpath.core.domain.speech
 
+import com.deutschpath.core.model.SpokenWordTimestamp
 import com.deutschpath.core.model.WordMatchStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -38,5 +39,16 @@ class GermanPronunciationScorerTest {
             "zwölf strasse",
             GermanTextNormalizer.normalizeForComparison("12 Straße!"),
         )
+    }
+
+    @Test
+    fun `word timestamps propagate into pronunciation result`() {
+        val timestamps = listOf(
+            SpokenWordTimestamp("Guten", 0.12, 0.45),
+            SpokenWordTimestamp("Tag", 0.50, 0.88),
+        )
+        val result = scorer.score("Guten Tag", "guten tag", wordTimestamps = timestamps)
+        assertEquals(100, result.score)
+        assertEquals(timestamps, result.wordTimestamps)
     }
 }

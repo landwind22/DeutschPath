@@ -11,6 +11,7 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.deutschpath.core.ai.ModelMemoryGovernor
 import com.deutschpath.core.data.packs.DatabaseSeeder
+import com.deutschpath.core.domain.repository.SpeechRecognizerEngine
 import com.deutschpath.core.domain.repository.StudyReminderScheduler
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import dagger.hilt.android.HiltAndroidApp
@@ -39,6 +40,9 @@ class DeutschPathApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var studyReminderScheduler: StudyReminderScheduler
+
+    @Inject
+    lateinit var speechRecognizerEngine: SpeechRecognizerEngine
 
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -103,5 +107,8 @@ class DeutschPathApplication : Application(), Configuration.Provider {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         modelMemoryGovernor.onTrimMemory(level)
+        if (level >= ModelMemoryGovernor.TRIM_MEMORY_UNLOAD_THRESHOLD) {
+            speechRecognizerEngine.unloadLocalModel()
+        }
     }
 }

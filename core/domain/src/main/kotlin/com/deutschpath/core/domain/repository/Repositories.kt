@@ -184,6 +184,8 @@ interface SpeechRecognizerEngine {
     fun startListening()
     fun stopListening()
     fun reset()
+    fun refreshAvailability() = Unit
+    fun unloadLocalModel() = Unit
     fun release()
 }
 
@@ -193,6 +195,7 @@ interface LocalAudioShadowRecorder {
     val hasRecording: StateFlow<Boolean>
     fun startRecording(): Boolean
     fun stopRecording()
+    fun ingestExternalPcm16k(pcmBytes: ByteArray): Boolean = false
     fun playLastRecording(onComplete: () -> Unit = {})
     fun stopPlayback()
     fun release()

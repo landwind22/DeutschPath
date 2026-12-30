@@ -54,47 +54,23 @@ class LocalPcmAudioRecorder @Inject constructor(
 
     init {
         scope.launch {
-            context.cacheDir
-                .listFiles { _, name -> name.startsWith(SHADOW_FILE_PREFIX) && name.endsWith(".wav") }
-                ?.forEach { file -> runCatching { file.delete() } }
+            synchronized(lifecycleLock) {
+                if (sessionSeq.get() != 0L) return@launch
+                context.cacheDir
+                    .listFiles { _, name -> name.startsWith(SHADOW_FILE_PREFIX) && name.endsWith(".wav") }
+                    ?.forEach { file -> runCatching { file.delete() } }
+            }
         }
     }
 
     override fun startRecording(): Boolean {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            return false
-        }
         stopPlayback()
         synchronized(lifecycleLock) {
             if (recording.get()) {
                 stopRecordingLocked()
             }
-            val minBuf = AudioRecord.getMinBufferSize(
-                SAMPLE_RATE,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-            ).coerceAtLeast(3200)
-
-            val recorder = try {
-                AudioRecord(
-                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                    SAMPLE_RATE,
-                    AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                    minBuf,
-                )
-            } catch (_: SecurityException) {
-                return false
-            } catch (_: IllegalArgumentException) {
-                return false
-            }
-
-            if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-                recorder.release()
-                return false
-            }
+            val (recorder, minBuf) = openPcm16kAudioRecord(context, minBufferFloorBytes = 3200)
+                ?: return false
 
             val sessionId = sessionSeq.incrementAndGet()
             val sessionFile = File(context.cacheDir, "$SHADOW_FILE_PREFIX$sessionId.wav")
@@ -120,17 +96,9 @@ class LocalPcmAudioRecorder @Inject constructor(
                                 val remainingCap = (MAX_PCM_BYTES - totalPcmBytes).toInt()
                                 val samplesToWrite = minOf(read, remainingCap / 2)
                                 if (samplesToWrite <= 0) break
-                                var sumSq = 0.0
-                                val byteBuf = ByteArray(samplesToWrite * 2)
-                                for (i in 0 until samplesToWrite) {
-                                    val s = buffer[i]
-                                    sumSq += s.toDouble() * s.toDouble()
-                                    byteBuf[i * 2] = (s.toInt() and 0xff).toByte()
-                                    byteBuf[i * 2 + 1] = ((s.toInt() shr 8) and 0xff).toByte()
-                                }
+                                val (byteBuf, rms) = packPcm16LeAndRms(buffer, samplesToWrite)
                                 out.write(byteBuf)
                                 totalPcmBytes += byteBuf.size
-                                val rms = sqrt(sumSq / samplesToWrite) / 32768.0
                                 if (sessionSeq.get() == sessionId) {
                                     _rmsLevel.value = (rms * 4.5).toFloat().coerceIn(0f, 1f)
                                 }
@@ -141,13 +109,17 @@ class LocalPcmAudioRecorder @Inject constructor(
                     }
                     if (totalPcmBytes > 0L && sessionSeq.get() == sessionId) {
                         writeWavHeader(sessionFile, totalPcmBytes, SAMPLE_RATE, 1, 16)
-                        val oldFile = synchronized(lifecycleLock) {
-                            latestCompletedFile.also { latestCompletedFile = sessionFile }
+                        val committed = synchronized(lifecycleLock) {
+                            if (sessionSeq.get() == sessionId) {
+                                commitCompletedFileLocked(sessionFile)
+                                true
+                            } else {
+                                false
+                            }
                         }
-                        if (oldFile != null && oldFile != sessionFile) {
-                            runCatching { oldFile.delete() }
+                        if (!committed) {
+                            runCatching { sessionFile.delete() }
                         }
-                        _hasRecording.value = true
                     } else {
                         runCatching { sessionFile.delete() }
                         if (sessionSeq.get() == sessionId) {
@@ -182,6 +154,39 @@ class LocalPcmAudioRecorder @Inject constructor(
         synchronized(lifecycleLock) {
             stopRecordingLocked()
         }
+    }
+
+    override fun ingestExternalPcm16k(pcmBytes: ByteArray): Boolean {
+        if (pcmBytes.isEmpty() || pcmBytes.size > MAX_PCM_BYTES || pcmBytes.size % 2 != 0) {
+            return false
+        }
+        stopPlayback()
+        synchronized(lifecycleLock) {
+            if (recording.get()) {
+                stopRecordingLocked()
+            }
+            val sessionId = sessionSeq.incrementAndGet()
+            val sessionFile = File(context.cacheDir, "$SHADOW_FILE_PREFIX$sessionId.wav")
+            return try {
+                FileOutputStream(sessionFile).use { out ->
+                    out.write(buildWavHeader(pcmBytes.size.toLong(), SAMPLE_RATE, 1, 16))
+                    out.write(pcmBytes)
+                }
+                commitCompletedFileLocked(sessionFile)
+                true
+            } catch (_: Exception) {
+                runCatching { sessionFile.delete() }
+                false
+            }
+        }
+    }
+
+    private fun commitCompletedFileLocked(sessionFile: File) {
+        val oldFile = latestCompletedFile.also { latestCompletedFile = sessionFile }
+        if (oldFile != null && oldFile != sessionFile) {
+            runCatching { oldFile.delete() }
+        }
+        _hasRecording.value = true
     }
 
     private fun stopRecordingLocked() {
@@ -277,6 +282,59 @@ class LocalPcmAudioRecorder @Inject constructor(
         const val MAX_RECORD_SECONDS = 60L
         const val MAX_PCM_BYTES = SAMPLE_RATE.toLong() * 2L * MAX_RECORD_SECONDS
     }
+}
+
+internal fun openPcm16kAudioRecord(
+    context: Context,
+    minBufferFloorBytes: Int,
+): Pair<AudioRecord, Int>? {
+    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO)
+        != PackageManager.PERMISSION_GRANTED
+    ) {
+        return null
+    }
+    val minBuf = AudioRecord.getMinBufferSize(
+        16_000,
+        AudioFormat.CHANNEL_IN_MONO,
+        AudioFormat.ENCODING_PCM_16BIT,
+    ).coerceAtLeast(minBufferFloorBytes)
+    val recorder = try {
+        AudioRecord(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            16_000,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+            minBuf,
+        )
+    } catch (_: SecurityException) {
+        return null
+    } catch (_: IllegalArgumentException) {
+        return null
+    }
+    if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+        recorder.release()
+        return null
+    }
+    return recorder to minBuf
+}
+
+internal fun packPcm16LeAndRms(
+    samples: ShortArray,
+    count: Int,
+    floatOut: FloatArray? = null,
+): Pair<ByteArray, Double> {
+    val byteBuf = ByteArray(count * 2)
+    var sumSq = 0.0
+    for (i in 0 until count) {
+        val s = samples[i]
+        sumSq += s.toDouble() * s.toDouble()
+        if (floatOut != null) {
+            floatOut[i] = s / 32768.0f
+        }
+        byteBuf[i * 2] = (s.toInt() and 0xff).toByte()
+        byteBuf[i * 2 + 1] = ((s.toInt() shr 8) and 0xff).toByte()
+    }
+    return byteBuf to (sqrt(sumSq / count) / 32768.0)
 }
 
 internal fun buildWavHeader(

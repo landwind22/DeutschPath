@@ -6,9 +6,12 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer as AndroidSpeechRecognizer
+import android.util.Log
+import com.deutschpath.core.domain.repository.LocalAudioShadowRecorder
 import com.deutschpath.core.domain.repository.SpeechRecognizerEngine
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import com.deutschpath.core.domain.repository.currentOrDefault
+import com.deutschpath.core.model.LocalSttModelPaths
 import com.deutschpath.core.model.SttEnginePreference
 import com.deutschpath.core.model.SttState
 import com.google.mlkit.genai.common.FeatureStatus
@@ -19,6 +22,7 @@ import com.google.mlkit.genai.speechrecognition.SpeechRecognizerOptions
 import com.google.mlkit.genai.speechrecognition.SpeechRecognizerRequest
 import com.google.mlkit.genai.speechrecognition.SpeechRecognizerResponse
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
@@ -41,6 +45,7 @@ import kotlinx.coroutines.withContext
 
 internal interface MlKitSttBackend {
     suspend fun isAvailable(): Boolean
+    fun resolvedEngineName(): String = "ML Kit GenAI STT (de-DE)"
     suspend fun startListening(onState: (SttState) -> Unit): Boolean
     suspend fun stopListening()
     fun release()
@@ -52,9 +57,22 @@ internal interface SystemSttBackend {
     fun release()
 }
 
+internal suspend fun probeMlKitMode(
+    tryMode: suspend (Int) -> Boolean,
+): Int? {
+    if (tryMode(SpeechRecognizerOptions.Mode.MODE_ADVANCED)) {
+        return SpeechRecognizerOptions.Mode.MODE_ADVANCED
+    }
+    if (tryMode(SpeechRecognizerOptions.Mode.MODE_BASIC)) {
+        return SpeechRecognizerOptions.Mode.MODE_BASIC
+    }
+    return null
+}
+
 @Singleton
 class SpeechRecognizerEngineImpl internal constructor(
     private val preferencesRepository: UserPreferencesRepository,
+    private val tinyAsrAdapter: TinyAsrSttBackend,
     private val mlKitAdapter: MlKitSttBackend,
     private val androidAdapter: SystemSttBackend,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
@@ -65,10 +83,18 @@ class SpeechRecognizerEngineImpl internal constructor(
     constructor(
         @ApplicationContext context: Context,
         preferencesRepository: UserPreferencesRepository,
+        shadowRecorder: LocalAudioShadowRecorder,
     ) : this(
         preferencesRepository = preferencesRepository,
+        tinyAsrAdapter = TinyAsrSttAdapter(
+            modelStore = TinyAsrModelStore(File(context.applicationContext.filesDir, LocalSttModelPaths.MODELS_ROOT_DIR)),
+            runtime = JniTinyAsrNativeRuntime(),
+            audioCapture = AndroidTinyAsrAudioCapture(context.applicationContext),
+            shadowRecorder = shadowRecorder,
+            onWarning = { message, error -> Log.w("TinyAsr", message, error) },
+        ),
         mlKitAdapter = MlKitGenAiSttAdapter(),
-        androidAdapter = AndroidOfflineSttAdapter(context),
+        androidAdapter = AndroidOfflineSttAdapter(context.applicationContext),
     )
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
@@ -77,20 +103,73 @@ class SpeechRecognizerEngineImpl internal constructor(
     private val _state = MutableStateFlow<SttState>(SttState.Idle)
     override val state: StateFlow<SttState> = _state.asStateFlow()
 
-    private val _activeEngineName = MutableStateFlow("Android Offline STT (de-DE)")
+    private val _activeEngineName = MutableStateFlow(ANDROID_ENGINE_NAME)
     override val activeEngineName: StateFlow<String> = _activeEngineName.asStateFlow()
 
     private val sessionSeq = AtomicLong(0L)
+    private val activeTinyAsrSessionSeq = AtomicLong(0L)
+    private val availabilitySeq = AtomicLong(0L)
     private val sessionMutex = Mutex()
     private val jobLock = Any()
     private var listenJob: Job? = null
+    private var availabilityJob: Job? = null
 
     init {
-        scope.launch {
-            if (mlKitAdapter.isAvailable()) {
-                _activeEngineName.value = "ML Kit GenAI STT (de-DE)"
+        refreshAvailability()
+    }
+
+    override fun refreshAvailability() {
+        val mySeq = availabilitySeq.incrementAndGet()
+        val prevJob = synchronized(jobLock) {
+            availabilityJob.also { availabilityJob = null }
+        }
+        prevJob?.cancel()
+        val job = scope.launch {
+            val preference = preferencesRepository.currentOrDefault().sttEnginePreference
+            val resolved = resolvePreferredEngineName(preference)
+            if (availabilitySeq.get() == mySeq) {
+                _activeEngineName.value = resolved
             }
         }
+        synchronized(jobLock) {
+            if (availabilitySeq.get() == mySeq) {
+                availabilityJob = job
+            } else {
+                job.cancel()
+            }
+        }
+    }
+
+    override fun unloadLocalModel() {
+        val activeTinySession = activeTinyAsrSessionSeq.get()
+        val nextSeq = activeTinySession + 1L
+        if (activeTinySession != 0L && sessionSeq.compareAndSet(activeTinySession, nextSeq)) {
+            activeTinyAsrSessionSeq.compareAndSet(activeTinySession, 0L)
+            val prevJob = synchronized(jobLock) {
+                if (sessionSeq.get() == nextSeq) {
+                    listenJob.also { listenJob = null }
+                } else {
+                    null
+                }
+            }
+            prevJob?.cancel()
+            if (sessionSeq.get() == nextSeq && _state.value is SttState.Listening) {
+                _state.value = SttState.Error("Local speech model unloaded. Tap the mic to retry.")
+            }
+        }
+        tinyAsrAdapter.unloadModel()
+        refreshAvailability()
+    }
+
+    private suspend fun resolvePreferredEngineName(preference: SttEnginePreference): String = when (preference) {
+        SttEnginePreference.AUTO, SttEnginePreference.TINY_ASR -> when {
+            tinyAsrAdapter.isAvailable() -> TinyAsrSttAdapter.ENGINE_NAME
+            mlKitAdapter.isAvailable() -> mlKitAdapter.resolvedEngineName()
+            else -> ANDROID_ENGINE_NAME
+        }
+        SttEnginePreference.MLKIT_GENAI ->
+            if (mlKitAdapter.isAvailable()) mlKitAdapter.resolvedEngineName() else ANDROID_ENGINE_NAME
+        SttEnginePreference.ANDROID_OFFLINE -> ANDROID_ENGINE_NAME
     }
 
     override fun startListening() {
@@ -106,21 +185,33 @@ class SpeechRecognizerEngineImpl internal constructor(
         }
         val job = scope.launch {
             prevJob?.cancelAndJoin()
-            sessionMutex.withLock {
-                mlKitAdapter.stopListening()
-                withContext(mainDispatcher) { androidAdapter.stopListening() }
-                if (sessionSeq.get() != mySession) return@launch
-            }
+            stopAllAdaptersLocked()
+            if (sessionSeq.get() != mySession) return@launch
             val preference = preferencesRepository.currentOrDefault().sttEnginePreference
+            if (sessionSeq.get() != mySession) return@launch
+            if ((preference == SttEnginePreference.AUTO || preference == SttEnginePreference.TINY_ASR) &&
+                tinyAsrAdapter.isAvailable()
+            ) {
+                if (sessionSeq.get() != mySession) return@launch
+                _activeEngineName.value = TinyAsrSttAdapter.ENGINE_NAME
+                activeTinyAsrSessionSeq.set(mySession)
+                val succeeded = try {
+                    if (sessionSeq.get() != mySession) return@launch
+                    tinyAsrAdapter.startListening(emitState)
+                } finally {
+                    activeTinyAsrSessionSeq.compareAndSet(mySession, 0L)
+                }
+                if (succeeded) return@launch
+            }
             if (sessionSeq.get() != mySession) return@launch
             if (preference != SttEnginePreference.ANDROID_OFFLINE && mlKitAdapter.isAvailable()) {
                 if (sessionSeq.get() != mySession) return@launch
-                _activeEngineName.value = "ML Kit GenAI STT (de-DE)"
+                _activeEngineName.value = mlKitAdapter.resolvedEngineName()
                 val succeeded = mlKitAdapter.startListening(emitState)
                 if (succeeded) return@launch
             }
             if (sessionSeq.get() != mySession) return@launch
-            _activeEngineName.value = "Android Offline STT (de-DE)"
+            _activeEngineName.value = ANDROID_ENGINE_NAME
             withContext(mainDispatcher) {
                 if (sessionSeq.get() == mySession) {
                     androidAdapter.startListening(emitState)
@@ -146,10 +237,15 @@ class SpeechRecognizerEngineImpl internal constructor(
             _state.value = SttState.Idle
         }
         scope.launch {
-            sessionMutex.withLock {
-                mlKitAdapter.stopListening()
-                withContext(mainDispatcher) { androidAdapter.stopListening() }
-            }
+            stopAllAdaptersLocked()
+        }
+    }
+
+    private suspend fun stopAllAdaptersLocked() {
+        sessionMutex.withLock {
+            tinyAsrAdapter.stopListening()
+            mlKitAdapter.stopListening()
+            withContext(mainDispatcher) { androidAdapter.stopListening() }
         }
     }
 
@@ -160,8 +256,13 @@ class SpeechRecognizerEngineImpl internal constructor(
 
     override fun release() {
         stopListening()
+        tinyAsrAdapter.release()
         mlKitAdapter.release()
         mainScope.launch { androidAdapter.release() }
+    }
+
+    private companion object {
+        const val ANDROID_ENGINE_NAME = "Android Offline STT (de-DE)"
     }
 }
 
@@ -173,10 +274,22 @@ private class MlKitGenAiSttAdapter : MlKitSttBackend {
     private var recognizer: SpeechRecognizer? = null
 
     @Volatile
+    private var activeMode: Int? = null
+
+    @Volatile
     private var lastUnavailableAtMs: Long = 0L
 
     @Volatile
     private var released: Boolean = false
+
+    private fun engineLabel(): String =
+        if (activeMode == SpeechRecognizerOptions.Mode.MODE_BASIC) {
+            "ML Kit GenAI STT · Basic"
+        } else {
+            "ML Kit GenAI STT"
+        }
+
+    override fun resolvedEngineName(): String = "${engineLabel()} (de-DE)"
 
     override suspend fun isAvailable(): Boolean = initMutex.withLock {
         if (released) return@withLock false
@@ -185,32 +298,48 @@ private class MlKitGenAiSttAdapter : MlKitSttBackend {
         if (lastUnavailableAtMs != 0L && (now - lastUnavailableAtMs) < UNAVAILABLE_COOLDOWN_MS) {
             return@withLock false
         }
-        val result = try {
-            val options = SpeechRecognizerOptions.Builder().apply {
-                executor = this@MlKitGenAiSttAdapter.executor
-                locale = Locale.GERMANY
-                preferredMode = SpeechRecognizerOptions.Mode.MODE_ADVANCED
-            }.build()
-            val client = SpeechRecognition.getClient(options)
-            val status = client.checkStatus()
-            if (status == FeatureStatus.AVAILABLE && !released) {
-                recognizer = client
-                true
-            } else {
-                client.close()
+        val selectedMode = probeMlKitMode { mode ->
+            if (released) return@probeMlKitMode false
+            var client: SpeechRecognizer? = null
+            var assigned = false
+            try {
+                val options = SpeechRecognizerOptions.Builder().apply {
+                    executor = this@MlKitGenAiSttAdapter.executor
+                    locale = Locale.GERMANY
+                    preferredMode = mode
+                }.build()
+                client = SpeechRecognition.getClient(options)
+                val status = client.checkStatus()
+                if (status == FeatureStatus.AVAILABLE && !released) {
+                    recognizer = client
+                    activeMode = mode
+                    assigned = true
+                    true
+                } else {
+                    false
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w("MlKitStt", "ML Kit STT availability probe failed for mode $mode", e)
                 false
+            } catch (e: LinkageError) {
+                Log.w("MlKitStt", "ML Kit STT class unavailable for mode $mode", e)
+                false
+            } finally {
+                if (!assigned) {
+                    runCatching { client?.close() }
+                }
             }
-        } catch (ce: CancellationException) {
-            throw ce
-        } catch (_: Throwable) {
-            false
         }
-        lastUnavailableAtMs = if (result) 0L else now
-        result
+        val available = selectedMode != null
+        lastUnavailableAtMs = if (available) 0L else now
+        available
     }
 
     override suspend fun startListening(onState: (SttState) -> Unit): Boolean {
         val client = recognizer ?: return false
+        val label = engineLabel()
         return try {
             var latestPartial = ""
             val request = SpeechRecognizerRequest.Builder().apply {
@@ -220,19 +349,19 @@ private class MlKitGenAiSttAdapter : MlKitSttBackend {
                 when (response) {
                     is SpeechRecognizerResponse.PartialTextResponse -> {
                         latestPartial = response.text
-                        onState(SttState.Listening(partialText = latestPartial, engineName = "ML Kit GenAI STT"))
+                        onState(SttState.Listening(partialText = latestPartial, engineName = label))
                     }
                     is SpeechRecognizerResponse.AudioLevelResponse -> {
                         onState(
                             SttState.Listening(
                                 partialText = latestPartial,
                                 rmsDb = response.audioLevel.toFloat(),
-                                engineName = "ML Kit GenAI STT",
+                                engineName = label,
                             ),
                         )
                     }
                     is SpeechRecognizerResponse.FinalTextResponse -> {
-                        onState(SttState.Result(transcript = response.text, engineName = "ML Kit GenAI STT"))
+                        onState(SttState.Result(transcript = response.text, engineName = label))
                     }
                     is SpeechRecognizerResponse.ErrorResponse -> {
                         throw response.e
@@ -257,6 +386,7 @@ private class MlKitGenAiSttAdapter : MlKitSttBackend {
         released = true
         runCatching { recognizer?.close() }
         recognizer = null
+        activeMode = null
         executor.shutdown()
     }
 

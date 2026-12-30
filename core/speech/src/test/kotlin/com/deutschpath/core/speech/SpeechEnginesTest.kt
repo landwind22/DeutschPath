@@ -6,6 +6,7 @@ import com.deutschpath.core.model.SttState
 import com.deutschpath.core.model.TtsSpeed
 import com.deutschpath.core.model.TtsState
 import com.deutschpath.core.model.UserPreferences
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -173,7 +174,7 @@ class SpeechEnginesTest {
             override fun release() = Unit
         }
 
-        val engine = SpeechRecognizerEngineImpl(prefs, mlKit, system, dispatcher, dispatcher)
+        val engine = SpeechRecognizerEngineImpl(prefs, FakeTinyAsrBackend(available = false), mlKit, system, dispatcher, dispatcher)
         advanceUntilIdle()
         engine.startListening()
         advanceUntilIdle()
@@ -181,6 +182,151 @@ class SpeechEnginesTest {
         assertEquals(0, mlKitStarts)
         assertEquals(1, systemStarts)
         assertEquals("Android Offline STT (de-DE)", engine.activeEngineName.value)
+    }
+
+    @Test
+    fun `stt AUTO prefers TinyASR when installed and falls back cleanly when missing`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val prefs = FakePrefsRepo(UserPreferences(sttEnginePreference = SttEnginePreference.AUTO))
+        val tinyAsr = FakeTinyAsrBackend(available = true)
+        val mlKit = FakeMlKitSttBackend()
+
+        val engine = SpeechRecognizerEngineImpl(prefs, tinyAsr, mlKit, NoOpSystemSttBackend, dispatcher, dispatcher)
+        advanceUntilIdle()
+        assertEquals(TinyAsrSttAdapter.ENGINE_NAME, engine.activeEngineName.value)
+
+        engine.startListening()
+        advanceUntilIdle()
+        assertEquals(1, tinyAsr.startCalls)
+        assertEquals(0, mlKit.startCalls)
+
+        tinyAsr.available = false
+        engine.unloadLocalModel()
+        advanceUntilIdle()
+        assertEquals(1, tinyAsr.unloadCalls)
+        assertEquals("ML Kit GenAI STT (de-DE)", engine.activeEngineName.value)
+
+        engine.startListening()
+        advanceUntilIdle()
+        assertEquals(1, mlKit.startCalls)
+    }
+
+    @Test
+    fun `stt refreshAvailability drops stale slower probe and falls back when TinyASR start fails`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val prefs = FakePrefsRepo(UserPreferences(sttEnginePreference = SttEnginePreference.AUTO))
+        val firstProbeGate = CompletableDeferred<Boolean>()
+        var probeCall = 0
+        val tinyAsr = object : TinyAsrSttBackend {
+            override suspend fun isAvailable(): Boolean {
+                probeCall++
+                return if (probeCall == 1) firstProbeGate.await() else false
+            }
+            override suspend fun startListening(onState: (SttState) -> Unit): Boolean = false
+            override suspend fun stopListening() = Unit
+            override fun unloadModel() = Unit
+            override fun release() = Unit
+        }
+        val mlKit = FakeMlKitSttBackend()
+
+        val engine = SpeechRecognizerEngineImpl(prefs, tinyAsr, mlKit, NoOpSystemSttBackend, dispatcher, dispatcher)
+        dispatcher.scheduler.runCurrent()
+        engine.refreshAvailability()
+        advanceUntilIdle()
+        assertEquals("ML Kit GenAI STT (de-DE)", engine.activeEngineName.value)
+
+        firstProbeGate.complete(true)
+        advanceUntilIdle()
+        assertEquals("ML Kit GenAI STT (de-DE)", engine.activeEngineName.value)
+
+        val fallbackTiny = FakeTinyAsrBackend(available = true, startSucceeds = false)
+        val fallbackEngine = SpeechRecognizerEngineImpl(prefs, fallbackTiny, mlKit, NoOpSystemSttBackend, dispatcher, dispatcher)
+        advanceUntilIdle()
+        fallbackEngine.startListening()
+        advanceUntilIdle()
+        assertEquals(1, fallbackTiny.startCalls)
+        assertEquals(1, mlKit.startCalls)
+    }
+
+    @Test
+    fun `stt unloadLocalModel mid-capture exits Listening without falling through to ML Kit`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val prefs = FakePrefsRepo(UserPreferences(sttEnginePreference = SttEnginePreference.AUTO))
+        val enteredStart = CompletableDeferred<Unit>()
+        val releaseStart = CompletableDeferred<Boolean>()
+        var unloadCalls = 0
+        val suspendingTiny = object : TinyAsrSttBackend {
+            override suspend fun isAvailable(): Boolean = true
+            override suspend fun startListening(onState: (SttState) -> Unit): Boolean {
+                onState(SttState.Listening(engineName = TinyAsrSttAdapter.ENGINE_LABEL))
+                enteredStart.complete(Unit)
+                return releaseStart.await()
+            }
+            override suspend fun stopListening() = Unit
+            override fun unloadModel() {
+                unloadCalls++
+            }
+            override fun release() = Unit
+        }
+        val mlKit = FakeMlKitSttBackend()
+        val engine = SpeechRecognizerEngineImpl(prefs, suspendingTiny, mlKit, NoOpSystemSttBackend, dispatcher, dispatcher)
+        advanceUntilIdle()
+
+        engine.startListening()
+        dispatcher.scheduler.runCurrent()
+        assertTrue(enteredStart.isCompleted)
+        assertTrue(engine.state.value is SttState.Listening)
+
+        engine.unloadLocalModel()
+        assertEquals(1, unloadCalls)
+        assertTrue("Expected Error state after unloadLocalModel, got ${engine.state.value}", engine.state.value is SttState.Error)
+
+        releaseStart.complete(false)
+        advanceUntilIdle()
+        assertEquals(0, mlKit.startCalls)
+
+        val systemPrefs = FakePrefsRepo(UserPreferences(sttEnginePreference = SttEnginePreference.ANDROID_OFFLINE))
+        val activeSystem = object : SystemSttBackend {
+            override fun startListening(onState: (SttState) -> Unit) {
+                onState(SttState.Listening(engineName = "Android Offline STT"))
+            }
+            override fun stopListening() = Unit
+            override fun release() = Unit
+        }
+        val systemEngine = SpeechRecognizerEngineImpl(systemPrefs, FakeTinyAsrBackend(available = false), mlKit, activeSystem, dispatcher, dispatcher)
+        advanceUntilIdle()
+        systemEngine.startListening()
+        advanceUntilIdle()
+        assertTrue(systemEngine.state.value is SttState.Listening)
+        systemEngine.unloadLocalModel()
+        advanceUntilIdle()
+        assertTrue(systemEngine.state.value is SttState.Listening)
+    }
+
+    @Test
+    fun `stt TINY_ASR falls back to ML Kit when unavailable and MLKIT_GENAI bypasses TinyASR`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val prefs = FakePrefsRepo(UserPreferences(sttEnginePreference = SttEnginePreference.TINY_ASR))
+        val tinyAsr = FakeTinyAsrBackend(available = false)
+        val mlKit = FakeMlKitSttBackend(engineName = "ML Kit GenAI STT · Basic (de-DE)")
+
+        val engine = SpeechRecognizerEngineImpl(prefs, tinyAsr, mlKit, NoOpSystemSttBackend, dispatcher, dispatcher)
+        advanceUntilIdle()
+        assertEquals("ML Kit GenAI STT · Basic (de-DE)", engine.activeEngineName.value)
+        engine.startListening()
+        advanceUntilIdle()
+        assertEquals(0, tinyAsr.startCalls)
+        assertEquals(1, mlKit.startCalls)
+
+        tinyAsr.available = true
+        prefs.update { it.copy(sttEnginePreference = SttEnginePreference.MLKIT_GENAI) }
+        engine.refreshAvailability()
+        advanceUntilIdle()
+        assertEquals("ML Kit GenAI STT · Basic (de-DE)", engine.activeEngineName.value)
+        engine.startListening()
+        advanceUntilIdle()
+        assertEquals(0, tinyAsr.startCalls)
+        assertEquals(2, mlKit.startCalls)
     }
 
     @Test
@@ -211,7 +357,7 @@ class SpeechEnginesTest {
             override fun release() = Unit
         }
 
-        val engine = SpeechRecognizerEngineImpl(prefs, mlKit, system, dispatcher, dispatcher)
+        val engine = SpeechRecognizerEngineImpl(prefs, FakeTinyAsrBackend(available = false), mlKit, system, dispatcher, dispatcher)
         advanceUntilIdle()
         engine.startListening()
         advanceUntilIdle()
@@ -253,6 +399,44 @@ class SpeechEnginesTest {
             ((bytes[offset + 1].toInt() and 0xff) shl 8) or
             ((bytes[offset + 2].toInt() and 0xff) shl 16) or
             ((bytes[offset + 3].toInt() and 0xff) shl 24)
+
+    private class FakeMlKitSttBackend(
+        private val engineName: String = "ML Kit GenAI STT (de-DE)",
+    ) : MlKitSttBackend {
+        var startCalls = 0
+        override suspend fun isAvailable(): Boolean = true
+        override fun resolvedEngineName(): String = engineName
+        override suspend fun startListening(onState: (SttState) -> Unit): Boolean {
+            startCalls++
+            return true
+        }
+        override suspend fun stopListening() = Unit
+        override fun release() = Unit
+    }
+
+    private object NoOpSystemSttBackend : SystemSttBackend {
+        override fun startListening(onState: (SttState) -> Unit) = Unit
+        override fun stopListening() = Unit
+        override fun release() = Unit
+    }
+
+    private class FakeTinyAsrBackend(
+        var available: Boolean,
+        var startSucceeds: Boolean = true,
+    ) : TinyAsrSttBackend {
+        var startCalls = 0
+        var unloadCalls = 0
+        override suspend fun isAvailable(): Boolean = available
+        override suspend fun startListening(onState: (SttState) -> Unit): Boolean {
+            startCalls++
+            return available && startSucceeds
+        }
+        override suspend fun stopListening() = Unit
+        override fun unloadModel() {
+            unloadCalls++
+        }
+        override fun release() = Unit
+    }
 
     private class FakePrefsRepo(initial: UserPreferences) : UserPreferencesRepository {
         private val flow = MutableStateFlow(initial)

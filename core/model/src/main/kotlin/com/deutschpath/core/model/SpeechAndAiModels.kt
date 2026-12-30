@@ -25,6 +25,22 @@ sealed interface TtsEvent {
     data class Failed(val sessionId: Long, val message: String) : TtsEvent
 }
 
+object LocalSttModelPaths {
+    const val MODELS_ROOT_DIR = "models"
+    const val TINY_ASR_MODEL_ID = "tinyasr_fr_de"
+    const val TINY_ASR_RELATIVE_PATH = "stt/fr-de.tzf.gz"
+    const val TINY_ASR_RAW_RELATIVE_PATH = "stt/fr-de.tzf"
+    const val SILERO_VAD_MODEL_ID = "tinyasr_silero_vad"
+    const val SILERO_VAD_RELATIVE_PATH = "stt/silero_vad.onnx"
+}
+
+@Serializable
+data class SpokenWordTimestamp(
+    val word: String,
+    val startSeconds: Double,
+    val endSeconds: Double,
+)
+
 sealed interface SttState {
     data object Idle : SttState
     data class Listening(
@@ -35,6 +51,7 @@ sealed interface SttState {
     data class Result(
         val transcript: String,
         val engineName: String = "Offline STT",
+        val wordTimestamps: List<SpokenWordTimestamp> = emptyList(),
     ) : SttState
     data class Error(val message: String) : SttState
 }
@@ -62,6 +79,7 @@ data class PronunciationResult(
     val score: Int,
     val wordFeedback: List<WordPronunciationFeedback>,
     val tips: List<String>,
+    val wordTimestamps: List<SpokenWordTimestamp> = emptyList(),
 )
 
 @Serializable

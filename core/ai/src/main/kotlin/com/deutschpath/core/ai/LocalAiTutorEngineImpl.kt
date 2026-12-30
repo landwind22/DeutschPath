@@ -17,6 +17,7 @@ import com.deutschpath.core.model.CallTurn
 import com.deutschpath.core.model.DeviceAiCapabilities
 import com.deutschpath.core.model.Exercise
 import com.deutschpath.core.model.LearnerMemoryFact
+import com.deutschpath.core.model.LocalSttModelPaths
 import com.deutschpath.core.model.ModelImportResult
 import com.deutschpath.core.model.ModelRamFit
 import com.deutschpath.core.model.RoleplayMessage
@@ -179,7 +180,7 @@ class LocalAiTutorEngineImpl internal constructor(
         liteRtAdapter: LiteRtLocalModelAdapter,
         preferencesRepository: UserPreferencesRepository,
     ) : this(
-        modelsRoot = File(context.filesDir, "models"),
+        modelsRoot = File(context.filesDir, LocalSttModelPaths.MODELS_ROOT_DIR),
         governor = governor,
         promptProvider = promptProvider,
         liteRtAdapter = liteRtAdapter,
@@ -519,8 +520,12 @@ class LocalAiTutorEngineImpl internal constructor(
             )
         }
         if (!sourceFileName.isNullOrBlank()) {
-            val ext = sourceFileName.substringAfterLast('.', missingDelimiterValue = "").lowercase(Locale.ROOT)
-            if (ext !in entry.acceptedExtensions) {
+            val normalizedName = sourceFileName.trim().lowercase(Locale.ROOT)
+            val matchesAccepted = entry.acceptedExtensions.any { ext ->
+                val suffix = ".${ext.lowercase(Locale.ROOT)}"
+                normalizedName.endsWith(suffix) && normalizedName.length > suffix.length
+            }
+            if (!matchesAccepted) {
                 val allowed = entry.acceptedExtensions.joinToString(", ") { ".$it" }
                 return@withContext Result.failure(
                     IllegalArgumentException("Unsupported file format for ${entry.name}. Allowed: $allowed."),

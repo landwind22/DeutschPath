@@ -6,6 +6,7 @@ import com.deutschpath.core.model.AiEnginePreference
 import com.deutschpath.core.model.AiModelKind
 import com.deutschpath.core.model.AiModelSpec
 import com.deutschpath.core.model.DeviceAiCapabilities
+import com.deutschpath.core.model.LocalSttModelPaths
 import com.deutschpath.core.model.UserPreferences
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -408,32 +409,76 @@ class LocalModelManagerTest {
     }
 
     @Test
-    fun `legacy sherpa_de file is detected replaced with canonical onnx and cleanly removed`() = runTest {
-        val tempRoot = Files.createTempDirectory("dp-model-mgr-legacy").toFile()
+    fun `tinyasr_fr_de detects raw tzf imports tzf_gz rejects bad suffixes and removes cleanly`() = runTest {
+        val tempRoot = Files.createTempDirectory("dp-model-mgr-tinyasr").toFile()
         try {
-            val legacy = File(tempRoot, "stt/sherpa_de")
-            legacy.parentFile?.mkdirs()
-            legacy.writeBytes("legacy-stt".toByteArray())
+            val raw = File(tempRoot, "stt/fr-de.tzf")
+            raw.parentFile?.mkdirs()
+            raw.writeBytes("raw-tinyasr".toByteArray())
             val engine = createEngine(tempRoot)
             engine.refreshCapabilities()
 
-            val initial = engine.modelCatalog.value.first { it.id == "sherpa_de_streaming" }
+            val initial = engine.modelCatalog.value.first { it.id == LocalSttModelPaths.TINY_ASR_MODEL_ID }
             assertTrue(initial.isDownloaded)
-            assertEquals("legacy-stt".toByteArray().size.toLong(), initial.installedSizeBytes)
+            assertEquals("raw-tinyasr".toByteArray().size.toLong(), initial.installedSizeBytes)
 
-            val replacement = "canonical-onnx-stt".toByteArray()
+            assertTrue(
+                engine.importLocalModel(
+                    modelId = LocalSttModelPaths.TINY_ASR_MODEL_ID,
+                    sourceFileName = "wrong.gz",
+                    openInputStream = { ByteArrayInputStream("bad".toByteArray()) },
+                ).isFailure,
+            )
+            assertTrue(
+                engine.importLocalModel(
+                    modelId = LocalSttModelPaths.TINY_ASR_MODEL_ID,
+                    sourceFileName = ".tzf.gz",
+                    openInputStream = { ByteArrayInputStream("bad".toByteArray()) },
+                ).isFailure,
+            )
+
+            val replacement = "gz-tinyasr-weights".toByteArray()
             val imported = engine.importLocalModel(
-                modelId = "sherpa_de_streaming",
-                sourceFileName = "sherpa_de.onnx",
+                modelId = LocalSttModelPaths.TINY_ASR_MODEL_ID,
+                sourceFileName = "fr-de.tzf.gz",
                 openInputStream = { ByteArrayInputStream(replacement) },
             )
             assertTrue(imported.isSuccess)
-            assertFalse(legacy.exists())
-            assertTrue(File(tempRoot, "stt/sherpa_de.onnx").isFile)
+            assertFalse(raw.exists())
+            assertTrue(File(tempRoot, "stt/fr-de.tzf.gz").isFile)
 
-            assertTrue(engine.removeLocalModel("sherpa_de_streaming").isSuccess)
-            assertFalse(File(tempRoot, "stt/sherpa_de.onnx").exists())
-            assertFalse(engine.modelCatalog.value.first { it.id == "sherpa_de_streaming" }.isDownloaded)
+            assertTrue(engine.removeLocalModel(LocalSttModelPaths.TINY_ASR_MODEL_ID).isSuccess)
+            assertFalse(File(tempRoot, "stt/fr-de.tzf.gz").exists())
+            assertFalse(engine.modelCatalog.value.first { it.id == LocalSttModelPaths.TINY_ASR_MODEL_ID }.isDownloaded)
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `tinyasr_silero_vad imports onnx and onnx_gz and verifies sha256`() = runTest {
+        val tempRoot = Files.createTempDirectory("dp-model-mgr-vad").toFile()
+        try {
+            val engine = createEngine(tempRoot)
+            val vadPayload = "silero-vad-onnx".toByteArray()
+            val vadSha = sha256Hex(vadPayload)
+            assertTrue(
+                engine.importLocalModel(
+                    modelId = LocalSttModelPaths.SILERO_VAD_MODEL_ID,
+                    sourceFileName = "silero_vad.onnx.gz",
+                    openInputStream = { ByteArrayInputStream(vadPayload) },
+                    expectedSha256 = vadSha,
+                ).isSuccess,
+            )
+            assertEquals(vadSha, engine.verifyLocalModelIntegrity(LocalSttModelPaths.SILERO_VAD_MODEL_ID).getOrThrow())
+            assertTrue(
+                engine.importLocalModel(
+                    modelId = LocalSttModelPaths.SILERO_VAD_MODEL_ID,
+                    sourceFileName = "silero_vad.onnx",
+                    openInputStream = { ByteArrayInputStream("silero-vad-raw".toByteArray()) },
+                ).isSuccess,
+            )
+            assertTrue(engine.removeLocalModel(LocalSttModelPaths.SILERO_VAD_MODEL_ID).isSuccess)
         } finally {
             tempRoot.deleteRecursively()
         }

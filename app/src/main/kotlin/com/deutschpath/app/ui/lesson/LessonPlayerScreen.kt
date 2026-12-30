@@ -84,6 +84,7 @@ import com.deutschpath.core.model.AnswerExplanation
 import com.deutschpath.core.model.Exercise
 import com.deutschpath.core.model.Lesson
 import com.deutschpath.core.model.PronunciationResult
+import com.deutschpath.core.model.SpokenWordTimestamp
 import com.deutschpath.core.model.SttState
 import com.deutschpath.core.model.TtsSpeed
 import com.deutschpath.core.model.TtsState
@@ -172,7 +173,7 @@ class LessonPlayerViewModel @Inject constructor(
                         val current = _uiState.value
                         val ex = current.currentExercise
                         if (ex is Exercise.SpeakingDrill && current.answeredCorrectly == null && !current.isSkipped) {
-                            scoreSpeakingAttempt(ex, stt.transcript)
+                            scoreSpeakingAttempt(ex, stt.transcript, stt.wordTimestamps)
                         }
                     }
                     is SttState.Error -> awaitingSttResult = false
@@ -331,7 +332,11 @@ class LessonPlayerViewModel @Inject constructor(
         }
     }
 
-    fun scoreSpeakingAttempt(exercise: Exercise.SpeakingDrill, transcript: String) {
+    fun scoreSpeakingAttempt(
+        exercise: Exercise.SpeakingDrill,
+        transcript: String,
+        wordTimestamps: List<SpokenWordTimestamp> = emptyList(),
+    ) {
         val state = _uiState.value
         if (state.answeredCorrectly != null || state.isSkipped || evaluationInFlight) return
         evaluationInFlight = true
@@ -341,6 +346,7 @@ class LessonPlayerViewModel @Inject constructor(
                     targetGerman = exercise.targetGerman,
                     transcript = transcript,
                     todayEpochDay = LocalDate.now().toEpochDay(),
+                    wordTimestamps = wordTimestamps,
                 )
                 _uiState.update { it.copy(lastPronunciation = result) }
                 recordEvaluationLocked(

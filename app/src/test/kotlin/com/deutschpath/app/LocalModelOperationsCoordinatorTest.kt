@@ -12,6 +12,7 @@ import com.deutschpath.core.model.CallTurn
 import com.deutschpath.core.model.DeviceAiCapabilities
 import com.deutschpath.core.model.Exercise
 import com.deutschpath.core.model.LearnerMemoryFact
+import com.deutschpath.core.model.LocalSttModelPaths
 import com.deutschpath.core.model.ModelImportResult
 import com.deutschpath.core.model.RoleplayMessage
 import com.deutschpath.core.model.RoleplayScenario
@@ -227,5 +228,23 @@ class LocalModelOperationsCoordinatorTest {
         assertTrue(localFirst.seq < modelDone.seq)
         assertTrue(modelDone.seq < localLast.seq)
         assertEquals(localLast, listOf(localFirst, modelDone, localLast).maxByOrNull { it.seq })
+    }
+
+    @Test
+    fun `verifyModel failure on local STT model triggers onLocalSttModelChanged`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val engine = FakeLocalModelEngine()
+        engine.verifyResult = Result.failure(IllegalStateException("corrupt"))
+        var sttChangedCalls = 0
+        val coordinator = LocalModelOperationsCoordinator.createForTest(
+            aiTutorEngine = engine,
+            onLocalSttModelChanged = { sttChangedCalls++ },
+            dispatcher = dispatcher,
+        )
+
+        coordinator.verifyModel(LocalSttModelPaths.TINY_ASR_MODEL_ID)
+        advanceUntilIdle()
+        assertEquals(1, sttChangedCalls)
+        assertTrue(coordinator.status.value!!.message.contains("corrupt"))
     }
 }

@@ -19,6 +19,7 @@ import com.deutschpath.core.model.GrammaticalGender
 import com.deutschpath.core.model.PronunciationResult
 import com.deutschpath.core.model.QuestKind
 import com.deutschpath.core.model.ReviewRating
+import com.deutschpath.core.model.SpokenWordTimestamp
 import com.deutschpath.core.model.SrsCard
 import com.deutschpath.core.model.VocabEntry
 import kotlinx.coroutines.flow.Flow
@@ -209,8 +210,9 @@ class EvaluateSpeechAttemptUseCase(
         targetGerman: String,
         transcript: String,
         todayEpochDay: Long,
+        wordTimestamps: List<SpokenWordTimestamp> = emptyList(),
     ): PronunciationResult {
-        val result = scorer.score(targetGerman, transcript)
+        val result = scorer.score(targetGerman, transcript, wordTimestamps)
         progressRepository.recordSpeakingAttempt(result.score, todayEpochDay)
         return result
     }

@@ -124,6 +124,7 @@ class MasteryLabViewModel @Inject constructor(
                             targetGerman = currentPrompt.germanTarget,
                             transcript = stt.transcript,
                             todayEpochDay = LocalDate.now().toEpochDay(),
+                            wordTimestamps = stt.wordTimestamps,
                         )
                     }
                     is SttState.Error -> awaitingSttResult = false

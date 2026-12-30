@@ -54,6 +54,7 @@ import com.deutschpath.core.model.PronunciationResult
 import com.deutschpath.core.model.WordMatchStatus
 import com.deutschpath.core.ui.theme.LocalDeutschPathColors
 import com.deutschpath.core.ui.theme.LocalReduceMotion
+import java.util.Locale
 import kotlin.math.sin
 
 @Composable
@@ -336,6 +337,38 @@ fun PronunciationFeedbackCard(
                                 Text(
                                     text = if (wf.status == WordMatchStatus.EXTRA) "+${wf.spoken}" else wf.expected,
                                     style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (result.wordTimestamps.isNotEmpty()) {
+                val startSec = result.wordTimestamps.minOf { it.startSeconds }
+                val endSec = result.wordTimestamps.maxOf { it.endSeconds }
+                val durationSec = (endSec - startSec).coerceAtLeast(0.0)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "${result.wordTimestamps.size} timed words · ${String.format(Locale.ROOT, "%.1f", durationSec)}s",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        result.wordTimestamps.forEach { wt ->
+                            val wordDuration = (wt.endSeconds - wt.startSeconds).coerceAtLeast(0.0)
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                            ) {
+                                Text(
+                                    text = "${wt.word} ${String.format(Locale.ROOT, "%.2fs", wordDuration)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                 )
                             }
                         }

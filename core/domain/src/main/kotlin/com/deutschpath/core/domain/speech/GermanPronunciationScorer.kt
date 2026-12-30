@@ -1,6 +1,7 @@
 package com.deutschpath.core.domain.speech
 
 import com.deutschpath.core.model.PronunciationResult
+import com.deutschpath.core.model.SpokenWordTimestamp
 import com.deutschpath.core.model.WordMatchStatus
 import com.deutschpath.core.model.WordPronunciationFeedback
 import kotlin.math.max
@@ -11,6 +12,7 @@ class GermanPronunciationScorer {
     fun score(
         targetText: String,
         transcript: String,
+        wordTimestamps: List<SpokenWordTimestamp> = emptyList(),
     ): PronunciationResult {
         val expectedDisplay = GermanTextNormalizer.displayTokens(targetText)
         val expectedNorm = GermanTextNormalizer.tokenize(targetText)
@@ -23,6 +25,7 @@ class GermanPronunciationScorer {
                 score = 0,
                 wordFeedback = emptyList(),
                 tips = listOf("Select a German phrase to practice."),
+                wordTimestamps = wordTimestamps,
             )
         }
 
@@ -40,6 +43,7 @@ class GermanPronunciationScorer {
                     )
                 },
                 tips = listOf("No speech detected. Hold closer to the microphone and speak clearly."),
+                wordTimestamps = wordTimestamps,
             )
         }
 
@@ -59,6 +63,7 @@ class GermanPronunciationScorer {
             score = finalScore,
             wordFeedback = feedback,
             tips = generateTips(feedback, targetText),
+            wordTimestamps = wordTimestamps,
         )
     }
 

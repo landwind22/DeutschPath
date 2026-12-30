@@ -195,6 +195,7 @@ class PracticeViewModel @Inject constructor(
                             targetGerman = currentPhrase.german,
                             transcript = stt.transcript,
                             todayEpochDay = LocalDate.now().toEpochDay(),
+                            wordTimestamps = stt.wordTimestamps,
                         )
                     }
                     is SttState.Error -> awaitingSttResult = false
