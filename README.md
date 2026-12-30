@@ -22,16 +22,56 @@ core/speech/native/build_android_jni.sh --host core/speech/build/host-jni
   -Ddeutschpath.runHostJniTest=true
 ```
 
+## Configuration Variables
+
+Never commit passwords, keystores, or `.env` files to the repository.
+
+### Release Signing (`app/build.gradle.kts`)
+
+A non-blank environment variable always takes precedence over its matching Gradle property; blank values are treated as unset. Relative keystore paths resolve against the repository root. When `DEUTSCHPATH_KEYSTORE_PATH` / `deutschpath.keystorePath` is unset, release builds remain unsigned for local and CI verification; setting it without all three credential variables fails fast.
+
+| Environment variable | Gradle property | Purpose |
+| :--- | :--- | :--- |
+| `DEUTSCHPATH_KEYSTORE_PATH` | `deutschpath.keystorePath` | Path to release keystore (`.jks` / PKCS12) |
+| `DEUTSCHPATH_KEYSTORE_PASSWORD` | `deutschpath.keystorePassword` | Keystore password |
+| `DEUTSCHPATH_KEY_ALIAS` | `deutschpath.keyAlias` | Signing key alias |
+| `DEUTSCHPATH_KEY_PASSWORD` | `deutschpath.keyPassword` | Private key password |
+
+### Native Build & Toolchain (`core/speech/native/build_android_jni.sh`, CI)
+
+| Variable | Default / fallback | Purpose |
+| :--- | :--- | :--- |
+| `ANDROID_HOME` / `ANDROID_SDK_ROOT` | `sdk.dir` in `local.properties` | Android SDK root (used to locate NDK and CI tools) |
+| `ANDROID_NDK_HOME` / `ANDROID_NDK_ROOT` | Highest valid `r27+` under `$sdk_root/ndk/*` | Android NDK `r27+` directory (older NDKs `< r27` are rejected) |
+| `JAVA_HOME` | `/usr/lib/jvm/java-21-openjdk-amd64` (host JNI) | JDK containing `include/jni.h` for `--host` JNI builds |
+| `CARGO_BIN` | `cargo` on `PATH`, then `$HOME/.cargo/bin/cargo` | Path to Cargo executable |
+| `CARGO_TARGET_DIR` | `core/speech/build/tinyasr-cargo-target` | Cargo build output directory (matches CI cache path) |
+| `TINYASR_ABIS` | `arm64-v8a,armeabi-v7a,x86_64,x86` | Comma-separated ABIs for direct script runs (Gradle always passes all four) |
+| `CC` | `cc` | Host C compiler used by `build_android_jni.sh --host` |
+
+### Host JNI Test JVM Properties (`core/speech/build.gradle.kts`)
+
+| Property | Default | Purpose |
+| :--- | :--- | :--- |
+| `-Ddeutschpath.runHostJniTest` | unset (skipped) | Set to `true` to run `TinyAsrHostJniTest` against host `libtinyasr_jni.so` |
+| `-Djava.library.path` | unset | Directory containing host `libtinyasr_jni.so` (relative entries resolve from repo root; tracked with `PathSensitivity.NAME_ONLY`) |
+
 ## Signed Release Build
 
-Set all four environment variables (or matching `deutschpath.*` Gradle properties) before running `:app:bundleRelease` or `:app:assembleRelease`:
+Local signing credentials live outside the repository in owner-only (`0600`) files under `~/.config/deutschpath/` (directory `0700`):
+
+- Env file: `~/.config/deutschpath/release-signing.env` (exports all four `DEUTSCHPATH_*` variables; never committed)
+- Keystore: `~/.config/deutschpath/deutschpath-release.jks` (PKCS12, RSA-4096, `SHA384withRSA`, 10,000-day validity)
+- Key alias: `deutschpath-upload`
+- Public certificate SHA-256 digest: `f2ccc30501971f2062f1a9c60720589c059916168e93c776547e9b139dc25bc6`
+
+Build and verify the signed APK and Play App Bundle:
 
 ```bash
-export DEUTSCHPATH_KEYSTORE_PATH=/path/to/upload-keystore.jks
-export DEUTSCHPATH_KEYSTORE_PASSWORD=...
-export DEUTSCHPATH_KEY_ALIAS=...
-export DEUTSCHPATH_KEY_PASSWORD=...
-./gradlew :app:bundleRelease
+source ~/.config/deutschpath/release-signing.env
+./gradlew :app:assembleRelease :app:bundleRelease
+apksigner verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+jarsigner -verify app/build/outputs/bundle/release/app-release.aab
 ```
 
-When unset, release builds remain unsigned for local and CI verification. Setting `DEUTSCHPATH_KEYSTORE_PATH` without all three credential variables fails fast.
+Back up `~/.config/deutschpath/deutschpath-release.jks` and `~/.config/deutschpath/release-signing.env` in a password manager or encrypted backup; future app updates require the same signing key (or Play App Signing upload key).

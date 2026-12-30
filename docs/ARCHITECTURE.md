@@ -116,6 +116,26 @@ Totals verified by `ContentPackAndBackupTest`: **7 sections, 24 units, 72 lesson
 
 - **Toolchain**: Gradle `9.6.0`, AGP `9.5.3` (built-in Kotlin, `KSP 2.3.10`), `compileSdk = 37`, `targetSdk = 37`, `minSdk = 26`, Rust `staticlib` + Android NDK `r27+` (`build_android_jni.sh` rejects NDK `< r27`).
 - **Play App Bundle & Shrinking**: `bundle { abi { enableSplit = true }; density { enableSplit = true }; language { enableSplit = false } }`, `isMinifyEnabled = true`, `isShrinkResources = true`, `lint { checkReleaseBuilds = true; abortOnError = true }`, `useLegacyPackaging = false` (all `.so` entries `PT_LOAD >= 0x4000`).
-- **Release Signing**: Leave credentials unset for unsigned local/CI verification builds, or supply all four via environment variables (`DEUTSCHPATH_KEYSTORE_PATH`, `DEUTSCHPATH_KEYSTORE_PASSWORD`, `DEUTSCHPATH_KEY_ALIAS`, `DEUTSCHPATH_KEY_PASSWORD`) or matching Gradle properties (`deutschpath.keystorePath`, `deutschpath.keystorePassword`, `deutschpath.keyAlias`, `deutschpath.keyPassword`).
+- **Release Signing**: Leave credentials unset for unsigned local/CI verification builds, or supply all four via environment variables (`DEUTSCHPATH_KEYSTORE_PATH`, `DEUTSCHPATH_KEYSTORE_PASSWORD`, `DEUTSCHPATH_KEY_ALIAS`, `DEUTSCHPATH_KEY_PASSWORD`) or matching Gradle properties (`deutschpath.keystorePath`, `deutschpath.keystorePassword`, `deutschpath.keyAlias`, `deutschpath.keyPassword`). Non-blank env vars override Gradle properties, blank values are treated as unset, relative keystore paths resolve against the repository root, and partial credentials fail fast.
+- **Local Signing Convention (Non-Secret Metadata)**: Credentials are stored outside the repository under `~/.config/deutschpath/` (`0700` dir, `0600` files): `release-signing.env` and `deutschpath-release.jks` (PKCS12, RSA-4096, `SHA384withRSA`, 10,000 days, alias `deutschpath-upload`, public certificate SHA-256 `f2ccc30501971f2062f1a9c60720589c059916168e93c776547e9b139dc25bc6`). Never commit keystores or passwords.
+
+### Environment Variables & Build Properties
+
+| Scope | Variable / Property | Default / Fallback | Purpose |
+| :--- | :--- | :--- | :--- |
+| Signing | `DEUTSCHPATH_KEYSTORE_PATH` / `deutschpath.keystorePath` | unset (unsigned release) | Keystore path (relative paths resolve from repo root) |
+| Signing | `DEUTSCHPATH_KEYSTORE_PASSWORD` / `deutschpath.keystorePassword` | unset | Keystore password |
+| Signing | `DEUTSCHPATH_KEY_ALIAS` / `deutschpath.keyAlias` | unset | Signing key alias |
+| Signing | `DEUTSCHPATH_KEY_PASSWORD` / `deutschpath.keyPassword` | unset | Private key password |
+| Native | `ANDROID_HOME` / `ANDROID_SDK_ROOT` | `sdk.dir` in `local.properties` | Android SDK root |
+| Native | `ANDROID_NDK_HOME` / `ANDROID_NDK_ROOT` | Highest `r27+` under `$sdk_root/ndk/*` | Android NDK `r27+` (`< r27` rejected) |
+| Native | `JAVA_HOME` | `/usr/lib/jvm/java-21-openjdk-amd64` (`--host`) | JDK providing `include/jni.h` |
+| Native | `CARGO_BIN` | `cargo` on `PATH`, then `$HOME/.cargo/bin/cargo` | Cargo executable path |
+| Native | `CARGO_TARGET_DIR` | `core/speech/build/tinyasr-cargo-target` | Cargo output dir (CI-cached) |
+| Native | `TINYASR_ABIS` | `arm64-v8a,armeabi-v7a,x86_64,x86` | Target ABIs (positional arg 2 overrides) |
+| Native | `CC` | `cc` | Host C compiler for `--host` JNI builds |
+| Tests | `-Ddeutschpath.runHostJniTest` | unset (skipped) | `true` enables `TinyAsrHostJniTest` |
+| Tests | `-Djava.library.path` | unset | Host `libtinyasr_jni.so` dir (`PathSensitivity.NAME_ONLY`) |
+
 - **Baseline Profile**: `app/src/main/baseline-prof.txt` + `androidx.profileinstaller` matching current DEX signatures including `TinyAsrJniBridge.ensureLoaded()` and `SpeechRecognizerEngineImpl.refreshAvailability()`.
 - **Core versions**: Compose BOM `2026.09.00`, Material 3 Expressive `1.5.0`, Navigation 3 `1.0.0`, Hilt `2.59.2`, Room `2.8.5`, DataStore `1.3.0`, WorkManager `2.12.0`, Kotlinx Serialization `1.10.0`.
