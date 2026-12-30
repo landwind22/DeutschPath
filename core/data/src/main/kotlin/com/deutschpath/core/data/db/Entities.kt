@@ -222,3 +222,35 @@ data class ContentPackEntity(
     val progressPercent: Int,
     val sha256: String?,
 )
+
+@Entity(
+    tableName = "call_sessions",
+    indices = [Index("epochDay")],
+)
+data class CallSessionEntity(
+    @PrimaryKey val id: String,
+    val persona: String,
+    val topicId: String,
+    val cefrLevel: String,
+    val epochDay: Long,
+    val durationSeconds: Int,
+    val userTurns: Int,
+    val averagePronunciation: Int,
+    val correctionsCount: Int,
+    val usedBlindListening: Boolean,
+    val xpEarned: Int,
+    val summary: String,
+)
+
+@Entity(
+    tableName = "learner_memory_facts",
+    indices = [Index(value = ["factKey"], unique = true)],
+)
+data class LearnerMemoryFactEntity(
+    @PrimaryKey val id: String,
+    val category: String,
+    val factKey: String,
+    val factValue: String,
+    val sourceQuote: String,
+    val updatedAtEpochDay: Long,
+)

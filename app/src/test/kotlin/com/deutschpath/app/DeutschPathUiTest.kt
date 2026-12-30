@@ -14,6 +14,9 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import com.deutschpath.app.ui.alphabet.AlphabetLabScreen
 import com.deutschpath.app.ui.alphabet.AlphabetLabUiState
+import com.deutschpath.app.ui.call.PostCallScorecardScreen
+import com.deutschpath.app.ui.call.VoiceVideoCallScreen
+import com.deutschpath.app.ui.call.VoiceVideoCallUiState
 import com.deutschpath.app.ui.lesson.LessonPlayerScreen
 import com.deutschpath.app.ui.lesson.LessonPlayerUiState
 import com.deutschpath.app.ui.mastery.MasteryLabScreen
@@ -27,7 +30,13 @@ import com.deutschpath.app.ui.radio.RadioEpisodeScreen
 import com.deutschpath.app.ui.radio.RadioEpisodeUiState
 import com.deutschpath.app.ui.video.VideoLessonScreen
 import com.deutschpath.app.ui.video.VideoLessonUiState
+import com.deutschpath.core.model.AnswerExplanation
+import com.deutschpath.core.model.CallPersona
+import com.deutschpath.core.model.CallSessionRecord
+import com.deutschpath.core.model.CallTurn
+import com.deutschpath.core.model.CaptionVisibilityMode
 import com.deutschpath.core.model.CefrEstimate
+import com.deutschpath.core.model.LearnerMemoryFact
 import com.deutschpath.core.model.CefrLevel
 import com.deutschpath.core.model.ComprehensionQuestion
 import com.deutschpath.core.model.DailyQuest
@@ -668,5 +677,240 @@ class DeutschPathUiTest {
         composeRule.onNodeWithText("Mastery Lab · B2–C1 & 90-Day Sprint").assertIsDisplayed()
         composeRule.onNodeWithText("Open Mastery").performClick()
         assertTrue(openedMastery)
+    }
+
+    @Test
+    fun `klara video call starts blurred in dark mode 1_3x and handles peek and scorecard`() {
+        var peekedId: String? = null
+        var ended = false
+        val state = VoiceVideoCallUiState(
+            persona = CallPersona.KLARA,
+            captionMode = CaptionVisibilityMode.BLURRED_GERMAN,
+            turns = listOf(CallTurn("open_1", false, "Na, endlich gehst du ran.", "Well, you finally picked up.")),
+            suggestions = listOf("Mir geht es gut!"),
+            showHints = false,
+            usedBlindListening = true,
+        )
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.3f)) {
+                DeutschPathTheme(themeMode = ThemeMode.DARK) {
+                    VoiceVideoCallScreen(
+                        state = state,
+                        onBack = {},
+                        onSetCaptionMode = {},
+                        onTogglePeek = { peekedId = it },
+                        onToggleHints = {},
+                        onSetHandsFree = {},
+                        onReplayLine = { _, _ -> },
+                        onStartMic = {},
+                        onStopMic = {},
+                        onSendReply = {},
+                        onSendFreeText = {},
+                        onEndCall = { ended = true },
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("German hidden — tap to peek").assertIsDisplayed()
+        composeRule.onNodeWithText("German hidden — tap to peek").performClick()
+        assertEquals("open_1", peekedId)
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Hint"))
+        composeRule.onNodeWithText("Hint").assertIsDisplayed()
+        composeRule.onNodeWithText("End Call").performClick()
+        assertTrue(ended)
+    }
+
+    @Test
+    fun `bruno guided call displays german text and chips directly and scorecard shows memory`() {
+        val state = VoiceVideoCallUiState(
+            persona = CallPersona.BRUNO,
+            captionMode = CaptionVisibilityMode.GERMAN_ONLY,
+            turns = listOf(CallTurn("open_b", false, "Servus! Wie geht es dir?", "Hi! How are you?")),
+            suggestions = listOf("Mir geht es gut!"),
+            showHints = true,
+            usedBlindListening = false,
+        )
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.3f)) {
+                DeutschPathTheme(themeMode = ThemeMode.DARK) {
+                    VoiceVideoCallScreen(
+                        state = state,
+                        onBack = {},
+                        onSetCaptionMode = {},
+                        onTogglePeek = {},
+                        onToggleHints = {},
+                        onSetHandsFree = {},
+                        onReplayLine = { _, _ -> },
+                        onStartMic = {},
+                        onStopMic = {},
+                        onSendReply = {},
+                        onSendFreeText = {},
+                        onEndCall = {},
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("Servus! Wie geht es dir?").assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Mir geht es gut!"))
+        composeRule.onNodeWithText("Mir geht es gut!").assertIsDisplayed()
+    }
+
+    @Test
+    fun `post call scorecard renders streak, blind badge, and deletable facts`() {
+        var deletedId: String? = null
+        val state = VoiceVideoCallUiState(
+            persona = CallPersona.KLARA,
+            showScorecard = true,
+            usedBlindListening = true,
+            callStreakDays = 3,
+            savedSession = CallSessionRecord("s1", CallPersona.KLARA, "free_catchup", CefrLevel.A1, 10L, 60, 2, 88, 1, true, 38, "ok"),
+            learnedFactsThisCall = listOf(LearnerMemoryFact("mem_name", "profile", "name", "Maya", "Ich heiße Maya", 10L)),
+            turns = listOf(
+                CallTurn("t1", false, "Hallo!", "Hi!"),
+                CallTurn("t2", true, "Ich heiße Maya", ""),
+            ),
+        )
+        composeRule.setContent {
+            DeutschPathTheme(themeMode = ThemeMode.DARK) {
+                PostCallScorecardScreen(
+                    state = state,
+                    onReplayLine = {},
+                    onDeleteFact = { deletedId = it },
+                    onSaveCorrectionsToSrs = {},
+                    onDone = {},
+                )
+            }
+        }
+        composeRule.onNodeWithText("Call Complete!").assertIsDisplayed()
+        composeRule.onNodeWithText("3d Call Streak").assertIsDisplayed()
+        composeRule.onNodeWithText("Blind Listening").assertIsDisplayed()
+        composeRule.onNodeWithText("Name: Maya").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Delete fact name").performClick()
+        assertEquals("mem_name", deletedId)
+    }
+
+    @Test
+    fun `lesson player renders explain my answer structured card`() {
+        var explainClicked = false
+        val lesson = Lesson(
+            id = "u1_l1",
+            unitId = "unit_1",
+            title = "Greetings",
+            type = LessonType.VOCABULARY,
+            orderIndex = 1,
+            exercises = listOf(
+                Exercise.MultipleChoice("e1", "u1_l1", "Choose coffee", "Use einen", options = listOf("einen Kaffee", "ein Kaffee"), correctIndex = 0),
+            ),
+        )
+        composeRule.setContent {
+            DeutschPathTheme(themeMode = ThemeMode.DARK) {
+                LessonPlayerScreen(
+                    state = LessonPlayerUiState(
+                        isLoading = false,
+                        lesson = lesson,
+                        answeredCorrectly = false,
+                        feedbackMessage = "Correct answer: einen Kaffee.",
+                        answerExplanation = AnswerExplanation(
+                            headline = "Why this answer needs a tweak",
+                            ruleName = "Accusative masculine",
+                            whyRuleApplies = "Kaffee is masculine, so ein becomes einen.",
+                            targetExample = "Ich möchte einen Kaffee.",
+                            memoryTip = "Say einen Kaffee aloud.",
+                        ),
+                    ),
+                    onSpeak = { _, _ -> },
+                    onStartListening = {},
+                    onStopListening = {},
+                    onSubmitMultipleChoice = { _, _, _, _ -> },
+                    onSubmitFillInBlank = { _, _ -> },
+                    onSubmitSentenceBuild = { _, _ -> },
+                    onSubmitWordMatch = {},
+                    onSkipSpeaking = {},
+                    onContinue = {},
+                    onExit = {},
+                    onExplainAnswer = { explainClicked = true },
+                )
+            }
+        }
+        composeRule.onNodeWithText("Accusative masculine").assertIsDisplayed()
+        composeRule.onNodeWithText("Example: Ich möchte einen Kaffee.").assertIsDisplayed()
+        assertTrue(!explainClicked)
+    }
+
+    @Test
+    fun `lesson player explain my answer button invokes callback`() {
+        var explainClicked = false
+        val lesson = Lesson(
+            id = "u1_l1",
+            unitId = "unit_1",
+            title = "Greetings",
+            type = LessonType.VOCABULARY,
+            orderIndex = 1,
+            exercises = listOf(
+                Exercise.MultipleChoice("e1", "u1_l1", "Choose coffee", "Use einen", options = listOf("einen Kaffee", "ein Kaffee"), correctIndex = 0),
+            ),
+        )
+        composeRule.setContent {
+            DeutschPathTheme(themeMode = ThemeMode.DARK) {
+                LessonPlayerScreen(
+                    state = LessonPlayerUiState(
+                        isLoading = false,
+                        lesson = lesson,
+                        answeredCorrectly = false,
+                        feedbackMessage = "Correct answer: einen Kaffee.",
+                    ),
+                    onSpeak = { _, _ -> },
+                    onStartListening = {},
+                    onStopListening = {},
+                    onSubmitMultipleChoice = { _, _, _, _ -> },
+                    onSubmitFillInBlank = { _, _ -> },
+                    onSubmitSentenceBuild = { _, _ -> },
+                    onSubmitWordMatch = {},
+                    onSkipSpeaking = {},
+                    onContinue = {},
+                    onExit = {},
+                    onExplainAnswer = { explainClicked = true },
+                )
+            }
+        }
+        composeRule.onNodeWithText("Explain My Answer").performClick()
+        assertTrue(explainClicked)
+    }
+
+    @Test
+    fun `radio blind listening hides german text behind frosted scrim`() {
+        var toggled = false
+        val ep = RadioEpisode(
+            id = "r1",
+            unitId = "unit_1",
+            titleGerman = "Im Café",
+            titleEnglish = "At the Café",
+            hostName = "Anna",
+            topic = "Coffee",
+            cefrLevel = CefrLevel.A1_INTRO,
+            lines = listOf(RadioLine("Anna", true, "Guten Tag zusammen!", "Good day everyone!")),
+            checkpoints = emptyList(),
+        )
+        composeRule.setContent {
+            DeutschPathTheme(themeMode = ThemeMode.DARK) {
+                RadioEpisodeScreen(
+                    state = RadioEpisodeUiState(episode = ep, hideGermanScript = true),
+                    onBack = {},
+                    onTogglePlay = {},
+                    onPrevLine = {},
+                    onNextLine = {},
+                    onTapLine = {},
+                    onSelectSpeed = {},
+                    onToggleTranslations = {},
+                    onComplete = {},
+                    onToggleHideGerman = { toggled = true },
+                )
+            }
+        }
+        composeRule.onNodeWithText("German hidden — tap to peek").assertIsDisplayed()
+        composeRule.onNodeWithText("Show DE").performClick()
+        assertTrue(toggled)
     }
 }

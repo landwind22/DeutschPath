@@ -47,6 +47,7 @@ class DeutschPathEmulatorRegressionTest {
         verifyVideoRadioAndMatchBlitzFlows()
         verifyAlphabetPhonicsLabFlow()
         verifyMasteryLabFlow()
+        verifyKlaraVideoCallAndExplainFlow()
         verifyOptionalPackInstallAndRemove()
     }
 
@@ -69,6 +70,11 @@ class DeutschPathEmulatorRegressionTest {
             composeRule.onAllNodesWithText("Hello & Introductions").onFirst().performClick()
         }
         waitForText("1 of 5", substring = true)
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Guten Morgen"))
+        composeRule.onNodeWithText("Guten Morgen").performClick()
+        waitForText("Explain My Answer")
+        composeRule.onNodeWithText("Explain My Answer").performClick()
+        waitForText("Example:", substring = true)
         composeRule.onNodeWithContentDescription("Exit lesson").performClick()
         waitForGone("1 of 5", substring = true)
         waitForText("Unit 1 · Hallo & Willkommen")
@@ -222,6 +228,29 @@ class DeutschPathEmulatorRegressionTest {
         composeRule.onNodeWithContentDescription("Back").performClick()
         waitForGone("Mastery & Fluency Lab")
         waitForText("Practice Hub")
+    }
+
+    private fun verifyKlaraVideoCallAndExplainFlow() {
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Call Klara"))
+        composeRule.onNodeWithText("Call Klara").performClick()
+        waitForText("German hidden — tap to peek")
+        composeRule.onNodeWithText("German hidden — tap to peek").performClick()
+        waitForText("Hide DE")
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Hint"))
+        composeRule.onNodeWithText("Hint").performClick()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Mir geht es gut!"))
+        composeRule.onNodeWithText("Mir geht es gut!").performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            composeRule.onAllNodesWithText("Turn 1/5", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("End Call").performClick()
+        waitForText("Call Complete!")
+        waitForText("Call Transcript")
+        composeRule.onNodeWithText("Done").performClick()
+        waitForText("Practice Hub")
+        composeRule.onNodeWithText("Profile").performClick()
+        waitForText("What Klara & Bruno Remember")
+        composeRule.onNodeWithText("Call Streak").assertIsDisplayed()
     }
 
     private fun verifyOptionalPackInstallAndRemove() {

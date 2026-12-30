@@ -7,6 +7,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.work.WorkManager
+import com.deutschpath.core.data.db.CallMemoryDao
 import com.deutschpath.core.data.db.CurriculumDao
 import com.deutschpath.core.data.db.DeutschPathDatabase
 import com.deutschpath.core.data.db.PackDao
@@ -19,12 +20,15 @@ import com.deutschpath.core.data.repository.CurriculumRepositoryImpl
 import com.deutschpath.core.data.repository.JsonProgressBackupRepositoryImpl
 import com.deutschpath.core.data.repository.ProgressRepositoryImpl
 import com.deutschpath.core.data.repository.SrsRepositoryImpl
+import com.deutschpath.core.data.repository.VoiceCallRepositoryImpl
+import com.deutschpath.core.domain.call.ExplainMyAnswerUseCase
 import com.deutschpath.core.domain.repository.ContentPackRepository
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.ProgressBackupRepository
 import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.SrsRepository
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
+import com.deutschpath.core.domain.repository.VoiceCallRepository
 import com.deutschpath.core.domain.usecase.CompleteLessonUseCase
 import com.deutschpath.core.domain.usecase.ComputeCefrEstimateUseCase
 import com.deutschpath.core.domain.usecase.ComputeDailyQuestsUseCase
@@ -73,6 +77,9 @@ abstract class DataBindingsModule {
 
     @Binds
     abstract fun bindBackupRepository(impl: JsonProgressBackupRepositoryImpl): ProgressBackupRepository
+
+    @Binds
+    abstract fun bindVoiceCallRepository(impl: VoiceCallRepositoryImpl): VoiceCallRepository
 }
 
 @Module
@@ -92,7 +99,7 @@ object DataProvidesModule {
             DeutschPathDatabase::class.java,
             name,
         )
-            .addMigrations(DeutschPathDatabase.MIGRATION_1_2)
+            .addMigrations(DeutschPathDatabase.MIGRATION_1_2, DeutschPathDatabase.MIGRATION_2_3)
             // Single-file DB avoids omitting -wal/-shm sidecars during Android Auto Backup.
             .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
             .build()
@@ -116,6 +123,9 @@ object DataProvidesModule {
 
     @Provides
     fun providePackDao(db: DeutschPathDatabase): PackDao = db.packDao()
+
+    @Provides
+    fun provideCallMemoryDao(db: DeutschPathDatabase): CallMemoryDao = db.callMemoryDao()
 
     @Provides
     @Singleton
@@ -175,4 +185,7 @@ object DataProvidesModule {
 
     @Provides
     fun provideComputeDailyQuestsUseCase() = ComputeDailyQuestsUseCase()
+
+    @Provides
+    fun provideExplainMyAnswerUseCase() = ExplainMyAnswerUseCase()
 }

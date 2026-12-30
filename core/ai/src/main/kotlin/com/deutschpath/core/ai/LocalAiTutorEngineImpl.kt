@@ -2,6 +2,8 @@ package com.deutschpath.core.ai
 
 import android.content.Context
 import com.deutschpath.core.domain.ai.RuleBasedGermanTutor
+import com.deutschpath.core.domain.call.CallTopicCatalog
+import com.deutschpath.core.domain.call.ExplainMyAnswerUseCase
 import com.deutschpath.core.domain.repository.LocalAiTutorEngine
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import com.deutschpath.core.domain.repository.currentOrDefault
@@ -9,7 +11,12 @@ import com.deutschpath.core.model.AiBackendType
 import com.deutschpath.core.model.AiEnginePreference
 import com.deutschpath.core.model.AiModelKind
 import com.deutschpath.core.model.AiModelSpec
+import com.deutschpath.core.model.AnswerExplanation
+import com.deutschpath.core.model.CallPersona
+import com.deutschpath.core.model.CallTurn
 import com.deutschpath.core.model.DeviceAiCapabilities
+import com.deutschpath.core.model.Exercise
+import com.deutschpath.core.model.LearnerMemoryFact
 import com.deutschpath.core.model.RoleplayMessage
 import com.deutschpath.core.model.RoleplayScenario
 import com.deutschpath.core.model.TutorCorrectionResult
@@ -149,6 +156,7 @@ class LocalAiTutorEngineImpl internal constructor(
     )
 
     private val ruleTutor = RuleBasedGermanTutor()
+    private val explainAnswerUseCase = ExplainMyAnswerUseCase(ruleTutor)
     private val inferenceMutex = Mutex()
     private var handledUnloadEpoch: Long = 0L
 
@@ -363,6 +371,71 @@ class LocalAiTutorEngineImpl internal constructor(
             )
         } else {
             ruleTutor.replyToRoleplay(scenario, userMessage, turnCount)
+        }
+    }
+
+    override suspend fun generateCallReply(
+        persona: CallPersona,
+        topicId: String,
+        userMessage: String,
+        history: List<CallTurn>,
+        memoryFacts: List<LearnerMemoryFact>,
+    ): CallTurn? = withContext(ioDispatcher) {
+        val topic = CallTopicCatalog.findOrDefault(topicId)
+        val userTurns = history.count { it.isUser }
+        val factsText = memoryFacts.take(5).joinToString("; ") { "${it.factKey}: ${it.factValue}" }
+        val tone = if (persona == CallPersona.KLARA) {
+            "dry-witted, concise Berlin local (like Duolingo's Lily)"
+        } else {
+            "warm, encouraging Munich coach (like Duolingo's Falstaff)"
+        }
+        val closerNote = if (userTurns >= persona.targetTurns) {
+            "Wrap up the call warmly in character right now."
+        } else {
+            "Ask one short natural follow-up question."
+        }
+        val generated = tryGenerate(
+            prompt = """
+                Live voice call in ${topic.cefrLevel.code} German as ${persona.displayName}, a $tone.
+                Setting: ${topic.setting}. Known learner facts: ${factsText.ifBlank { "none yet" }}.
+                Learner said: "$userMessage".
+                $closerNote
+                Reply with ONE short German sentence followed by " || " and its English translation.
+            """.trimIndent(),
+        ) ?: return@withContext null
+        val parts = generated.first.split("||", limit = 2)
+        if (parts.size < 2) return@withContext null
+        val de = parts[0].trim()
+        val en = parts[1].trim()
+        if (de.isEmpty() || en.isEmpty()) return@withContext null
+        CallTurn(
+            id = "call_ai_${persona.name.lowercase()}_$userTurns",
+            isUser = false,
+            german = de,
+            english = en,
+        )
+    }
+
+    override suspend fun explainAnswer(
+        exercise: Exercise,
+        userAnswer: String,
+        isCorrect: Boolean,
+    ): AnswerExplanation = withContext(ioDispatcher) {
+        val baseline = explainAnswerUseCase(exercise, userAnswer, isCorrect)
+        val generated = tryGenerate(
+            prompt = """
+                Explain concisely in English why the learner's German exercise answer is ${if (isCorrect) "correct" else "incorrect"}.
+                Prompt: "${exercise.prompt}". User answer: "$userAnswer". Hint: "${exercise.grammarHint}".
+                Reply in 1–2 short sentences focusing on the German grammar rule.
+            """.trimIndent(),
+        )
+        if (generated != null) {
+            baseline.copy(
+                whyRuleApplies = generated.first,
+                backendUsed = generated.second,
+            )
+        } else {
+            baseline
         }
     }
 

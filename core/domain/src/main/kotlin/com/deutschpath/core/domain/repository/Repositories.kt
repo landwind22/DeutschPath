@@ -1,12 +1,19 @@
 package com.deutschpath.core.domain.repository
 
 import com.deutschpath.core.model.Achievement
+import com.deutschpath.core.model.AchievementId
 import com.deutschpath.core.model.AiModelSpec
+import com.deutschpath.core.model.AnswerExplanation
+import com.deutschpath.core.model.CallPersona
+import com.deutschpath.core.model.CallSessionRecord
+import com.deutschpath.core.model.CallTurn
 import com.deutschpath.core.model.ContentPack
 import com.deutschpath.core.model.DailyActivity
 import com.deutschpath.core.model.DeutschPathBackup
 import com.deutschpath.core.model.DeviceAiCapabilities
+import com.deutschpath.core.model.Exercise
 import com.deutschpath.core.model.GrammarGuide
+import com.deutschpath.core.model.LearnerMemoryFact
 import com.deutschpath.core.model.LearningUnit
 import com.deutschpath.core.model.Lesson
 import com.deutschpath.core.model.RadioEpisode
@@ -110,6 +117,7 @@ interface SrsRepository {
     fun observeDueCards(todayEpochDay: Long): Flow<List<SrsCard>>
     fun observeAllCards(): Flow<List<SrsCard>>
     suspend fun upsertCardsForVocab(vocabEntries: List<VocabEntry>, todayEpochDay: Long)
+    suspend fun insertCardIgnore(card: SrsCard)
     suspend fun saveCard(card: SrsCard)
 }
 
@@ -147,6 +155,7 @@ interface SpeechSynthesizerEngine {
     val events: SharedFlow<TtsEvent>
     val activeEngineName: StateFlow<String>
     fun speak(text: String, speed: TtsSpeed = TtsSpeed.NORMAL)
+    fun speakTracked(text: String, speed: TtsSpeed = TtsSpeed.NORMAL): Long
     fun stop()
     fun release()
 }
@@ -171,6 +180,17 @@ interface LocalAudioShadowRecorder {
     fun release()
 }
 
+interface VoiceCallRepository {
+    fun observeCallSessions(): Flow<List<CallSessionRecord>>
+    fun observeMemoryFacts(): Flow<List<LearnerMemoryFact>>
+    suspend fun recordCallSession(
+        session: CallSessionRecord,
+        newFacts: List<LearnerMemoryFact>,
+    ): List<AchievementId>
+    suspend fun deleteMemoryFact(factId: String)
+    suspend fun clearMemoryFacts()
+}
+
 interface LocalAiTutorEngine {
     val capabilities: StateFlow<DeviceAiCapabilities>
     val modelCatalog: StateFlow<List<AiModelSpec>>
@@ -181,6 +201,18 @@ interface LocalAiTutorEngine {
         userMessage: String,
         history: List<RoleplayMessage>,
     ): RoleplayMessage
+    suspend fun generateCallReply(
+        persona: CallPersona,
+        topicId: String,
+        userMessage: String,
+        history: List<CallTurn>,
+        memoryFacts: List<LearnerMemoryFact>,
+    ): CallTurn?
+    suspend fun explainAnswer(
+        exercise: Exercise,
+        userAnswer: String,
+        isCorrect: Boolean,
+    ): AnswerExplanation?
     fun roleplayScenarios(): List<RoleplayScenario>
     suspend fun unloadActiveModel(reason: String = "Manual unload")
     suspend fun refreshCapabilities()

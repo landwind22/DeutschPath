@@ -26,6 +26,7 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.deutschpath.app.ui.alphabet.AlphabetLabRoute
+import com.deutschpath.app.ui.call.VoiceVideoCallRoute
 import com.deutschpath.app.ui.guidebook.UnitGuidebookRoute
 import com.deutschpath.app.ui.lesson.LessonPlayerRoute
 import com.deutschpath.app.ui.mastery.MasteryLabRoute
@@ -117,6 +118,9 @@ fun DeutschPathApp() {
                             onOpenMasteryLab = {
                                 backStack.add(AppRoute.MasteryLab)
                             },
+                            onStartCall = { personaName, topicId ->
+                                backStack.add(AppRoute.VoiceVideoCall(personaName, topicId))
+                            },
                             onOpenProfile = {
                                 navigateTopLevel(backStack, AppRoute.Profile)
                             },
@@ -150,6 +154,9 @@ fun DeutschPathApp() {
                             onOpenMasteryLab = {
                                 backStack.add(AppRoute.MasteryLab)
                             },
+                            onStartCall = { personaName, topicId ->
+                                backStack.add(AppRoute.VoiceVideoCall(personaName, topicId))
+                            },
                         )
                     }
                 }
@@ -179,6 +186,9 @@ fun DeutschPathApp() {
                     RoleplaySessionRoute(
                         scenarioId = key.scenarioId,
                         onBack = { popIfTop(backStack, key) },
+                        onStartVideoCall = { persona ->
+                            backStack.add(AppRoute.VoiceVideoCall(persona, null))
+                        },
                     )
                 }
                 entry<AppRoute.VideoLesson> { key ->
@@ -206,6 +216,13 @@ fun DeutschPathApp() {
                 }
                 entry<AppRoute.MasteryLab> { key ->
                     MasteryLabRoute(
+                        onBack = { popIfTop(backStack, key) },
+                    )
+                }
+                entry<AppRoute.VoiceVideoCall> { key ->
+                    VoiceVideoCallRoute(
+                        personaName = key.personaName,
+                        topicId = key.topicId,
                         onBack = { popIfTop(backStack, key) },
                     )
                 }

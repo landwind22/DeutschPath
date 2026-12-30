@@ -28,6 +28,11 @@ enum class AchievementId(
     MATCH_BLITZ_ACE("Match Blitz Ace", "Match 10+ pairs in a single Match Blitz round.", "bolt"),
     PACK_EXPLORER("Pack Explorer", "Install an optional offline content pack.", "download"),
     POLYGLOT_PACKS("Full Library", "Install 3 or more optional offline content packs.", "library"),
+    FIRST_VIDEO_CALL("First Call", "Finish your first live voice or video call with Klara or Bruno.", "call"),
+    CALL_STREAK_3("3-Day Call Streak", "Complete live German calls 3 days in a row.", "flame"),
+    CALL_STREAK_7("7-Day Call Streak", "Maintain a 7-day live German calling streak.", "trophy"),
+    BLIND_LISTENER("Blind Listener", "Complete a call or DeutschRadio episode with German text hidden.", "hearing"),
+    TEN_CALLS("Conversationalist", "Complete 10 live German voice or video calls.", "forum"),
 }
 
 @Serializable
@@ -63,6 +68,11 @@ data class UserProgress(
     val lessonsCompletedCount: Int = 0,
     val masteredVocabCount: Int = 0,
     val totalVocabCount: Int = 0,
+    val callStreakDays: Int = 0,
+    val longestCallStreakDays: Int = 0,
+    val totalCallsCompleted: Int = 0,
+    val blindCallsCompleted: Int = 0,
+    val totalCallMinutes: Int = 0,
 ) {
     val level: Int get() = (totalXp / 150) + 1
     val xpIntoCurrentLevel: Int get() = totalXp % 150

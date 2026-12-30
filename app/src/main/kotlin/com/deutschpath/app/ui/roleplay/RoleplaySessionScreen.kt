@@ -65,7 +65,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.deutschpath.core.domain.repository.LocalAiTutorEngine
@@ -240,6 +243,10 @@ class RoleplayViewModel @Inject constructor(
         ttsEngine.stop()
         sttEngine.reset()
     }
+
+    override fun onCleared() {
+        stopAudio()
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -247,11 +254,20 @@ class RoleplayViewModel @Inject constructor(
 fun RoleplaySessionRoute(
     scenarioId: String,
     onBack: () -> Unit,
+    onStartVideoCall: ((String) -> Unit)? = null,
     viewModel: RoleplayViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(scenarioId) { viewModel.load(scenarioId) }
-    DisposableEffect(Unit) {
-        onDispose { viewModel.stopAudio() }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) viewModel.stopAudio()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            viewModel.stopAudio()
+        }
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val dictated by viewModel.transcriptInput.collectAsStateWithLifecycle()
@@ -466,6 +482,18 @@ fun RoleplaySessionRoute(
                                             Icon(Icons.Rounded.Translate, contentDescription = null, modifier = Modifier.size(16.dp))
                                         },
                                     )
+                                    if (onStartVideoCall != null) {
+                                        AssistChip(
+                                            onClick = {
+                                                viewModel.stopAudio()
+                                                onStartVideoCall("KLARA")
+                                            },
+                                            label = { Text("Video Call") },
+                                            leadingIcon = {
+                                                Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }

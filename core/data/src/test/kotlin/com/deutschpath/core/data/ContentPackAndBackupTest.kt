@@ -409,4 +409,103 @@ class ContentPackAndBackupTest {
             assertTrue("Expected rejection for $bad", threw)
         }
     }
+
+    @Test
+    fun `backup v3 sanitizes call sessions and learner memory facts and preserves v2 compat`() {
+        val v3 = DeutschPathBackup(
+            schemaVersion = DeutschPathBackup.CURRENT_SCHEMA_VERSION,
+            exportedAtEpochMs = 42L,
+            completedLessonIds = emptyList(),
+            lessonBestScores = emptyMap(),
+            dailyActivities = emptyList(),
+            srsCards = emptyList(),
+            unlockedAchievements = emptyList(),
+            installedPackIds = listOf("pack_a1_core"),
+            preferences = UserPreferences(),
+            callSessions = listOf(
+                com.deutschpath.core.model.CallSessionRecord(
+                    id = "c1",
+                    persona = com.deutschpath.core.model.CallPersona.KLARA,
+                    topicId = "berlin_cafe",
+                    cefrLevel = com.deutschpath.core.model.CefrLevel.A1_INTRO,
+                    epochDay = 2L,
+                    durationSeconds = 40,
+                    userTurns = 2,
+                    averagePronunciation = 60,
+                    correctionsCount = 1,
+                    usedBlindListening = false,
+                    xpEarned = 28,
+                    summary = "stale",
+                ),
+                com.deutschpath.core.model.CallSessionRecord(
+                    id = "c1",
+                    persona = com.deutschpath.core.model.CallPersona.BRUNO,
+                    topicId = "berlin_cafe",
+                    cefrLevel = com.deutschpath.core.model.CefrLevel.A1_INTRO,
+                    epochDay = 10L,
+                    durationSeconds = 30,
+                    userTurns = 3,
+                    averagePronunciation = 80,
+                    correctionsCount = 0,
+                    usedBlindListening = false,
+                    xpEarned = 32,
+                    summary = "newest",
+                ),
+                com.deutschpath.core.model.CallSessionRecord(
+                    id = "c2",
+                    persona = com.deutschpath.core.model.CallPersona.KLARA,
+                    topicId = "berlin_cafe",
+                    cefrLevel = com.deutschpath.core.model.CefrLevel.A1_INTRO,
+                    epochDay = -5L,
+                    durationSeconds = 99_999,
+                    userTurns = 5,
+                    averagePronunciation = 140,
+                    correctionsCount = 1,
+                    usedBlindListening = true,
+                    xpEarned = 999,
+                    summary = "x".repeat(400),
+                ),
+            ),
+            learnerMemoryFacts = listOf(
+                com.deutschpath.core.model.LearnerMemoryFact("m1", "profile", "name", "Old", "", 2L),
+                com.deutschpath.core.model.LearnerMemoryFact("m2", "profile", "name", "New", "", 5L),
+                com.deutschpath.core.model.LearnerMemoryFact("m3", "location", "city", "A".repeat(120), "ich wohne in", -2L),
+            ),
+        )
+        val sanitized = BackupSanitizer.sanitize(json.encodeToString(v3), json, setOf("pack_a1_core"))
+        assertEquals(2, sanitized.callSessions.size)
+        val newestCall = sanitized.callSessions.first { it.id == "c1" }
+        assertEquals(10L, newestCall.epochDay)
+        assertEquals("newest", newestCall.summary)
+        val clampedCall = sanitized.callSessions.first { it.id == "c2" }
+        assertEquals(0L, clampedCall.epochDay)
+        assertEquals(7_200, clampedCall.durationSeconds)
+        assertEquals(100, clampedCall.averagePronunciation)
+        assertEquals(500, clampedCall.xpEarned)
+        assertEquals(240, clampedCall.summary.length)
+        assertEquals(2, sanitized.learnerMemoryFacts.size)
+        val newestFact = sanitized.learnerMemoryFacts.first { it.factKey == "name" }
+        assertEquals("New", newestFact.factValue)
+        assertEquals(5L, newestFact.updatedAtEpochDay)
+        val clampedFact = sanitized.learnerMemoryFacts.first { it.factKey == "city" }
+        assertEquals(60, clampedFact.factValue.length)
+        assertEquals(0L, clampedFact.updatedAtEpochDay)
+
+        val v2Json = """
+            {
+              "schemaVersion": 2,
+              "exportedAtEpochMs": 1,
+              "completedLessonIds": [],
+              "lessonBestScores": {},
+              "dailyActivities": [],
+              "srsCards": [],
+              "unlockedAchievements": [],
+              "installedPackIds": ["pack_a1_core"],
+              "preferences": {}
+            }
+        """.trimIndent()
+        val decodedV2 = BackupSanitizer.sanitize(v2Json, json, setOf("pack_a1_core"))
+        assertEquals(emptyList<com.deutschpath.core.model.CallSessionRecord>(), decodedV2.callSessions)
+        assertEquals(emptyList<com.deutschpath.core.model.LearnerMemoryFact>(), decodedV2.learnerMemoryFacts)
+    }
 }

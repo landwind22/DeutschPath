@@ -95,8 +95,12 @@ class SpeechSynthesizerEngineImpl internal constructor(
     }
 
     override fun speak(text: String, speed: TtsSpeed) {
+        speakTracked(text, speed)
+    }
+
+    override fun speakTracked(text: String, speed: TtsSpeed): Long {
         val cleaned = text.trim()
-        if (cleaned.isEmpty()) return
+        if (cleaned.isEmpty()) return 0L
 
         val mySession = sessionSeq.incrementAndGet()
         val prevJob = synchronized(jobLock) {
@@ -137,6 +141,7 @@ class SpeechSynthesizerEngineImpl internal constructor(
                 job.cancel()
             }
         }
+        return mySession
     }
 
     override fun stop() {

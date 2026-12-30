@@ -69,6 +69,9 @@ class EvaluateAchievementsUseCase {
         videoCompletedCount: Int = 0,
         matchBlitzBestScore: Int = 0,
         completedSectionIds: Set<String> = emptySet(),
+        totalCallsCompleted: Int = 0,
+        callStreakDays: Int = 0,
+        blindCallsCompleted: Int = 0,
     ): List<AchievementId> {
         val candidates = mutableListOf<AchievementId>()
         if (lessonsCompleted >= 1) candidates += AchievementId.FIRST_LESSON
@@ -93,6 +96,11 @@ class EvaluateAchievementsUseCase {
         if ("sec_7" in completedSectionIds) candidates += AchievementId.C1_MASTER
         if (installedOptionalPacks >= 1) candidates += AchievementId.PACK_EXPLORER
         if (installedOptionalPacks >= 3) candidates += AchievementId.POLYGLOT_PACKS
+        if (totalCallsCompleted >= 1) candidates += AchievementId.FIRST_VIDEO_CALL
+        if (callStreakDays >= 3) candidates += AchievementId.CALL_STREAK_3
+        if (callStreakDays >= 7) candidates += AchievementId.CALL_STREAK_7
+        if (blindCallsCompleted >= 1) candidates += AchievementId.BLIND_LISTENER
+        if (totalCallsCompleted >= 10) candidates += AchievementId.TEN_CALLS
         return candidates.filterNot { it in alreadyUnlocked }
     }
 }
@@ -157,6 +165,9 @@ class CompleteLessonUseCase(
             videoCompletedCount = progress.videosCompleted,
             matchBlitzBestScore = progress.matchBlitzBestScore,
             completedSectionIds = completedSectionIds,
+            totalCallsCompleted = progress.totalCallsCompleted,
+            callStreakDays = progress.callStreakDays,
+            blindCallsCompleted = progress.blindCallsCompleted,
         )
         newlyUnlocked.forEach { achievement ->
             progressRepository.unlockAchievement(achievement, todayEpochDay)

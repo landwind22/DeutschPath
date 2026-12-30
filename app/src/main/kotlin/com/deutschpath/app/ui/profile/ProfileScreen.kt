@@ -64,6 +64,7 @@ import com.deutschpath.core.domain.repository.ProgressBackupRepository
 import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.SrsRepository
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
+import com.deutschpath.core.domain.repository.VoiceCallRepository
 import com.deutschpath.core.domain.usecase.ComputeCefrEstimateUseCase
 import com.deutschpath.core.domain.usecase.ExportBackupUseCase
 import com.deutschpath.core.domain.usecase.ImportBackupUseCase
@@ -73,6 +74,7 @@ import com.deutschpath.core.model.AiModelSpec
 import com.deutschpath.core.model.CefrEstimate
 import com.deutschpath.core.model.ContentPack
 import com.deutschpath.core.model.DeviceAiCapabilities
+import com.deutschpath.core.model.LearnerMemoryFact
 import com.deutschpath.core.model.PackInstallState
 import com.deutschpath.core.model.SttEnginePreference
 import com.deutschpath.core.model.ThemeMode
@@ -101,6 +103,7 @@ data class ProfileUiState(
     val preferences: UserPreferences = UserPreferences(),
     val aiCapabilities: DeviceAiCapabilities? = null,
     val modelCatalog: List<AiModelSpec> = emptyList(),
+    val memoryFacts: List<LearnerMemoryFact> = emptyList(),
     val statusMessage: String? = null,
 )
 
@@ -111,6 +114,7 @@ class ProfileViewModel @Inject constructor(
     srsRepository: SrsRepository,
     private val packRepository: ContentPackRepository,
     private val preferencesRepository: UserPreferencesRepository,
+    private val voiceCallRepository: VoiceCallRepository,
     private val aiTutorEngine: LocalAiTutorEngine,
     private val computeCefrEstimate: ComputeCefrEstimateUseCase,
     private val exportBackup: ExportBackupUseCase,
@@ -133,9 +137,9 @@ class ProfileViewModel @Inject constructor(
             preferencesRepository.observePreferences(),
             aiTutorEngine.capabilities,
             aiTutorEngine.modelCatalog,
-            statusFlow,
-        ) { packs, prefs, caps, catalog, msg ->
-            ProfileMeta(packs, prefs, caps, catalog, msg)
+            combine(statusFlow, voiceCallRepository.observeMemoryFacts()) { msg, facts -> msg to facts },
+        ) { packs, prefs, caps, catalog, msgAndFacts ->
+            ProfileMeta(packs, prefs, caps, catalog, msgAndFacts.second, msgAndFacts.first)
         },
     ) { core, meta ->
         ProfileUiState(
@@ -146,6 +150,7 @@ class ProfileViewModel @Inject constructor(
             preferences = meta.prefs,
             aiCapabilities = meta.caps,
             modelCatalog = meta.catalog,
+            memoryFacts = meta.memoryFacts,
             statusMessage = meta.status,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileUiState())
@@ -240,6 +245,20 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
+    fun deleteMemoryFact(factId: String) {
+        viewModelScope.launch {
+            voiceCallRepository.deleteMemoryFact(factId)
+            statusFlow.value = "Removed remembered fact from local device memory."
+        }
+    }
+
+    fun clearMemoryFacts() {
+        viewModelScope.launch {
+            voiceCallRepository.clearMemoryFacts()
+            statusFlow.value = "Cleared all remembered facts for Klara & Bruno."
+        }
+    }
+
     fun resetAllProgress() {
         viewModelScope.launch {
             progressRepository.resetAllProgress()
@@ -253,6 +272,7 @@ class ProfileViewModel @Inject constructor(
         val prefs: UserPreferences,
         val caps: DeviceAiCapabilities,
         val catalog: List<AiModelSpec>,
+        val memoryFacts: List<LearnerMemoryFact>,
         val status: String?,
     )
 }
@@ -321,6 +341,69 @@ fun ProfileRoute(
                     StatTile("Radio", "${state.progress.radioCompleted}", Modifier.weight(1f))
                     StatTile("Videos", "${state.progress.videosCompleted}", Modifier.weight(1f))
                     StatTile("Match Best", "${state.progress.matchBlitzBestScore}", Modifier.weight(1f))
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StatTile("Call Streak", "${state.progress.callStreakDays}d", Modifier.weight(1f))
+                    StatTile("Voice Calls", "${state.progress.totalCallsCompleted}", Modifier.weight(1f))
+                    StatTile("Freeze", if (state.preferences.streakFreezeAvailable) "Ready" else "Used", Modifier.weight(1f))
+                }
+            }
+        }
+
+        item {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("What Klara & Bruno Remember", style = MaterialTheme.typography.titleMedium)
+                        if (state.memoryFacts.isNotEmpty()) {
+                            TextButton(
+                                onClick = viewModel::clearMemoryFacts,
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) {
+                                Text("Clear All")
+                            }
+                        }
+                    }
+                    Text(
+                        "Stored 100% locally in Room to personalize calls. Delete any item anytime.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (state.memoryFacts.isEmpty()) {
+                        Text(
+                            "No call memories saved yet. Try saying your name, city, or hobby during a call.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        state.memoryFacts.forEach { fact ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "${fact.factKey.replace('_', ' ').replaceFirstChar { it.uppercaseChar() }}: ${fact.factValue}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(
+                                    onClick = { viewModel.deleteMemoryFact(fact.id) },
+                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                                ) {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete memory ${fact.factKey}")
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Button
@@ -68,7 +69,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.core.domain.call.ExplainMyAnswerUseCase
 import com.deutschpath.core.domain.repository.CurriculumRepository
+import com.deutschpath.core.domain.repository.LocalAiTutorEngine
 import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.SpeechRecognizerEngine
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
@@ -77,6 +80,7 @@ import com.deutschpath.core.domain.usecase.CompleteLessonUseCase
 import com.deutschpath.core.domain.usecase.EvaluateExerciseAnswerUseCase
 import com.deutschpath.core.domain.usecase.EvaluateSpeechAttemptUseCase
 import com.deutschpath.core.model.AchievementId
+import com.deutschpath.core.model.AnswerExplanation
 import com.deutschpath.core.model.Exercise
 import com.deutschpath.core.model.Lesson
 import com.deutschpath.core.model.PronunciationResult
@@ -119,6 +123,9 @@ data class LessonPlayerUiState(
     val defaultTtsSpeed: TtsSpeed = TtsSpeed.NORMAL,
     val hapticsEnabled: Boolean = true,
     val lastPronunciation: PronunciationResult? = null,
+    val lastSubmittedAnswer: String = "",
+    val answerExplanation: AnswerExplanation? = null,
+    val isExplaining: Boolean = false,
     val isSpeaking: Boolean = false,
     val sttState: SttState = SttState.Idle,
 ) {
@@ -136,6 +143,8 @@ class LessonPlayerViewModel @Inject constructor(
     private val evaluateSpeechAttemptUseCase: EvaluateSpeechAttemptUseCase,
     private val ttsEngine: SpeechSynthesizerEngine,
     private val sttEngine: SpeechRecognizerEngine,
+    private val explainAnswerUseCase: ExplainMyAnswerUseCase,
+    private val aiTutorEngine: LocalAiTutorEngine,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LessonPlayerUiState())
@@ -239,9 +248,16 @@ class LessonPlayerViewModel @Inject constructor(
 
     fun submitMultipleChoice(selectedIndex: Int, correctIndex: Int, correctLabel: String, hint: String) {
         val correct = selectedIndex == correctIndex
+        val ex = _uiState.value.currentExercise
+        val pickedText = when (ex) {
+            is Exercise.MultipleChoice -> ex.options.getOrElse(selectedIndex) { "" }
+            is Exercise.ListeningComprehension -> ex.options.getOrElse(selectedIndex) { "" }
+            else -> ""
+        }
         recordEvaluation(
             correct = correct,
             message = if (correct) "Richtig! $hint" else "Correct answer: $correctLabel. $hint",
+            submittedAnswer = pickedText,
         )
     }
 
@@ -254,6 +270,7 @@ class LessonPlayerViewModel @Inject constructor(
             } else {
                 "Expected '${exercise.blankAnswer}'. ${exercise.grammarHint}"
             },
+            submittedAnswer = input.trim(),
         )
     }
 
@@ -267,11 +284,37 @@ class LessonPlayerViewModel @Inject constructor(
             } else {
                 "Expected: $expected — ${exercise.grammarHint}"
             },
+            submittedAnswer = tokens.joinToString(" "),
         )
     }
 
     fun submitWordMatchCompleted(hint: String) {
-        recordEvaluation(correct = true, message = "All pairs matched! $hint")
+        recordEvaluation(correct = true, message = "All pairs matched! $hint", submittedAnswer = "")
+    }
+
+    fun explainCurrentAnswer() {
+        val state = _uiState.value
+        val exercise = state.currentExercise ?: return
+        if (state.isExplaining || state.answerExplanation != null) return
+        val isCorrect = state.answeredCorrectly ?: false
+        _uiState.update { it.copy(isExplaining = true) }
+        viewModelScope.launch {
+            try {
+                val explanation = aiTutorEngine.explainAnswer(exercise, state.lastSubmittedAnswer, isCorrect)
+                    ?: explainAnswerUseCase(exercise, state.lastSubmittedAnswer, isCorrect)
+                _uiState.update { it.copy(answerExplanation = explanation, isExplaining = false) }
+            } catch (ce: CancellationException) {
+                _uiState.update { it.copy(isExplaining = false) }
+                throw ce
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(
+                        answerExplanation = explainAnswerUseCase(exercise, state.lastSubmittedAnswer, isCorrect),
+                        isExplaining = false,
+                    )
+                }
+            }
+        }
     }
 
     fun skipSpeakingExercise() {
@@ -303,6 +346,7 @@ class LessonPlayerViewModel @Inject constructor(
                 recordEvaluationLocked(
                     correct = result.score >= 60,
                     message = result.tips.firstOrNull().orEmpty(),
+                    submittedAnswer = transcript,
                 )
             } catch (ce: CancellationException) {
                 throw ce
@@ -326,6 +370,9 @@ class LessonPlayerViewModel @Inject constructor(
                     isSkipped = false,
                     feedbackMessage = "",
                     lastPronunciation = null,
+                    lastSubmittedAnswer = "",
+                    answerExplanation = null,
+                    isExplaining = false,
                 )
             }
         } else {
@@ -358,13 +405,13 @@ class LessonPlayerViewModel @Inject constructor(
         }
     }
 
-    private fun recordEvaluation(correct: Boolean, message: String) {
+    private fun recordEvaluation(correct: Boolean, message: String, submittedAnswer: String = "") {
         val state = _uiState.value
         if (evaluationInFlight || state.answeredCorrectly != null || state.isSkipped) return
         evaluationInFlight = true
         viewModelScope.launch {
             try {
-                recordEvaluationLocked(correct, message)
+                recordEvaluationLocked(correct, message, submittedAnswer)
             } catch (ce: CancellationException) {
                 throw ce
             } finally {
@@ -373,7 +420,7 @@ class LessonPlayerViewModel @Inject constructor(
         }
     }
 
-    private suspend fun recordEvaluationLocked(correct: Boolean, message: String) {
+    private suspend fun recordEvaluationLocked(correct: Boolean, message: String, submittedAnswer: String = "") {
         var remaining = _uiState.value.heartsRemaining
         if (!correct && _uiState.value.heartsEnabled) {
             remaining = progressRepository.decrementHeart()
@@ -383,6 +430,7 @@ class LessonPlayerViewModel @Inject constructor(
                 correctCount = if (correct) it.correctCount + 1 else it.correctCount,
                 answeredCorrectly = correct,
                 feedbackMessage = message,
+                lastSubmittedAnswer = submittedAnswer,
                 heartsRemaining = remaining,
             )
         }
@@ -416,6 +464,7 @@ fun LessonPlayerRoute(
         onSkipSpeaking = viewModel::skipSpeakingExercise,
         onRefillHearts = viewModel::refillHearts,
         onDisableHearts = viewModel::disableHeartsAndContinue,
+        onExplainAnswer = viewModel::explainCurrentAnswer,
         onContinue = viewModel::nextOrFinish,
         onExit = onExit,
     )
@@ -436,6 +485,7 @@ fun LessonPlayerScreen(
     onExit: () -> Unit,
     onRefillHearts: () -> Unit = {},
     onDisableHearts: () -> Unit = {},
+    onExplainAnswer: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
@@ -651,6 +701,9 @@ fun LessonPlayerScreen(
                             message = state.feedbackMessage,
                             isLast = state.currentIndex + 1 == lesson.exercises.size,
                             onListenAnswer = answerAudio?.let { audio -> { onSpeak(audio, state.defaultTtsSpeed) } },
+                            explanation = state.answerExplanation,
+                            isExplaining = state.isExplaining,
+                            onExplain = if (!state.isSkipped) onExplainAnswer else null,
                             onContinue = onContinue,
                         )
                     }
@@ -1119,6 +1172,9 @@ private fun FeedbackFooter(
     isLast: Boolean,
     onListenAnswer: (() -> Unit)?,
     onContinue: () -> Unit,
+    explanation: AnswerExplanation? = null,
+    isExplaining: Boolean = false,
+    onExplain: (() -> Unit)? = null,
 ) {
     val semantic = LocalDeutschPathColors.current
     val (bg, fg, icon, title) = when (isCorrect) {
@@ -1158,6 +1214,33 @@ private fun FeedbackFooter(
                 }
             }
             Text(text = message, style = MaterialTheme.typography.bodyMedium)
+            if (explanation != null) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(explanation.ruleName, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text(explanation.whyRuleApplies, style = MaterialTheme.typography.bodySmall)
+                        Text("Example: ${explanation.targetExample}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                        Text("Tip: ${explanation.memoryTip}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            } else if (onExplain != null) {
+                OutlinedButton(
+                    onClick = onExplain,
+                    enabled = !isExplaining,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Icon(Icons.Rounded.Lightbulb, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (isExplaining) "Analyzing grammar..." else "Explain My Answer")
+                }
+            }
             Button(
                 onClick = onContinue,
                 modifier = Modifier
