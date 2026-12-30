@@ -18,6 +18,7 @@ import com.deutschpath.core.domain.ai.RuleBasedGermanTutor
 import com.deutschpath.core.domain.repository.ContentPackRepository
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.ProgressBackupRepository
+import com.deutschpath.core.domain.repository.StudyReminderScheduler
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import com.deutschpath.core.domain.speech.GermanPronunciationScorer
 import com.deutschpath.core.domain.srs.Sm2Scheduler
@@ -57,6 +58,12 @@ private class IsolatedTestDeps(
 
 @RunWith(AndroidJUnit4::class)
 class DeutschPathFuzzAndPerfTest {
+    private val noOpReminderScheduler = object : StudyReminderScheduler {
+        override fun sync(preferences: UserPreferences) = Unit
+        override fun syncOnStartup(preferences: UserPreferences) = Unit
+        override fun scheduleNextAfterRun(preferences: UserPreferences) = Unit
+        override fun cancel() = Unit
+    }
 
     private val prodJson = DataProvidesModule.provideJson()
 
@@ -109,6 +116,7 @@ class DeutschPathFuzzAndPerfTest {
                     callMemoryDao = db.callMemoryDao(),
                     preferencesRepository = prefsRepo,
                     contentPackRepository = stubPackRepo,
+                    studyReminderScheduler = noOpReminderScheduler,
                     json = prodJson,
                 )
                 block(
@@ -622,6 +630,7 @@ class DeutschPathFuzzAndPerfTest {
                     callMemoryDao = db.callMemoryDao(),
                     preferencesRepository = prefsRepo,
                     contentPackRepository = stubPackRepo,
+                    studyReminderScheduler = noOpReminderScheduler,
                     json = prodJson,
                 )
 

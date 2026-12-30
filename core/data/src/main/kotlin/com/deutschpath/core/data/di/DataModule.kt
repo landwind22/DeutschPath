@@ -21,12 +21,14 @@ import com.deutschpath.core.data.repository.JsonProgressBackupRepositoryImpl
 import com.deutschpath.core.data.repository.ProgressRepositoryImpl
 import com.deutschpath.core.data.repository.SrsRepositoryImpl
 import com.deutschpath.core.data.repository.VoiceCallRepositoryImpl
+import com.deutschpath.core.data.workers.StudyReminderSchedulerImpl
 import com.deutschpath.core.domain.call.ExplainMyAnswerUseCase
 import com.deutschpath.core.domain.repository.ContentPackRepository
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.ProgressBackupRepository
 import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.SrsRepository
+import com.deutschpath.core.domain.repository.StudyReminderScheduler
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import com.deutschpath.core.domain.repository.VoiceCallRepository
 import com.deutschpath.core.domain.usecase.CompleteLessonUseCase
@@ -80,6 +82,9 @@ abstract class DataBindingsModule {
 
     @Binds
     abstract fun bindVoiceCallRepository(impl: VoiceCallRepositoryImpl): VoiceCallRepository
+
+    @Binds
+    abstract fun bindStudyReminderScheduler(impl: StudyReminderSchedulerImpl): StudyReminderScheduler
 }
 
 @Module

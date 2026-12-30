@@ -1,0 +1,77 @@
+package com.deutschpath.core.domain.progress
+
+import java.time.Duration
+import java.time.ZonedDateTime
+import java.util.Locale
+
+object StudyReminderSchedule {
+    const val DEFAULT_REMINDER_HOUR = 19
+    val PRESET_REMINDER_HOURS: List<Int> = listOf(8, 12, 18, 19, 20, 21)
+
+    data class ReminderDecision(
+        val shouldNotify: Boolean,
+        val title: String,
+        val body: String,
+    )
+
+    fun computeNextDelayMillis(
+        now: ZonedDateTime,
+        targetHour: Int,
+        minimumLeadMinutes: Long = 0L,
+    ): Long {
+        val hour = targetHour.coerceIn(0, 23)
+        val lead = minimumLeadMinutes.coerceAtLeast(0L)
+        val earliest = now.plusMinutes(lead)
+        val todayCandidate = now.toLocalDate().atTime(hour, 0).atZone(now.zone)
+        val nextTrigger = if (todayCandidate.isAfter(earliest)) {
+            todayCandidate
+        } else {
+            now.toLocalDate().plusDays(1).atTime(hour, 0).atZone(now.zone)
+        }
+        return Duration.between(now, nextTrigger).toMillis().coerceAtLeast(1_000L)
+    }
+
+    fun formatHourLabel(hour: Int): String =
+        String.format(Locale.ROOT, "%02d:00", hour.coerceIn(0, 23))
+
+    fun evaluateNotification(
+        todayXp: Int,
+        dailyXpGoal: Int,
+        currentStreakDays: Int,
+        streakFreezeProtected: Boolean,
+    ): ReminderDecision {
+        val safeGoal = dailyXpGoal.coerceAtLeast(1)
+        val safeXp = todayXp.coerceAtLeast(0)
+        if (safeXp >= safeGoal) {
+            return ReminderDecision(shouldNotify = false, title = "", body = "")
+        }
+        val remaining = safeGoal - safeXp
+        return when {
+            streakFreezeProtected && safeXp == 0 -> ReminderDecision(
+                shouldNotify = true,
+                title = "Your streak freeze is active",
+                body = "Earn $remaining XP today to lock in your $currentStreakDays-day German streak.",
+            )
+            streakFreezeProtected -> ReminderDecision(
+                shouldNotify = true,
+                title = "Your streak freeze covered yesterday",
+                body = "You've earned $safeXp/$safeGoal XP today — just $remaining XP left.",
+            )
+            currentStreakDays > 0 && safeXp == 0 -> ReminderDecision(
+                shouldNotify = true,
+                title = "Keep your $currentStreakDays-day German streak alive",
+                body = "Take 3 minutes for a quick lesson or review to earn your first XP today.",
+            )
+            safeXp > 0 -> ReminderDecision(
+                shouldNotify = true,
+                title = "Almost at your daily German goal",
+                body = "You've earned $safeXp/$safeGoal XP today — just $remaining XP left.",
+            )
+            else -> ReminderDecision(
+                shouldNotify = true,
+                title = "Time for your daily German practice",
+                body = "Start a quick offline lesson or speaking drill toward your $safeGoal XP goal.",
+            )
+        }
+    }
+}

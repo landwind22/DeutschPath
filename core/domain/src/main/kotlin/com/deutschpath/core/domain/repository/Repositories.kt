@@ -134,6 +134,13 @@ interface UserPreferencesRepository {
     suspend fun update(transform: (UserPreferences) -> UserPreferences)
 }
 
+interface StudyReminderScheduler {
+    fun sync(preferences: UserPreferences)
+    fun syncOnStartup(preferences: UserPreferences)
+    fun scheduleNextAfterRun(preferences: UserPreferences)
+    fun cancel()
+}
+
 suspend fun UserPreferencesRepository.currentOrDefault(): UserPreferences = try {
     observePreferences().first()
 } catch (ce: CancellationException) {

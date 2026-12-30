@@ -539,9 +539,6 @@ class LocalAiTutorEngineImpl internal constructor(
             val sidecarFile = ModelCatalog.sha256SidecarFile(targetFile)
             val backupFile = backupFileFor(targetFile)
             val tempFile = try {
-                if (recoverInterruptedBackup(targetFile, deleteBackupIfUnmatched = true)) {
-                    inferenceMutex.withLock { syncCatalogLocked() }
-                }
                 sweepStaleTempFiles(parentDir, targetFile.name)
                 File.createTempFile("${targetFile.name}.", ".tmp", parentDir)
             } catch (ce: CancellationException) {
@@ -592,9 +589,17 @@ class LocalAiTutorEngineImpl internal constructor(
 
                 val stagedSidecar = writeTempSha256Sidecar(sidecarFile, computedSha)
                 tempSidecar = stagedSidecar
+                val recoveryAction = if (backupFile.exists()) {
+                    planBackupRecovery(targetFile, deleteBackupIfUnmatched = true)
+                } else {
+                    BackupRecoveryAction.None
+                }
                 val updatedSpec = inferenceMutex.withLock {
                     if (!ensureModelUnloadedLocked(modelId, "Replacing local model $modelId")) {
                         return@withLock null
+                    }
+                    if (recoveryAction != BackupRecoveryAction.None) {
+                        applyBackupRecoveryLocked(modelId, targetFile, recoveryAction)
                     }
                     val hadExisting = targetFile.exists()
                     if (hadExisting) {
@@ -664,8 +669,13 @@ class LocalAiTutorEngineImpl internal constructor(
         modelStorageMutex.withLock {
             try {
                 val canonical = ModelCatalog.canonicalFile(modelsRoot, entry)
-                if (canonical != null && recoverInterruptedBackup(canonical, deleteBackupIfUnmatched = false)) {
-                    inferenceMutex.withLock { syncCatalogLocked() }
+                if (canonical != null && backupFileFor(canonical).exists()) {
+                    val recoveryAction = planBackupRecovery(canonical, deleteBackupIfUnmatched = false)
+                    if (recoveryAction != BackupRecoveryAction.None) {
+                        inferenceMutex.withLock {
+                            applyBackupRecoveryLocked(modelId, canonical, recoveryAction)
+                        }
+                    }
                 }
                 val installed = ModelCatalog.resolveInstalledFile(modelsRoot, entry)
                     ?: return@withLock Result.failure(IllegalStateException("${entry.name} is not installed locally."))
@@ -773,13 +783,23 @@ class LocalAiTutorEngineImpl internal constructor(
     private fun backupFileFor(targetFile: File): File =
         File(targetFile.parentFile, "${targetFile.name}.bak")
 
+    private sealed interface BackupRecoveryAction {
+        data object None : BackupRecoveryAction
+        data object DeleteBackup : BackupRecoveryAction
+        data object RestoreBackup : BackupRecoveryAction
+        data class Fail(val error: IOException) : BackupRecoveryAction
+    }
+
     private suspend fun recoverAllInterruptedBackupsSafely() {
         modelStorageMutex.withLock {
-            var recoveredAny = false
-            ModelCatalog.canonicalModelFiles(modelsRoot).forEach { targetFile ->
+            ModelCatalog.canonicalModelEntries(modelsRoot).forEach { (modelId, targetFile) ->
+                if (!backupFileFor(targetFile).exists()) return@forEach
                 try {
-                    if (recoverInterruptedBackup(targetFile, deleteBackupIfUnmatched = false)) {
-                        recoveredAny = true
+                    val action = planBackupRecovery(targetFile, deleteBackupIfUnmatched = false)
+                    if (action != BackupRecoveryAction.None) {
+                        inferenceMutex.withLock {
+                            applyBackupRecoveryLocked(modelId, targetFile, action)
+                        }
                     }
                 } catch (ce: CancellationException) {
                     throw ce
@@ -787,38 +807,93 @@ class LocalAiTutorEngineImpl internal constructor(
                     Unit
                 }
             }
-            if (recoveredAny) {
-                inferenceMutex.withLock { syncCatalogLocked() }
-            }
         }
     }
 
-    private suspend fun recoverInterruptedBackup(
+    private suspend fun planBackupRecovery(
         targetFile: File,
         deleteBackupIfUnmatched: Boolean,
-    ): Boolean {
+    ): BackupRecoveryAction {
         val backup = backupFileFor(targetFile)
-        if (!backup.exists()) return false
-        if (!targetFile.exists()) {
-            moveFile(backup, targetFile)
-            return true
-        }
+        if (!backup.exists()) return BackupRecoveryAction.None
         val sidecarState = ModelCatalog.inspectSha256Sidecar(targetFile)
+        if (!targetFile.exists()) {
+            return when (sidecarState) {
+                is ModelCatalog.SidecarReadResult.Valid -> {
+                    when {
+                        backup.isFile && sha256OfFile(backup) == sidecarState.sha256 ->
+                            BackupRecoveryAction.RestoreBackup
+                        deleteBackupIfUnmatched -> BackupRecoveryAction.DeleteBackup
+                        else -> BackupRecoveryAction.Fail(
+                            IOException("Interrupted model backup for ${targetFile.name} does not match stored checksum; re-import the model file."),
+                        )
+                    }
+                }
+                is ModelCatalog.SidecarReadResult.Missing -> {
+                    when {
+                        backup.isFile -> BackupRecoveryAction.RestoreBackup
+                        deleteBackupIfUnmatched -> BackupRecoveryAction.DeleteBackup
+                        else -> BackupRecoveryAction.Fail(
+                            IOException("Interrupted model backup for ${targetFile.name} is not a regular file; re-import the model file."),
+                        )
+                    }
+                }
+                is ModelCatalog.SidecarReadResult.Corrupt -> {
+                    if (deleteBackupIfUnmatched) {
+                        BackupRecoveryAction.DeleteBackup
+                    } else {
+                        BackupRecoveryAction.Fail(
+                            IOException("Corrupt checksum sidecar found during backup recovery for ${targetFile.name}; re-import the model file."),
+                        )
+                    }
+                }
+            }
+        }
         if (sidecarState is ModelCatalog.SidecarReadResult.Valid) {
             if (targetFile.isFile && sha256OfFile(targetFile) == sidecarState.sha256) {
-                backup.delete()
-                return false
+                return BackupRecoveryAction.DeleteBackup
             }
             if (backup.isFile && sha256OfFile(backup) == sidecarState.sha256) {
-                moveFile(backup, targetFile)
-                return true
+                return BackupRecoveryAction.RestoreBackup
             }
         }
-        if (deleteBackupIfUnmatched) {
-            backup.delete()
-            return false
+        return if (deleteBackupIfUnmatched) {
+            BackupRecoveryAction.DeleteBackup
+        } else {
+            BackupRecoveryAction.Fail(
+                IOException("Interrupted model replacement detected for ${targetFile.name}; re-import the model file."),
+            )
         }
-        throw IOException("Interrupted model replacement detected for ${targetFile.name}; re-import the model file.")
+    }
+
+    private fun applyBackupRecoveryLocked(
+        modelId: String,
+        targetFile: File,
+        action: BackupRecoveryAction,
+    ): Boolean {
+        val backup = backupFileFor(targetFile)
+        return when (action) {
+            BackupRecoveryAction.None -> false
+            BackupRecoveryAction.DeleteBackup -> {
+                deleteBackupOrThrow(backup)
+                false
+            }
+            BackupRecoveryAction.RestoreBackup -> {
+                if (!ensureModelUnloadedLocked(modelId, "Recovering interrupted backup for $modelId")) {
+                    throw IOException("Could not unload active model $modelId before recovering backup.")
+                }
+                moveFile(backup, targetFile)
+                syncCatalogLocked()
+                true
+            }
+            is BackupRecoveryAction.Fail -> throw action.error
+        }
+    }
+
+    private fun deleteBackupOrThrow(backup: File) {
+        if (!backup.delete() && backup.exists()) {
+            throw IOException("Failed to delete model backup: ${backup.name}")
+        }
     }
 
     private suspend fun sha256OfFile(file: File): String {

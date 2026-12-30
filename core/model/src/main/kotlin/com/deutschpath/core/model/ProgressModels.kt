@@ -76,6 +76,7 @@ data class UserProgress(
     val streakFreezeAvailable: Boolean = true,
     val streakFreezeProtected: Boolean = false,
     val streakFreezeRechargeDays: Int = 0,
+    val streakFreezeUsedEpochDays: List<Long> = emptyList(),
 ) {
     val level: Int get() = (totalXp / 150) + 1
     val xpIntoCurrentLevel: Int get() = totalXp % 150
@@ -117,6 +118,36 @@ enum class SttEnginePreference(val label: String) {
 }
 
 @Serializable
+data class DailyStudyBar(
+    val epochDay: Long,
+    val shortDayLabel: String,
+    val fullDateLabel: String,
+    val xpEarned: Int,
+    val goalXp: Int,
+    val goalMet: Boolean,
+    val isToday: Boolean,
+    val isFrozen: Boolean,
+    val lessonsCompleted: Int,
+    val reviewsCompleted: Int,
+    val speakingAttempts: Int,
+)
+
+@Serializable
+data class StudyAnalyticsSummary(
+    val days: List<DailyStudyBar> = emptyList(),
+    val todayXp: Int = 0,
+    val dailyGoalXp: Int = 50,
+    val totalXp14Days: Int = 0,
+    val totalXp7Days: Int = 0,
+    val activeDays14: Int = 0,
+    val goalMetDays14: Int = 0,
+    val lessons14Days: Int = 0,
+    val reviews14Days: Int = 0,
+    val speaking14Days: Int = 0,
+    val bestDayXp14: Int = 0,
+)
+
+@Serializable
 data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val useDynamicColor: Boolean = false,
@@ -128,4 +159,6 @@ data class UserPreferences(
     val hapticsEnabled: Boolean = true,
     val streakFreezeAvailable: Boolean = true,
     val streakFreezeUsedEpochDays: List<Long> = emptyList(),
+    val dailyReminderEnabled: Boolean = false,
+    val dailyReminderHour: Int = 19,
 )
