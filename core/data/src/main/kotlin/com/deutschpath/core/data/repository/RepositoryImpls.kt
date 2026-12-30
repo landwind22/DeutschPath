@@ -251,16 +251,13 @@ class ProgressRepositoryImpl @Inject constructor(
     private val srsDao: SrsDao,
     private val vocabDao: VocabDao,
     private val callMemoryDao: CallMemoryDao,
-    private val preferencesRepository: UserPreferencesRepository,
 ) : ProgressRepository {
 
     override fun observeUserProgress(): Flow<UserProgress> = combine(
         progressDao.observeDailyActivities(),
         progressDao.observeCompletions(),
         srsDao.observeAllCards(),
-        combine(vocabDao.observeCount(), preferencesRepository.observePreferences()) { count, prefs ->
-            count to prefs
-        },
+        vocabDao.observeCount(),
         combine(
             progressDao.observeUserStats(),
             progressDao.observeCompletedStoryIds(),
@@ -270,8 +267,7 @@ class ProgressRepositoryImpl @Inject constructor(
         ) { stats, storyIds, radioIds, videoIds, callSessions ->
             MediaStats(stats, storyIds.size, radioIds.size, videoIds.size, callSessions)
         },
-    ) { activities, completions, cards, vocabAndPrefs, mediaStats ->
-        val (vocabCount, prefs) = vocabAndPrefs
+    ) { activities, completions, cards, vocabCount, mediaStats ->
         val stats = mediaStats.stats ?: UserStatsEntity()
         val uniqueStories = mediaStats.storyCount
         val totalXp = activities.sumOf { it.xpEarned.toLong() }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
@@ -281,8 +277,8 @@ class ProgressRepositoryImpl @Inject constructor(
         val streak = StreakCalculator.compute(
             activeDays = activeDays,
             today = today,
-            freezeAvailable = prefs.streakFreezeAvailable,
-            frozenDays = prefs.streakFreezeUsedEpochDays.toSet(),
+            freezeAvailable = stats.streakFreezeAvailable,
+            frozenDays = StreakCalculator.parseFrozenDaysCsv(stats.streakFreezeUsedEpochDaysCsv),
         )
         val callStreak = StreakCalculator.compute(
             activeDays = callDays,
@@ -313,6 +309,7 @@ class ProgressRepositoryImpl @Inject constructor(
             totalCallsCompleted = mediaStats.callSessions.size,
             blindCallsCompleted = mediaStats.callSessions.count { it.usedBlindListening },
             totalCallMinutes = (totalCallSeconds / 60L).toInt(),
+            streakFreezeAvailable = stats.streakFreezeAvailable,
             streakFreezeProtected = streak.isFreezeProtectingGap,
             streakFreezeRechargeDays = streak.rechargeProgressDays,
         )
@@ -382,7 +379,6 @@ class ProgressRepositoryImpl @Inject constructor(
             )
             addDailyActivity(epochDay, xpDelta = xpEarned, lessonsDelta = 1)
         }
-        reconcileStreakFreeze(progressDao, preferencesRepository, epochDay)
     }
 
     override suspend fun recordStoryCompletion(storyId: String, xpEarned: Int, epochDay: Long) {
@@ -405,7 +401,6 @@ class ProgressRepositoryImpl @Inject constructor(
             addDailyActivity(epochDay, xpDelta = awardedXp)
             unlockAchievement(AchievementId.FIRST_STORY, epochDay)
         }
-        reconcileStreakFreeze(progressDao, preferencesRepository, epochDay)
     }
 
     override suspend fun recordRadioCompletion(episodeId: String, xpEarned: Int, epochDay: Long) {
@@ -423,7 +418,6 @@ class ProgressRepositoryImpl @Inject constructor(
             addDailyActivity(epochDay, xpDelta = awardedXp, speakingDelta = 1)
             unlockAchievement(AchievementId.FIRST_RADIO, epochDay)
         }
-        reconcileStreakFreeze(progressDao, preferencesRepository, epochDay)
     }
 
     override suspend fun recordVideoCompletion(videoId: String, xpEarned: Int, epochDay: Long) {
@@ -441,7 +435,6 @@ class ProgressRepositoryImpl @Inject constructor(
             addDailyActivity(epochDay, xpDelta = awardedXp, speakingDelta = 1)
             unlockAchievement(AchievementId.FIRST_VIDEO, epochDay)
         }
-        reconcileStreakFreeze(progressDao, preferencesRepository, epochDay)
     }
 
     override suspend fun recordMatchBlitzResult(matchedPairs: Int, xpEarned: Int, epochDay: Long) {
@@ -455,11 +448,10 @@ class ProgressRepositoryImpl @Inject constructor(
                 unlockAchievement(AchievementId.MATCH_BLITZ_ACE, epochDay)
             }
         }
-        reconcileStreakFreeze(progressDao, preferencesRepository, epochDay)
     }
 
-    override suspend fun claimDailyQuest(questId: String, rewardXp: Int, epochDay: Long): Boolean {
-        val claimed = database.withTransaction {
+    override suspend fun claimDailyQuest(questId: String, rewardXp: Int, epochDay: Long): Boolean =
+        database.withTransaction {
             val rowId = progressDao.insertQuestClaimIgnore(
                 QuestClaimEntity(
                     questId = questId,
@@ -471,17 +463,11 @@ class ProgressRepositoryImpl @Inject constructor(
             addDailyActivity(epochDay, xpDelta = rewardXp)
             true
         }
-        if (claimed && rewardXp > 0) {
-            reconcileStreakFreeze(progressDao, preferencesRepository, epochDay)
-        }
-        return claimed
-    }
 
     override suspend fun recordSrsReview(epochDay: Long, xpEarned: Int) {
         database.withTransaction {
             addDailyActivity(epochDay, xpDelta = xpEarned, reviewsDelta = 1)
         }
-        reconcileStreakFreeze(progressDao, preferencesRepository, epochDay)
     }
 
     override suspend fun recordSpeakingAttempt(scorePercent: Int, epochDay: Long) {
@@ -495,7 +481,6 @@ class ProgressRepositoryImpl @Inject constructor(
                 unlockAchievement(AchievementId.FIRST_SPEAKING_90, epochDay)
             }
         }
-        reconcileStreakFreeze(progressDao, preferencesRepository, epochDay)
     }
 
     override suspend fun decrementHeart(): Int = database.withTransaction {
@@ -531,9 +516,6 @@ class ProgressRepositoryImpl @Inject constructor(
                 srsDao.clearAll()
                 progressDao.upsertUserStats(UserStatsEntity())
             }
-            preferencesRepository.update {
-                it.copy(streakFreezeAvailable = true, streakFreezeUsedEpochDays = emptyList())
-            }
         }
     }
 
@@ -554,32 +536,39 @@ class ProgressRepositoryImpl @Inject constructor(
                 speakingAttempts = (existing?.speakingAttempts ?: 0) + speakingDelta,
             ),
         )
+        if (xpDelta > 0) {
+            reconcileStreakFreezeInTx(progressDao, epochDay)
+        }
     }
 }
 
-private suspend fun reconcileStreakFreeze(
+private suspend fun reconcileStreakFreezeInTx(
     progressDao: ProgressDao,
-    preferencesRepository: UserPreferencesRepository,
     activityEpochDay: Long,
 ) {
-    progressMutationMutex.withLock {
-        val activeDays = progressDao.getDailyActivitiesOnce()
-            .asSequence()
-            .filter { it.xpEarned > 0 }
-            .map { it.epochDay }
-            .toSet()
-        preferencesRepository.update { prefs ->
-            val reconciled = StreakCalculator.reconcileAfterActivity(
-                activeDays = activeDays,
-                activityEpochDay = activityEpochDay,
-                freezeAvailable = prefs.streakFreezeAvailable,
-                frozenDays = prefs.streakFreezeUsedEpochDays.toSet(),
-            )
-            prefs.copy(
+    val activeDays = progressDao.getDailyActivitiesOnce()
+        .asSequence()
+        .filter { it.xpEarned > 0 }
+        .map { it.epochDay }
+        .toSet()
+    val currentStats = progressDao.getUserStatsOnce() ?: UserStatsEntity()
+    val reconciled = StreakCalculator.reconcileAfterActivity(
+        activeDays = activeDays,
+        activityEpochDay = activityEpochDay,
+        freezeAvailable = currentStats.streakFreezeAvailable,
+        frozenDays = StreakCalculator.parseFrozenDaysCsv(currentStats.streakFreezeUsedEpochDaysCsv),
+    )
+    val nextCsv = StreakCalculator.formatFrozenDaysCsv(reconciled.frozenDaysSortedDesc)
+    if (
+        reconciled.freezeAvailable != currentStats.streakFreezeAvailable ||
+        nextCsv != currentStats.streakFreezeUsedEpochDaysCsv
+    ) {
+        progressDao.upsertUserStats(
+            currentStats.copy(
                 streakFreezeAvailable = reconciled.freezeAvailable,
-                streakFreezeUsedEpochDays = reconciled.frozenDaysSortedDesc,
-            )
-        }
+                streakFreezeUsedEpochDaysCsv = nextCsv,
+            ),
+        )
     }
 }
 
@@ -588,7 +577,6 @@ class VoiceCallRepositoryImpl @Inject constructor(
     private val database: DeutschPathDatabase,
     private val callMemoryDao: CallMemoryDao,
     private val progressDao: ProgressDao,
-    private val preferencesRepository: UserPreferencesRepository,
 ) : VoiceCallRepository {
     override fun observeCallSessions(): Flow<List<CallSessionRecord>> =
         callMemoryDao.observeCallSessions().map { list -> list.map { it.toDomain() } }
@@ -599,52 +587,51 @@ class VoiceCallRepositoryImpl @Inject constructor(
     override suspend fun recordCallSession(
         session: CallSessionRecord,
         newFacts: List<LearnerMemoryFact>,
-    ): List<AchievementId> {
-        val unlockedNow = database.withTransaction {
-            callMemoryDao.upsertCallSession(session.toEntity())
-            if (newFacts.isNotEmpty()) {
-                callMemoryDao.upsertMemoryFacts(newFacts.map { it.toEntity() })
-                callMemoryDao.trimMemoryFacts(MAX_MEMORY_FACTS)
-            }
-            val existingDay = progressDao.getDailyActivity(session.epochDay)
-            progressDao.upsertDailyActivity(
-                DailyActivityEntity(
-                    epochDay = session.epochDay,
-                    xpEarned = (existingDay?.xpEarned ?: 0) + session.xpEarned,
-                    lessonsCompleted = existingDay?.lessonsCompleted ?: 0,
-                    reviewsCompleted = existingDay?.reviewsCompleted ?: 0,
-                    speakingAttempts = (existingDay?.speakingAttempts ?: 0) + session.userTurns.coerceAtLeast(1),
-                ),
-            )
-            val stats = progressDao.getUserStatsOnce() ?: UserStatsEntity()
-            if (session.averagePronunciation > stats.bestSpeakingScore) {
-                progressDao.upsertUserStats(stats.copy(bestSpeakingScore = session.averagePronunciation))
-            }
-            val allSessions = callMemoryDao.getCallSessionsOnce()
-            val callDays = allSessions.map { it.epochDay }.toSet()
-            val callStreak = StreakCalculator.compute(
-                activeDays = callDays,
-                today = session.epochDay,
-                freezeAvailable = false,
-                frozenDays = emptySet(),
-            ).currentStreakDays
-            val existingUnlocked = progressDao.getAchievementsOnce().map { it.id }.toSet()
-            val candidates = buildList {
-                add(AchievementId.FIRST_VIDEO_CALL)
-                if (callStreak >= 3) add(AchievementId.CALL_STREAK_3)
-                if (callStreak >= 7) add(AchievementId.CALL_STREAK_7)
-                if (session.usedBlindListening) add(AchievementId.BLIND_LISTENER)
-                if (allSessions.size >= 10) add(AchievementId.TEN_CALLS)
-                if (session.averagePronunciation >= 90) add(AchievementId.FIRST_SPEAKING_90)
-            }
-            val newlyUnlocked = candidates.filter { it.name !in existingUnlocked }
-            newlyUnlocked.forEach { ach ->
-                progressDao.insertAchievement(AchievementEntity(id = ach.name, unlockedAtEpochDay = session.epochDay))
-            }
-            newlyUnlocked
+    ): List<AchievementId> = database.withTransaction {
+        callMemoryDao.upsertCallSession(session.toEntity())
+        if (newFacts.isNotEmpty()) {
+            callMemoryDao.upsertMemoryFacts(newFacts.map { it.toEntity() })
+            callMemoryDao.trimMemoryFacts(MAX_MEMORY_FACTS)
         }
-        reconcileStreakFreeze(progressDao, preferencesRepository, session.epochDay)
-        return unlockedNow
+        val existingDay = progressDao.getDailyActivity(session.epochDay)
+        progressDao.upsertDailyActivity(
+            DailyActivityEntity(
+                epochDay = session.epochDay,
+                xpEarned = (existingDay?.xpEarned ?: 0) + session.xpEarned,
+                lessonsCompleted = existingDay?.lessonsCompleted ?: 0,
+                reviewsCompleted = existingDay?.reviewsCompleted ?: 0,
+                speakingAttempts = (existingDay?.speakingAttempts ?: 0) + session.userTurns.coerceAtLeast(1),
+            ),
+        )
+        val stats = progressDao.getUserStatsOnce() ?: UserStatsEntity()
+        if (session.averagePronunciation > stats.bestSpeakingScore) {
+            progressDao.upsertUserStats(stats.copy(bestSpeakingScore = session.averagePronunciation))
+        }
+        if (session.xpEarned > 0) {
+            reconcileStreakFreezeInTx(progressDao, session.epochDay)
+        }
+        val allSessions = callMemoryDao.getCallSessionsOnce()
+        val callDays = allSessions.map { it.epochDay }.toSet()
+        val callStreak = StreakCalculator.compute(
+            activeDays = callDays,
+            today = session.epochDay,
+            freezeAvailable = false,
+            frozenDays = emptySet(),
+        ).currentStreakDays
+        val existingUnlocked = progressDao.getAchievementsOnce().map { it.id }.toSet()
+        val candidates = buildList {
+            add(AchievementId.FIRST_VIDEO_CALL)
+            if (callStreak >= 3) add(AchievementId.CALL_STREAK_3)
+            if (callStreak >= 7) add(AchievementId.CALL_STREAK_7)
+            if (session.usedBlindListening) add(AchievementId.BLIND_LISTENER)
+            if (allSessions.size >= 10) add(AchievementId.TEN_CALLS)
+            if (session.averagePronunciation >= 90) add(AchievementId.FIRST_SPEAKING_90)
+        }
+        val newlyUnlocked = candidates.filter { it.name !in existingUnlocked }
+        newlyUnlocked.forEach { ach ->
+            progressDao.insertAchievement(AchievementEntity(id = ach.name, unlockedAtEpochDay = session.epochDay))
+        }
+        newlyUnlocked
     }
 
     override suspend fun deleteMemoryFact(factId: String) {
@@ -889,55 +876,67 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
     private val json: Json,
 ) : ProgressBackupRepository {
 
-    override suspend fun exportBackup(): DeutschPathBackup {
-        val completions = progressDao.getCompletionsOnce()
-        val storyCompletions = progressDao.getStoryCompletionsOnce()
-        val radioCompletions = progressDao.getRadioCompletionsOnce()
-        val videoCompletions = progressDao.getVideoCompletionsOnce()
-        val questClaims = progressDao.getQuestClaimsOnce()
-        val daily = progressDao.getDailyActivitiesOnce().map {
-            DailyActivity(
-                epochDay = it.epochDay,
-                xpEarned = it.xpEarned,
-                lessonsCompleted = it.lessonsCompleted,
-                reviewsCompleted = it.reviewsCompleted,
-                speakingAttempts = it.speakingAttempts,
+    override suspend fun exportBackup(): DeutschPathBackup = progressMutationMutex.withLock {
+        val dbBackup = database.withTransaction {
+            val completions = progressDao.getCompletionsOnce()
+            val storyCompletions = progressDao.getStoryCompletionsOnce()
+            val radioCompletions = progressDao.getRadioCompletionsOnce()
+            val videoCompletions = progressDao.getVideoCompletionsOnce()
+            val questClaims = progressDao.getQuestClaimsOnce()
+            val daily = progressDao.getDailyActivitiesOnce().map {
+                DailyActivity(
+                    epochDay = it.epochDay,
+                    xpEarned = it.xpEarned,
+                    lessonsCompleted = it.lessonsCompleted,
+                    reviewsCompleted = it.reviewsCompleted,
+                    speakingAttempts = it.speakingAttempts,
+                )
+            }
+            val cards = srsDao.getAllCardsOnce().map { it.toDomain() }
+            val achievements = progressDao.getAchievementsOnce().mapNotNull { entity ->
+                runCatching { AchievementId.valueOf(entity.id) }.getOrNull()?.let {
+                    Achievement(it, entity.unlockedAtEpochDay)
+                }
+            }
+            val packs = packDao.getAllPacksOnce()
+                .filter { it.installState == PackInstallState.INSTALLED.name }
+                .map { it.id }
+            val stats = progressDao.getUserStatsOnce() ?: UserStatsEntity()
+            val callSessions = callMemoryDao.getCallSessionsOnce().map { it.toDomain() }
+            val memoryFacts = callMemoryDao.getMemoryFactsOnce().map { it.toDomain() }
+            DeutschPathBackup(
+                schemaVersion = DeutschPathBackup.CURRENT_SCHEMA_VERSION,
+                exportedAtEpochMs = System.currentTimeMillis(),
+                completedLessonIds = completions.map { it.lessonId },
+                completedStoryIds = storyCompletions.map { it.storyId },
+                completedRadioIds = radioCompletions.map { it.episodeId },
+                completedVideoIds = videoCompletions.map { it.videoId },
+                claimedQuestIds = questClaims.map { it.questId },
+                lessonBestScores = completions.associate { it.lessonId to it.bestScore },
+                dailyActivities = daily,
+                srsCards = cards,
+                unlockedAchievements = achievements,
+                installedPackIds = packs,
+                preferences = com.deutschpath.core.model.UserPreferences(
+                    streakFreezeAvailable = stats.streakFreezeAvailable,
+                    streakFreezeUsedEpochDays = StreakCalculator.parseFrozenDaysCsv(
+                        stats.streakFreezeUsedEpochDaysCsv,
+                    ).toList(),
+                ),
+                bestSpeakingScore = stats.bestSpeakingScore,
+                storiesCompleted = maxOf(storyCompletions.size, stats.storiesCompleted),
+                matchBlitzBestScore = stats.matchBlitzBestScore,
+                heartsRemaining = stats.heartsRemaining,
+                callSessions = callSessions,
+                learnerMemoryFacts = memoryFacts,
             )
         }
-        val cards = srsDao.getAllCardsOnce().map { it.toDomain() }
-        val achievements = progressDao.getAchievementsOnce().mapNotNull { entity ->
-            runCatching { AchievementId.valueOf(entity.id) }.getOrNull()?.let {
-                Achievement(it, entity.unlockedAtEpochDay)
-            }
-        }
-        val packs = packDao.getAllPacksOnce()
-            .filter { it.installState == PackInstallState.INSTALLED.name }
-            .map { it.id }
         val prefs = preferencesRepository.observePreferences().first()
-        val stats = progressDao.getUserStatsOnce() ?: UserStatsEntity()
-        val callSessions = callMemoryDao.getCallSessionsOnce().map { it.toDomain() }
-        val memoryFacts = callMemoryDao.getMemoryFactsOnce().map { it.toDomain() }
-
-        return DeutschPathBackup(
-            schemaVersion = DeutschPathBackup.CURRENT_SCHEMA_VERSION,
-            exportedAtEpochMs = System.currentTimeMillis(),
-            completedLessonIds = completions.map { it.lessonId },
-            completedStoryIds = storyCompletions.map { it.storyId },
-            completedRadioIds = radioCompletions.map { it.episodeId },
-            completedVideoIds = videoCompletions.map { it.videoId },
-            claimedQuestIds = questClaims.map { it.questId },
-            lessonBestScores = completions.associate { it.lessonId to it.bestScore },
-            dailyActivities = daily,
-            srsCards = cards,
-            unlockedAchievements = achievements,
-            installedPackIds = packs,
-            preferences = prefs,
-            bestSpeakingScore = stats.bestSpeakingScore,
-            storiesCompleted = maxOf(storyCompletions.size, stats.storiesCompleted),
-            matchBlitzBestScore = stats.matchBlitzBestScore,
-            heartsRemaining = stats.heartsRemaining,
-            callSessions = callSessions,
-            learnerMemoryFacts = memoryFacts,
+        dbBackup.copy(
+            preferences = prefs.copy(
+                streakFreezeAvailable = dbBackup.preferences.streakFreezeAvailable,
+                streakFreezeUsedEpochDays = dbBackup.preferences.streakFreezeUsedEpochDays,
+            ),
         )
     }
 
@@ -1041,6 +1040,10 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
                         bestSpeakingScore = backup.bestSpeakingScore,
                         storiesCompleted = maxOf(backup.completedStoryIds.size, backup.storiesCompleted),
                         matchBlitzBestScore = backup.matchBlitzBestScore,
+                        streakFreezeAvailable = backup.preferences.streakFreezeAvailable,
+                        streakFreezeUsedEpochDaysCsv = StreakCalculator.formatFrozenDaysCsv(
+                            backup.preferences.streakFreezeUsedEpochDays,
+                        ),
                     ),
                 )
             }

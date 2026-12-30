@@ -102,10 +102,17 @@ class VoiceCallEngineTest {
         Locale.setDefault(Locale.forLanguageTag("tr-TR"))
         try {
             val topic = CallTopicCatalog.findOrDefault("berlin_cafe")
-            val catFacts = LearnerMemoryExtractor.extract("Ich habe eine Katze.", 1L)
-            val catReply = engine.reply(CallPersona.KLARA, topic, "Ich habe eine Katze.", 1, catFacts, 2L)
+            val opening = engine.buildOpeningTurn(CallPersona.KLARA, topic, emptyList())
+            assertEquals("call_open_klara_berlin_cafe", opening.id)
+
+            val catFacts = LearnerMemoryExtractor.extract("Ich habe eine KATZE.", 1L)
+            val catReply = engine.reply(CallPersona.KLARA, topic, "Ich habe eine KATZE.", 1, catFacts, 2L)
+            assertEquals("call_partner_klara_1", catReply.partnerTurn.id)
             assertTrue("Expected deine Katze, got ${catReply.partnerTurn.german}", catReply.partnerTurn.german.contains("deine Katze"))
             assertTrue("Expected cat in English, got ${catReply.partnerTurn.english}", catReply.partnerTurn.english.contains("cat"))
+
+            val tiredReply = engine.reply(CallPersona.KLARA, topic, "ICH BIN MÜDE.", 1, emptyList(), 2L)
+            assertTrue("Expected Wasser prompt, got ${tiredReply.partnerTurn.german}", tiredReply.partnerTurn.german.contains("Wasser"))
 
             val dogFacts = LearnerMemoryExtractor.extract("Ich habe einen Hund.", 1L)
             val dogReply = engine.reply(CallPersona.KLARA, topic, "Ich habe einen Hund.", 1, dogFacts, 2L)

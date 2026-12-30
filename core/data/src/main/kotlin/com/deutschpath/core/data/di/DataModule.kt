@@ -99,7 +99,11 @@ object DataProvidesModule {
             DeutschPathDatabase::class.java,
             name,
         )
-            .addMigrations(DeutschPathDatabase.MIGRATION_1_2, DeutschPathDatabase.MIGRATION_2_3)
+            .addMigrations(
+                DeutschPathDatabase.MIGRATION_1_2,
+                DeutschPathDatabase.MIGRATION_2_3,
+                DeutschPathDatabase.MIGRATION_3_4,
+            )
             // Single-file DB avoids omitting -wal/-shm sidecars during Android Auto Backup.
             .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
             .build()

@@ -348,7 +348,7 @@ fun ProfileRoute(
                     StatTile("Voice Calls", "${state.progress.totalCallsCompleted}", Modifier.weight(1f))
                     val freezeValue = when {
                         state.progress.streakFreezeProtected -> "Shield"
-                        state.preferences.streakFreezeAvailable -> "Ready"
+                        state.progress.streakFreezeAvailable -> "Ready"
                         else -> "${state.progress.streakFreezeRechargeDays}/${StreakCalculator.FREEZE_RECHARGE_ACTIVE_DAYS}d"
                     }
                     StatTile("Freeze", freezeValue, Modifier.weight(1f))

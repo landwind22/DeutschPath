@@ -224,4 +224,22 @@ class StreakCalculatorTest {
         assertEquals(1, maxSnap.currentStreakDays)
         assertEquals(1, maxSnap.longestStreakDays)
     }
+
+    @Test
+    fun `csv helpers drop invalid entries deduplicate sort descending and cap at 60`() {
+        assertEquals(emptySet<Long>(), StreakCalculator.parseFrozenDaysCsv(""))
+        assertEquals(emptySet<Long>(), StreakCalculator.parseFrozenDaysCsv(" , -5, abc, "))
+
+        val raw = (-3L..70L).toList() + listOf(42L, 42L)
+        val csv = StreakCalculator.formatFrozenDaysCsv(raw)
+        val parsed = StreakCalculator.parseFrozenDaysCsv(csv)
+        assertEquals(StreakCalculator.MAX_STORED_FROZEN_DAYS, parsed.size)
+        assertEquals(70L, parsed.first())
+        assertEquals(11L, parsed.last())
+        assertTrue(parsed.none { it < 0L })
+
+        val dirtyParsed = StreakCalculator.parseFrozenDaysCsv("10, garbage, -2, 30, 30, 20")
+        assertEquals(setOf(30L, 20L, 10L), dirtyParsed)
+        assertEquals(listOf(30L, 20L, 10L), dirtyParsed.toList())
+    }
 }

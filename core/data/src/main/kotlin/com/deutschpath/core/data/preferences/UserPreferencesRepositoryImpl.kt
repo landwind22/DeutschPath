@@ -39,12 +39,7 @@ class UserPreferencesRepositoryImpl @Inject constructor(
             prefs[KEY_STT_ENGINE] = next.sttEnginePreference.name
             prefs[KEY_HAPTICS] = next.hapticsEnabled
             prefs[KEY_STREAK_FREEZE] = next.streakFreezeAvailable
-            prefs[KEY_STREAK_FREEZE_USED_DAYS] = next.streakFreezeUsedEpochDays
-                .filter { it >= 0L }
-                .distinct()
-                .sortedDescending()
-                .take(StreakCalculator.MAX_STORED_FROZEN_DAYS)
-                .joinToString(",")
+            prefs[KEY_STREAK_FREEZE_USED_DAYS] = StreakCalculator.formatFrozenDaysCsv(next.streakFreezeUsedEpochDays)
         }
     }
 
@@ -62,14 +57,9 @@ class UserPreferencesRepositoryImpl @Inject constructor(
             ?: SttEnginePreference.AUTO,
         hapticsEnabled = this[KEY_HAPTICS] ?: true,
         streakFreezeAvailable = this[KEY_STREAK_FREEZE] ?: true,
-        streakFreezeUsedEpochDays = this[KEY_STREAK_FREEZE_USED_DAYS]
-            ?.split(',')
-            ?.mapNotNull { it.trim().toLongOrNull() }
-            ?.filter { it >= 0L }
-            ?.distinct()
-            ?.sortedDescending()
-            ?.take(StreakCalculator.MAX_STORED_FROZEN_DAYS)
-            ?: emptyList(),
+        streakFreezeUsedEpochDays = StreakCalculator.parseFrozenDaysCsv(
+            this[KEY_STREAK_FREEZE_USED_DAYS].orEmpty(),
+        ).toList(),
     )
 
     private companion object {

@@ -73,6 +73,7 @@ data class UserProgress(
     val totalCallsCompleted: Int = 0,
     val blindCallsCompleted: Int = 0,
     val totalCallMinutes: Int = 0,
+    val streakFreezeAvailable: Boolean = true,
     val streakFreezeProtected: Boolean = false,
     val streakFreezeRechargeDays: Int = 0,
 ) {
