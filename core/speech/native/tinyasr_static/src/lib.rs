@@ -167,6 +167,10 @@ pub extern "C" fn dp_tinyasr_version() -> u32 {
     tinyasr::version()
 }
 
+/// # Safety
+/// If non-null, `asr` and `vad` must be valid for reads of `asr_len` and `vad_len`
+/// bytes respectively (each `<= isize::MAX`). If `err` is non-null, it must be valid
+/// for writes of `err_len` bytes and must not alias `asr` or `vad`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dp_tinyasr_load(
     asr: *const u8,
@@ -202,6 +206,9 @@ pub unsafe extern "C" fn dp_tinyasr_load(
     }
 }
 
+/// # Safety
+/// If non-null, `asr_path` and `vad_path` must be valid NUL-terminated C strings.
+/// If `err` is non-null, it must be valid for writes of `err_len` bytes.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dp_tinyasr_load_file(
     asr_path: *const c_char,
@@ -231,6 +238,9 @@ pub unsafe extern "C" fn dp_tinyasr_load_file(
     }
 }
 
+/// # Safety
+/// `m` must be null or a handle returned by `dp_tinyasr_load` / `dp_tinyasr_load_file`
+/// that has not yet been freed and has no live `DpSession` handles referencing it.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dp_tinyasr_free(m: *mut DpModels) {
     if !m.is_null() {
@@ -239,6 +249,9 @@ pub unsafe extern "C" fn dp_tinyasr_free(m: *mut DpModels) {
 }
 
 /// # Safety
+/// If non-null, `m` must be a valid, live, properly aligned `DpModels` handle not
+/// modified or freed concurrently. If non-null, `lang` must be a valid NUL-terminated
+/// C string. If non-null, `err` must be valid for writes of `err_len` bytes.
 /// Every `DpSession` created from `m` must be freed via `dp_tinyasr_session_free`
 /// before calling `dp_tinyasr_free` on `m`.
 #[unsafe(no_mangle)]
@@ -272,6 +285,11 @@ pub unsafe extern "C" fn dp_tinyasr_session_new(
     }
 }
 
+/// # Safety
+/// `s` must be null or a live handle from `dp_tinyasr_session_new` not accessed concurrently.
+/// If `pcm` is non-null and `n > 0`, `pcm` must be properly aligned for `f32` and valid
+/// for reads of `n` elements (`n * size_of::<f32>() <= isize::MAX`).
+/// The returned pointer stays valid only until the next call on `s` or `dp_tinyasr_session_free(s)`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dp_tinyasr_session_push(
     s: *mut DpSession,
@@ -290,6 +308,9 @@ pub unsafe extern "C" fn dp_tinyasr_session_push(
     put_c_string(&mut s.out, &json)
 }
 
+/// # Safety
+/// `s` must be null or a live handle from `dp_tinyasr_session_new` not accessed concurrently.
+/// The returned pointer stays valid only until the next call on `s` or `dp_tinyasr_session_free(s)`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dp_tinyasr_session_finish(s: *mut DpSession) -> *const c_char {
     let Some(s) = (unsafe { s.as_mut() }) else {
@@ -299,6 +320,8 @@ pub unsafe extern "C" fn dp_tinyasr_session_finish(s: *mut DpSession) -> *const 
     put_c_string(&mut s.out, &json)
 }
 
+/// # Safety
+/// `s` must be null or a handle returned by `dp_tinyasr_session_new` that has not yet been freed.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn dp_tinyasr_session_free(s: *mut DpSession) {
     if !s.is_null() {
@@ -390,5 +413,26 @@ mod tests {
             assert!(dp_tinyasr_session_push(std::ptr::null_mut(), std::ptr::null(), 0).is_null());
             assert!(dp_tinyasr_session_finish(std::ptr::null_mut()).is_null());
         }
+    }
+
+    #[test]
+    fn load_file_accepts_non_bmp_utf8_path() {
+        let dir = std::env::temp_dir().join(format!("dp_tinyasr_utf8_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let vad_path = dir.join("\u{1F3A4}_vad.onnx");
+        let asr_path = dir.join("\u{1F3A4}_asr.tzf");
+        std::fs::write(&vad_path, b"not-an-onnx-model").unwrap();
+        std::fs::write(&asr_path, b"not-a-tzf-model").unwrap();
+
+        let mut err = [0 as c_char; 256];
+        let asr = std::ffi::CString::new(asr_path.to_str().unwrap()).unwrap();
+        let vad = std::ffi::CString::new(vad_path.to_str().unwrap()).unwrap();
+        let ptr = unsafe {
+            dp_tinyasr_load_file(asr.as_ptr(), vad.as_ptr(), err.as_mut_ptr(), err.len())
+        };
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(ptr.is_null());
+        let msg = unsafe { CStr::from_ptr(err.as_ptr()) }.to_str().unwrap();
+        assert!(msg.contains("not a tinyasr model file"), "unexpected error: {msg}");
     }
 }

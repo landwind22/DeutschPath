@@ -70,6 +70,8 @@ internal interface TinyAsrAudioCapture {
 }
 
 internal object TinyAsrJniBridge {
+    private const val EXPECTED_NATIVE_VERSION = 10
+
     @Volatile
     private var loadAttempted: Boolean = false
 
@@ -82,7 +84,7 @@ internal object TinyAsrJniBridge {
             if (!loadAttempted) {
                 libraryLoaded = try {
                     System.loadLibrary("tinyasr_jni")
-                    true
+                    nativeVersion() == EXPECTED_NATIVE_VERSION
                 } catch (_: UnsatisfiedLinkError) {
                     false
                 } catch (_: SecurityException) {
@@ -141,6 +143,17 @@ internal class TinyAsrModelStore(
 
     fun readVadBytes(file: File): ByteArray = readModelBytes(file, MAX_VAD_DECOMPRESSED_BYTES)
 
+    fun cleanupStaleTempFiles() {
+        val dir = tempCacheDir ?: return
+        val files = runCatching {
+            if (!dir.isDirectory) return
+            dir.listFiles { file ->
+                file.isFile && file.name.startsWith(TEMP_FILE_PREFIX) && file.name.endsWith(TEMP_FILE_SUFFIX)
+            }
+        }.getOrNull() ?: return
+        files.forEach { file -> runCatching { file.delete() } }
+    }
+
     fun <T> withUncompressedModelPaths(
         asrFile: File,
         vadFile: File,
@@ -175,7 +188,7 @@ internal class TinyAsrModelStore(
             }
             val parent = (tempCacheDir ?: file.parentFile)?.apply { mkdirs() }
                 ?: throw IllegalStateException("No temp directory available for ${file.name}.")
-            val tempFile = File.createTempFile("tinyasr_", ".bin", parent)
+            val tempFile = File.createTempFile(TEMP_FILE_PREFIX, TEMP_FILE_SUFFIX, parent)
             tempFiles += tempFile
             FileOutputStream(tempFile).use { output ->
                 copyBounded(input, output, file, maxDecompressedBytes)
@@ -252,6 +265,8 @@ internal class TinyAsrModelStore(
         const val MAX_ASR_DECOMPRESSED_BYTES = 128L * 1024L * 1024L
         const val MAX_VAD_DECOMPRESSED_BYTES = 16L * 1024L * 1024L
         private const val STREAM_BUFFER_BYTES = 16 * 1024
+        private const val TEMP_FILE_PREFIX = "tinyasr_"
+        private const val TEMP_FILE_SUFFIX = ".bin"
     }
 }
 
@@ -314,8 +329,8 @@ internal class TinyAsrEventParser(
                     val tail = obj["tail"] as? JsonArray
                     if (open != null || tail != null) {
                         partialTokens = buildList {
-                            open?.let { array -> parseWordEntries(array).forEach { add(it.first) } }
-                            tail?.let { array -> parseWordEntries(array).forEach { add(it.first) } }
+                            open?.let { array -> addAll(parseWordTokens(array)) }
+                            tail?.let { array -> addAll(parseWordTokens(array)) }
                         }
                         lastPartialText = ""
                     } else {
@@ -335,24 +350,35 @@ internal class TinyAsrEventParser(
         return snapshot(endOfUtterance = eou)
     }
 
+    private fun parseWordToken(wordObj: JsonObject): WordToken? {
+        val text = (wordObj["text"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        val join = (wordObj["join"] as? JsonPrimitive)?.booleanOrNull == true
+        return WordToken(text = text, join = join)
+    }
+
+    private fun parseWordTokens(words: JsonArray): List<WordToken> =
+        words.mapNotNull { wordElement ->
+            val wordObj = wordElement as? JsonObject ?: return@mapNotNull null
+            parseWordToken(wordObj)
+        }
+
     private fun parseWordEntries(words: JsonArray): List<Pair<WordToken, SpokenWordTimestamp?>> =
         words.mapNotNull { wordElement ->
             val wordObj = wordElement as? JsonObject ?: return@mapNotNull null
-            val text = (wordObj["text"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
-            if (text.isEmpty()) return@mapNotNull null
-            val join = (wordObj["join"] as? JsonPrimitive)?.booleanOrNull == true
+            val token = parseWordToken(wordObj) ?: return@mapNotNull null
             val start = (wordObj["start"] as? JsonPrimitive)?.doubleOrNull
             val end = (wordObj["end"] as? JsonPrimitive)?.doubleOrNull
             val timestamp = if (start != null && end != null && start.isFinite() && end.isFinite() && start >= 0.0 && end >= start) {
                 SpokenWordTimestamp(
-                    word = text,
+                    word = token.text,
                     startSeconds = start,
                     endSeconds = end,
                 )
             } else {
                 null
             }
-            WordToken(text = text, join = join) to timestamp
+            token to timestamp
         }
 
     private fun formatTokens(tokens: List<WordToken>): String = buildString {
@@ -455,6 +481,18 @@ internal class TinyAsrSttAdapter(
     private var released: Boolean = false
     private var unloadEpoch: Long = 0L
     private var sessionSeq: Long = 0L
+
+    init {
+        try {
+            nativeScope.launch {
+                engineMutex.withLock {
+                    modelStore.cleanupStaleTempFiles()
+                }
+            }
+        } catch (e: RejectedExecutionException) {
+            onWarning("TinyASR startup temp cleanup skipped", e)
+        }
+    }
 
     override suspend fun isAvailable(): Boolean {
         if (synchronized(stateLock) { released }) return false

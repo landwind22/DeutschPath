@@ -305,6 +305,10 @@ private class MlKitGenAiTtsAdapter : MlKitTtsBackend {
             .setBufferSizeInBytes(minBuf)
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
+        if (created.state != AudioTrack.STATE_INITIALIZED) {
+            runCatching { created.release() }
+            return@synchronized null
+        }
         created.play()
         audioTrack = created
         created

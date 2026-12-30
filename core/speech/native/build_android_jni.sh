@@ -50,9 +50,23 @@ OUT_DIR="${1:?Usage: $0 <out_dir> [abis]}"
 ABIS_RAW="${2:-${TINYASR_ABIS:-arm64-v8a,armeabi-v7a,x86_64,x86}}"
 IFS=',' read -r -a ABIS <<< "$ABIS_RAW"
 
+is_valid_ndk_r27_plus() {
+    local candidate="$1"
+    [[ -n "$candidate" && -d "$candidate/toolchains/llvm/prebuilt/linux-x86_64/bin" ]] || return 1
+    local rev=""
+    if [[ -f "$candidate/source.properties" ]]; then
+        rev="$(sed -n 's/^Pkg\.Revision[[:space:]]*=[[:space:]]*//p' "$candidate/source.properties" | head -n 1 | tr -d '[:space:]')"
+    fi
+    if [[ -z "$rev" ]]; then
+        rev="$(basename "$candidate")"
+    fi
+    local major="${rev%%.*}"
+    [[ "$major" =~ ^[0-9]+$ && "$major" -ge 27 ]]
+}
+
 resolve_ndk_dir() {
     for candidate in "${ANDROID_NDK_HOME:-}" "${ANDROID_NDK_ROOT:-}"; do
-        if [[ -n "$candidate" && -d "$candidate/toolchains/llvm/prebuilt/linux-x86_64/bin" ]]; then
+        if is_valid_ndk_r27_plus "$candidate"; then
             echo "$candidate"
             return 0
         fi
@@ -65,10 +79,7 @@ resolve_ndk_dir() {
         local best=""
         local entry
         while IFS= read -r entry; do
-            local name
-            name="$(basename "$entry")"
-            local major="${name%%.*}"
-            if [[ "$major" =~ ^[0-9]+$ && "$major" -ge 27 && -d "$entry/toolchains/llvm/prebuilt/linux-x86_64/bin" ]]; then
+            if is_valid_ndk_r27_plus "$entry"; then
                 best="$entry"
             fi
         done < <(find "$sdk_root/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V)

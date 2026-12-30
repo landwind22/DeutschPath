@@ -6,6 +6,29 @@ plugins {
     alias(libs.plugins.hilt.android)
 }
 
+fun signingValue(envName: String, propName: String): String? =
+    providers.environmentVariable(envName).orNull?.takeIf { it.isNotBlank() }
+        ?: providers.gradleProperty(propName).orNull?.takeIf { it.isNotBlank() }
+
+val releaseKeystorePath = signingValue("DEUTSCHPATH_KEYSTORE_PATH", "deutschpath.keystorePath")
+val releaseKeystorePassword = signingValue("DEUTSCHPATH_KEYSTORE_PASSWORD", "deutschpath.keystorePassword")
+val releaseKeyAlias = signingValue("DEUTSCHPATH_KEY_ALIAS", "deutschpath.keyAlias")
+val releaseKeyPassword = signingValue("DEUTSCHPATH_KEY_PASSWORD", "deutschpath.keyPassword")
+val hasReleaseSigning = releaseKeystorePath != null
+if (hasReleaseSigning && (
+        releaseKeystorePassword == null ||
+            releaseKeyAlias == null ||
+            releaseKeyPassword == null
+        )
+) {
+    error(
+        "DEUTSCHPATH_KEYSTORE_PATH / deutschpath.keystorePath is set but one or more signing credentials " +
+            "(DEUTSCHPATH_KEYSTORE_PASSWORD / deutschpath.keystorePassword, " +
+            "DEUTSCHPATH_KEY_ALIAS / deutschpath.keyAlias, " +
+            "DEUTSCHPATH_KEY_PASSWORD / deutschpath.keyPassword) are missing.",
+    )
+}
+
 android {
     namespace = "com.deutschpath.app"
     compileSdk = 37
@@ -20,15 +43,40 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = rootProject.file(releaseKeystorePath!!)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
         }
+    }
+
+    bundle {
+        abi { enableSplit = true }
+        density { enableSplit = true }
+        language { enableSplit = false }
+    }
+
+    lint {
+        checkReleaseBuilds = true
+        abortOnError = true
     }
 
     compileOptions {

@@ -151,6 +151,72 @@ static jstring utf8_to_jstring(JNIEnv *env, const char *utf8) {
     return result;
 }
 
+static char *jstring_to_utf8(JNIEnv *env, jstring jstr) {
+    if (jstr == NULL) {
+        return NULL;
+    }
+    jsize u16_len = (*env)->GetStringLength(env, jstr);
+    if (u16_len < 0) {
+        return NULL;
+    }
+    if (u16_len == 0) {
+        char *empty = (char *)malloc(1);
+        if (empty != NULL) empty[0] = '\0';
+        return empty;
+    }
+    size_t n = (size_t)u16_len;
+    if (n > (SIZE_MAX - 1) / 3) {
+        return NULL;
+    }
+    const jchar *chars = (*env)->GetStringChars(env, jstr, NULL);
+    if (chars == NULL) {
+        return NULL;
+    }
+    char *out = (char *)malloc(n * 3 + 1);
+    if (out == NULL) {
+        (*env)->ReleaseStringChars(env, jstr, chars);
+        return NULL;
+    }
+    size_t pos = 0;
+    for (size_t i = 0; i < n; i++) {
+        jchar c = chars[i];
+        if (c == 0) {
+            free(out);
+            (*env)->ReleaseStringChars(env, jstr, chars);
+            return NULL;
+        }
+        if (c >= 0xD800 && c <= 0xDBFF) {
+            if (i + 1 >= n || chars[i + 1] < 0xDC00 || chars[i + 1] > 0xDFFF) {
+                free(out);
+                (*env)->ReleaseStringChars(env, jstr, chars);
+                return NULL;
+            }
+            uint32_t cp = 0x10000u + (((uint32_t)(c - 0xD800u) << 10) | (uint32_t)(chars[i + 1] - 0xDC00u));
+            i++;
+            out[pos++] = (char)(0xF0u | (cp >> 18));
+            out[pos++] = (char)(0x80u | ((cp >> 12) & 0x3Fu));
+            out[pos++] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+            out[pos++] = (char)(0x80u | (cp & 0x3Fu));
+        } else if (c >= 0xDC00 && c <= 0xDFFF) {
+            free(out);
+            (*env)->ReleaseStringChars(env, jstr, chars);
+            return NULL;
+        } else if (c < 0x80) {
+            out[pos++] = (char)c;
+        } else if (c < 0x800) {
+            out[pos++] = (char)(0xC0u | (c >> 6));
+            out[pos++] = (char)(0x80u | (c & 0x3Fu));
+        } else {
+            out[pos++] = (char)(0xE0u | (c >> 12));
+            out[pos++] = (char)(0x80u | ((c >> 6) & 0x3Fu));
+            out[pos++] = (char)(0x80u | (c & 0x3Fu));
+        }
+    }
+    out[pos] = '\0';
+    (*env)->ReleaseStringChars(env, jstr, chars);
+    return out;
+}
+
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     (void)vm;
     (void)reserved;
@@ -224,20 +290,20 @@ Java_com_deutschpath_core_speech_TinyAsrJniBridge_nativeLoadModelsFromFiles(
     if (asr_path == NULL || vad_path == NULL) {
         return 0;
     }
-    const char *asr_utf = (*env)->GetStringUTFChars(env, asr_path, NULL);
+    char *asr_utf = jstring_to_utf8(env, asr_path);
     if (asr_utf == NULL) {
         return 0;
     }
-    const char *vad_utf = (*env)->GetStringUTFChars(env, vad_path, NULL);
+    char *vad_utf = jstring_to_utf8(env, vad_path);
     if (vad_utf == NULL) {
-        (*env)->ReleaseStringUTFChars(env, asr_path, asr_utf);
+        free(asr_utf);
         return 0;
     }
     char err[512];
     err[0] = '\0';
     DpModels *models = dp_tinyasr_load_file(asr_utf, vad_utf, err, sizeof(err));
-    (*env)->ReleaseStringUTFChars(env, vad_path, vad_utf);
-    (*env)->ReleaseStringUTFChars(env, asr_path, asr_utf);
+    free(vad_utf);
+    free(asr_utf);
     if (models == NULL && err[0] != '\0') {
         log_warn(err);
     }
@@ -272,7 +338,7 @@ Java_com_deutschpath_core_speech_TinyAsrJniBridge_nativeCreateSession(
     if (models == NULL || langs == NULL) {
         return 0;
     }
-    const char *lang_utf = (*env)->GetStringUTFChars(env, langs, NULL);
+    char *lang_utf = jstring_to_utf8(env, langs);
     if (lang_utf == NULL) {
         return 0;
     }
@@ -280,7 +346,7 @@ Java_com_deutschpath_core_speech_TinyAsrJniBridge_nativeCreateSession(
     char err[512];
     err[0] = '\0';
     DpSession *session = dp_tinyasr_session_new(models, lang_utf, safe_beam, (int32_t)low_cpu, err, sizeof(err));
-    (*env)->ReleaseStringUTFChars(env, langs, lang_utf);
+    free(lang_utf);
     if (session == NULL && err[0] != '\0') {
         log_warn(err);
     }
