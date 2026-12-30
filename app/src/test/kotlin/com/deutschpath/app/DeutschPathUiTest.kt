@@ -1313,4 +1313,69 @@ class DeutschPathUiTest {
         assertEquals(2, imports)
         assertEquals(1, removes)
     }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w700dp-h800dp-xhdpi")
+    fun `profile screen 700dp memory card keeps clear all readable and clickable at 1_3x dark mode`() {
+        var cleared = false
+        val state = ProfileUiState(
+            progress = UserProgress(totalXp = 90, currentStreakDays = 2),
+            memoryFacts = listOf(LearnerMemoryFact("m1", "profile", "city", "Berlin", "Ich wohne in Berlin", 1L)),
+        )
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.3f)) {
+                DeutschPathTheme(themeMode = ThemeMode.DARK) {
+                    ProfileScreen(
+                        state = state,
+                        onClearMemoryFacts = { cleared = true },
+                        onDeleteMemoryFact = {},
+                        onInstallPack = {},
+                        onRemovePack = {},
+                        onUnloadModel = {},
+                        onLaunchModelImport = { _, _ -> },
+                        onVerifyModel = {},
+                        onRemoveModel = {},
+                        onUpdatePreferences = {},
+                        onRefillHearts = {},
+                        onExportBackup = {},
+                        onImportBackup = {},
+                        onResetAllProgress = {},
+                    )
+                }
+            }
+        }
+
+        val headingBounds = composeRule.onNodeWithText("What Klara & Bruno Remember").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val clearBounds = composeRule.onNodeWithText("Clear All").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Expected non-overlapping heading & Clear All ($headingBounds vs $clearBounds)", headingBounds.right <= clearBounds.left)
+        composeRule.onNodeWithText("Clear All").performClick()
+        assertTrue(cleared)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w700dp-h360dp-xhdpi")
+    fun `review screen short 700dp window keeps dictionary results scrollable at 1_3x dark mode`() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.3f)) {
+                DeutschPathTheme(themeMode = ThemeMode.DARK) {
+                    ReviewScreen(
+                        state = sampleReviewState(),
+                        previewIntervals = { ReviewRating.entries.associateWith { 1 } },
+                        onUpdateQuery = {},
+                        onUpdateGenderFilter = {},
+                        onRateCard = { _, _ -> },
+                        onAddToSrs = {},
+                        onSpeak = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNode(
+            hasScrollAction() and androidx.compose.ui.test.hasAnyDescendant(hasText("Verbs/Other")),
+        ).performScrollToNode(hasText("Brot"))
+        composeRule.onNodeWithText("Brot").assertIsDisplayed()
+    }
 }

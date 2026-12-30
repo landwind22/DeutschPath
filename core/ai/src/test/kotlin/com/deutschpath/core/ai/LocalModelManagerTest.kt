@@ -9,8 +9,10 @@ import com.deutschpath.core.model.DeviceAiCapabilities
 import com.deutschpath.core.model.UserPreferences
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -45,6 +47,7 @@ class LocalModelManagerTest {
 
     private class TrackingLiteRtAdapter : LiteRtLocalModelAdapter {
         var unloadCount: Int = 0
+        var failUnload: Boolean = false
 
         override fun findDownloadedModel(specs: List<AiModelSpec>): AiModelSpec? =
             specs.firstOrNull { !it.isBuiltInSystemService && it.isDownloaded && it.kind == AiModelKind.LLM }
@@ -53,6 +56,9 @@ class LocalModelManagerTest {
 
         override fun unload() {
             unloadCount++
+            if (failUnload) {
+                throw IOException("simulated unload failure")
+            }
         }
     }
 
@@ -64,6 +70,9 @@ class LocalModelManagerTest {
         adapter: LiteRtLocalModelAdapter = TrackingLiteRtAdapter(),
         prefs: UserPreferences = UserPreferences(aiEnginePreference = AiEnginePreference.AUTO),
         maxModelImportBytes: Long = 4L * 1024L * 1024L * 1024L,
+        moveFile: (File, File) -> Unit = { source, target ->
+            Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        },
     ): LocalAiTutorEngineImpl {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val governor = ModelMemoryGovernor(memoryProbe = memoryProbe, dispatcher = dispatcher)
@@ -76,6 +85,7 @@ class LocalModelManagerTest {
             ioDispatcher = dispatcher,
             scope = backgroundScope,
             maxModelImportBytes = maxModelImportBytes,
+            moveFile = moveFile,
         )
     }
 
@@ -460,6 +470,148 @@ class LocalModelManagerTest {
             assertTrue(engine.evaluateModelRamFit("gemma4_e2b_q4").fits)
             assertTrue(engine.evaluateModelRamFit("llama32_1b_q4").fits)
             assertEquals(callsAfterInit + 2, probeCalls)
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `replace and remove fail closed when provider unload throws and succeed on retry`() = runTest {
+        val tempRoot = Files.createTempDirectory("dp-model-mgr-unload-fail").toFile()
+        try {
+            val adapter = TrackingLiteRtAdapter()
+            val engine = createEngine(tempRoot, adapter = adapter)
+            val original = "stable-v1".toByteArray()
+            val originalSha = sha256Hex(original)
+            assertTrue(
+                engine.importLocalModel(
+                    modelId = "gemma4_e2b_q4",
+                    sourceFileName = "gemma.litertlm",
+                    openInputStream = { ByteArrayInputStream(original) },
+                ).isSuccess,
+            )
+            engine.correctSentence("Guten Morgen!")
+            assertEquals("gemma4_e2b_q4", engine.capabilities.value.activeModelId)
+
+            adapter.failUnload = true
+            val replaceBlocked = engine.importLocalModel(
+                modelId = "gemma4_e2b_q4",
+                sourceFileName = "gemma-v2.litertlm",
+                openInputStream = { ByteArrayInputStream("new-v2".toByteArray()) },
+            )
+            assertTrue(replaceBlocked.isFailure)
+            val modelFile = File(tempRoot, "llm/gemma4_e2b_q4.litertlm")
+            val sidecarFile = File(tempRoot, "llm/gemma4_e2b_q4.litertlm.sha256")
+            assertEquals(original.toList(), modelFile.readBytes().toList())
+            assertEquals(originalSha, sidecarFile.readText().trim())
+
+            val removeBlocked = engine.removeLocalModel("gemma4_e2b_q4")
+            assertTrue(removeBlocked.isFailure)
+            assertTrue(modelFile.isFile)
+            assertTrue(sidecarFile.isFile)
+
+            adapter.failUnload = false
+            assertTrue(
+                engine.importLocalModel(
+                    modelId = "gemma4_e2b_q4",
+                    sourceFileName = "gemma-v2.litertlm",
+                    openInputStream = { ByteArrayInputStream("new-v2".toByteArray()) },
+                ).isSuccess,
+            )
+            assertEquals("new-v2".toByteArray().toList(), modelFile.readBytes().toList())
+            assertTrue(engine.removeLocalModel("gemma4_e2b_q4").isSuccess)
+            assertFalse(modelFile.exists())
+            assertFalse(sidecarFile.exists())
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `sidecar move failure rolls back target model from backup preserving valid pair`() = runTest {
+        val tempRoot = Files.createTempDirectory("dp-model-mgr-rollback").toFile()
+        try {
+            var failSidecarMove = false
+            var failRollback = false
+            val engine = createEngine(
+                tempRoot,
+                moveFile = { source, target ->
+                    if (failSidecarMove && target.name.endsWith(".sha256")) {
+                        throw IOException("simulated sidecar move failure")
+                    }
+                    if (failRollback && source.name.endsWith(".bak")) {
+                        throw IOException("simulated rollback failure")
+                    }
+                    Files.move(source.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                },
+            )
+            val v1 = "model-version-one".toByteArray()
+            val v1Sha = sha256Hex(v1)
+            assertTrue(
+                engine.importLocalModel(
+                    modelId = "qwen25_15b_q4",
+                    sourceFileName = "qwen-v1.gguf",
+                    openInputStream = { ByteArrayInputStream(v1) },
+                ).isSuccess,
+            )
+
+            failSidecarMove = true
+            val failedReplace = engine.importLocalModel(
+                modelId = "qwen25_15b_q4",
+                sourceFileName = "qwen-v2.gguf",
+                openInputStream = { ByteArrayInputStream("model-version-two-longer".toByteArray()) },
+            )
+            assertTrue(failedReplace.isFailure)
+
+            val modelFile = File(tempRoot, "llm/qwen25_15b_q4.gguf")
+            val backupFile = File(tempRoot, "llm/qwen25_15b_q4.gguf.bak")
+            assertEquals(v1.toList(), modelFile.readBytes().toList())
+            assertFalse(backupFile.exists())
+            assertEquals(v1Sha, engine.verifyLocalModelIntegrity("qwen25_15b_q4").getOrThrow())
+            assertEquals(v1.size.toLong(), engine.modelCatalog.value.first { it.id == "qwen25_15b_q4" }.installedSizeBytes)
+            assertEquals(v1Sha, engine.modelCatalog.value.first { it.id == "qwen25_15b_q4" }.installedSha256)
+
+            failRollback = true
+            val failedBoth = engine.importLocalModel(
+                modelId = "qwen25_15b_q4",
+                sourceFileName = "qwen-v3.gguf",
+                openInputStream = { ByteArrayInputStream("model-version-three".toByteArray()) },
+            )
+            assertTrue(failedBoth.isFailure)
+            assertTrue(failedBoth.exceptionOrNull()!!.suppressed.isNotEmpty())
+            assertTrue(backupFile.exists())
+
+            failSidecarMove = false
+            failRollback = false
+            assertEquals(v1Sha, engine.verifyLocalModelIntegrity("qwen25_15b_q4").getOrThrow())
+            assertEquals(v1.toList(), modelFile.readBytes().toList())
+            assertFalse(backupFile.exists())
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `interrupted backup without target file is restored automatically on verify`() = runTest {
+        val tempRoot = Files.createTempDirectory("dp-model-mgr-recover").toFile()
+        try {
+            val engine = createEngine(tempRoot)
+            val payload = "interrupted-backup-weights".toByteArray()
+            val expectedSha = sha256Hex(payload)
+            val dir = File(tempRoot, "llm").apply { mkdirs() }
+            val target = File(dir, "llama32_1b_q4.gguf")
+            val backup = File(dir, "llama32_1b_q4.gguf.bak")
+            val sidecar = File(dir, "llama32_1b_q4.gguf.sha256")
+            backup.writeBytes(payload)
+            sidecar.writeText(expectedSha)
+
+            val verify = engine.verifyLocalModelIntegrity("llama32_1b_q4")
+            assertTrue(verify.isSuccess)
+            assertEquals(expectedSha, verify.getOrThrow())
+            assertTrue(target.isFile)
+            assertFalse(backup.exists())
+            assertEquals(payload.toList(), target.readBytes().toList())
+            assertTrue(engine.modelCatalog.value.first { it.id == "llama32_1b_q4" }.isDownloaded)
         } finally {
             tempRoot.deleteRecursively()
         }

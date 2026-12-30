@@ -1,6 +1,7 @@
 package com.deutschpath.app.ui.profile
 
 import android.content.ContentResolver
+import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -92,18 +93,145 @@ import com.deutschpath.core.model.UserPreferences
 import com.deutschpath.core.model.UserProgress
 import com.deutschpath.core.ui.components.CefrReadinessCard
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+data class ProfileStatusEvent(
+    val seq: Long,
+    val message: String,
+)
+
+@Singleton
+class LocalModelOperationsCoordinator @Inject constructor(
+    @ApplicationContext private val appContext: Context,
+    private val aiTutorEngine: LocalAiTutorEngine,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val statusSeq = AtomicLong(0L)
+    private val _busyModelId = MutableStateFlow<String?>(null)
+    val busyModelId: StateFlow<String?> = _busyModelId.asStateFlow()
+    private val _status = MutableStateFlow<ProfileStatusEvent?>(null)
+    val status: StateFlow<ProfileStatusEvent?> = _status.asStateFlow()
+
+    fun nextStatusEvent(message: String): ProfileStatusEvent =
+        ProfileStatusEvent(seq = statusSeq.incrementAndGet(), message = message)
+
+    fun importModelFromUri(
+        modelId: String,
+        uri: Uri,
+        expectedSha256: String? = null,
+    ) {
+        if (!_busyModelId.compareAndSet(null, modelId)) return
+        _status.value = nextStatusEvent("Importing local model and computing SHA-256...")
+        scope.launch {
+            try {
+                val resolver = appContext.contentResolver
+                val fileName = resolveDisplayName(uri, resolver)
+                aiTutorEngine.importLocalModel(
+                    modelId = modelId,
+                    sourceFileName = fileName,
+                    openInputStream = { resolver.openInputStream(uri) },
+                    expectedSha256 = expectedSha256,
+                )
+                    .onSuccess { imported ->
+                        val warningSuffix = imported.ramCheckWarning?.let { " Warning: $it" }.orEmpty()
+                        _status.value = nextStatusEvent(
+                            "Imported ${imported.spec.name} (${formatByteSize(imported.bytesWritten)}, SHA-256 ${imported.sha256.take(12)}…).$warningSuffix",
+                        )
+                    }
+                    .onFailure { error ->
+                        _status.value = nextStatusEvent("Model import failed: ${error.message}")
+                    }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                _status.value = nextStatusEvent("Model import failed: ${e.message}")
+            } finally {
+                _busyModelId.value = null
+            }
+        }
+    }
+
+    fun verifyModel(modelId: String) {
+        if (!_busyModelId.compareAndSet(null, modelId)) return
+        _status.value = nextStatusEvent("Verifying model SHA-256 on disk...")
+        scope.launch {
+            try {
+                aiTutorEngine.verifyLocalModelIntegrity(modelId)
+                    .onSuccess { sha ->
+                        _status.value = nextStatusEvent("Integrity verified (SHA-256 ${sha.take(12)}…).")
+                    }
+                    .onFailure { error ->
+                        _status.value = nextStatusEvent("Verification failed: ${error.message}")
+                    }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                _status.value = nextStatusEvent("Verification failed: ${e.message}")
+            } finally {
+                _busyModelId.value = null
+            }
+        }
+    }
+
+    fun removeModel(modelId: String) {
+        if (!_busyModelId.compareAndSet(null, modelId)) return
+        _status.value = nextStatusEvent("Removing local model file...")
+        scope.launch {
+            try {
+                aiTutorEngine.removeLocalModel(modelId)
+                    .onSuccess {
+                        _status.value = nextStatusEvent("Removed local model file and released RAM if active.")
+                    }
+                    .onFailure { error ->
+                        _status.value = nextStatusEvent("Model removal failed: ${error.message}")
+                    }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                _status.value = nextStatusEvent("Model removal failed: ${e.message}")
+            } finally {
+                _busyModelId.value = null
+            }
+        }
+    }
+
+    private fun resolveDisplayName(uri: Uri, contentResolver: ContentResolver): String? {
+        val fallback = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (index >= 0 && cursor.moveToFirst() && !cursor.isNull(index)) {
+                    cursor.getString(index)?.takeIf { it.isNotBlank() }
+                } else {
+                    null
+                }
+            } ?: fallback
+        } catch (_: SecurityException) {
+            fallback
+        } catch (_: IllegalArgumentException) {
+            fallback
+        } catch (_: IllegalStateException) {
+            fallback
+        }
+    }
+}
 
 data class ProfileUiState(
     val progress: UserProgress = UserProgress(),
@@ -128,13 +256,17 @@ class ProfileViewModel @Inject constructor(
     private val preferencesRepository: UserPreferencesRepository,
     private val voiceCallRepository: VoiceCallRepository,
     private val aiTutorEngine: LocalAiTutorEngine,
+    private val modelOpsCoordinator: LocalModelOperationsCoordinator,
     private val computeCefrEstimate: ComputeCefrEstimateUseCase,
     private val exportBackup: ExportBackupUseCase,
     private val importBackup: ImportBackupUseCase,
 ) : ViewModel() {
 
-    private val statusFlow = MutableStateFlow<String?>(null)
-    private val busyModelIdFlow = MutableStateFlow<String?>(null)
+    private val localStatusFlow = MutableStateFlow<ProfileStatusEvent?>(null)
+
+    private fun setLocalStatus(message: String) {
+        localStatusFlow.value = modelOpsCoordinator.nextStatusEvent(message)
+    }
 
     val uiState: StateFlow<ProfileUiState> = combine(
         combine(
@@ -156,10 +288,16 @@ class ProfileViewModel @Inject constructor(
                 )
             },
             combine(
-                statusFlow,
-                busyModelIdFlow,
+                localStatusFlow,
+                modelOpsCoordinator.status,
+                modelOpsCoordinator.busyModelId,
                 voiceCallRepository.observeMemoryFacts(),
-            ) { msg, busyId, facts -> Triple(msg, busyId, facts) },
+            ) { localStatus, modelStatus, busyId, facts ->
+                val latestMessage = listOfNotNull(localStatus, modelStatus)
+                    .maxByOrNull { it.seq }
+                    ?.message
+                Triple(latestMessage, busyId, facts)
+            },
         ) { packs, prefs, aiState, extras ->
             ProfileMeta(
                 packs = packs,
@@ -195,126 +333,42 @@ class ProfileViewModel @Inject constructor(
     fun installPack(packId: String) {
         viewModelScope.launch {
             packRepository.installPack(packId)
-            statusFlow.value = "Queued offline pack installation via WorkManager."
+            setLocalStatus("Queued offline pack installation via WorkManager.")
         }
     }
 
     fun removePack(packId: String) {
         viewModelScope.launch {
             packRepository.removePack(packId)
-            statusFlow.value = "Removed expansion pack from local database."
+            setLocalStatus("Removed expansion pack from local database.")
         }
     }
 
     fun unloadModel() {
         viewModelScope.launch {
             aiTutorEngine.unloadActiveModel("Manual RAM release")
-            statusFlow.value = "Released active on-device model RAM."
+            setLocalStatus("Released active on-device model RAM.")
         }
     }
 
     fun importModelFromUri(
         modelId: String,
         uri: Uri,
-        contentResolver: ContentResolver,
         expectedSha256: String? = null,
     ) {
-        if (busyModelIdFlow.value != null) return
-        busyModelIdFlow.value = modelId
-        statusFlow.value = "Importing local model and computing SHA-256..."
-        viewModelScope.launch {
-            try {
-                val fileName = withContext(Dispatchers.IO) {
-                    resolveDisplayName(uri, contentResolver)
-                }
-                val result = aiTutorEngine.importLocalModel(
-                    modelId = modelId,
-                    sourceFileName = fileName,
-                    openInputStream = { contentResolver.openInputStream(uri) },
-                    expectedSha256 = expectedSha256,
-                )
-                result
-                    .onSuccess { imported ->
-                        val warningSuffix = imported.ramCheckWarning?.let { " Warning: $it" }.orEmpty()
-                        statusFlow.value =
-                            "Imported ${imported.spec.name} (${formatByteSize(imported.bytesWritten)}, SHA-256 ${imported.sha256.take(12)}…).$warningSuffix"
-                    }
-                    .onFailure { error ->
-                        statusFlow.value = "Model import failed: ${error.message}"
-                    }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                statusFlow.value = "Model import failed: ${e.message}"
-            } finally {
-                busyModelIdFlow.value = null
-            }
-        }
+        modelOpsCoordinator.importModelFromUri(
+            modelId = modelId,
+            uri = uri,
+            expectedSha256 = expectedSha256,
+        )
     }
 
     fun verifyModel(modelId: String) {
-        if (busyModelIdFlow.value != null) return
-        busyModelIdFlow.value = modelId
-        statusFlow.value = "Verifying model SHA-256 on disk..."
-        viewModelScope.launch {
-            try {
-                aiTutorEngine.verifyLocalModelIntegrity(modelId)
-                    .onSuccess { sha ->
-                        statusFlow.value = "Integrity verified (SHA-256 ${sha.take(12)}…)."
-                    }
-                    .onFailure { error ->
-                        statusFlow.value = "Verification failed: ${error.message}"
-                    }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                statusFlow.value = "Verification failed: ${e.message}"
-            } finally {
-                busyModelIdFlow.value = null
-            }
-        }
+        modelOpsCoordinator.verifyModel(modelId)
     }
 
     fun removeModel(modelId: String) {
-        if (busyModelIdFlow.value != null) return
-        busyModelIdFlow.value = modelId
-        viewModelScope.launch {
-            try {
-                aiTutorEngine.removeLocalModel(modelId)
-                    .onSuccess {
-                        statusFlow.value = "Removed local model file and released RAM if active."
-                    }
-                    .onFailure { error ->
-                        statusFlow.value = "Model removal failed: ${error.message}"
-                    }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                statusFlow.value = "Model removal failed: ${e.message}"
-            } finally {
-                busyModelIdFlow.value = null
-            }
-        }
-    }
-
-    private fun resolveDisplayName(uri: Uri, contentResolver: ContentResolver): String? {
-        val fallback = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
-        return try {
-            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (index >= 0 && cursor.moveToFirst() && !cursor.isNull(index)) {
-                    cursor.getString(index)?.takeIf { it.isNotBlank() }
-                } else {
-                    null
-                }
-            } ?: fallback
-        } catch (_: SecurityException) {
-            fallback
-        } catch (_: IllegalArgumentException) {
-            fallback
-        } catch (_: IllegalStateException) {
-            fallback
-        }
+        modelOpsCoordinator.removeModel(modelId)
     }
 
     fun exportToUri(uri: Uri, contentResolver: ContentResolver) {
@@ -326,11 +380,11 @@ class ProfileViewModel @Inject constructor(
                         ?: throw IllegalStateException("Could not open destination file.")
                     stream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
                 }
-                statusFlow.value = "Exported DeutschPath backup successfully."
+                setLocalStatus("Exported DeutschPath backup successfully.")
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                statusFlow.value = "Export failed: ${e.message}"
+                setLocalStatus("Export failed: ${e.message}")
             }
         }
     }
@@ -344,13 +398,13 @@ class ProfileViewModel @Inject constructor(
                 }
                 result
                     .onSuccess {
-                        statusFlow.value = "Restored backup (${it.completedLessonIds.size} lessons, ${it.srsCards.size} SRS cards)."
+                        setLocalStatus("Restored backup (${it.completedLessonIds.size} lessons, ${it.srsCards.size} SRS cards).")
                     }
-                    .onFailure { statusFlow.value = "Import failed: ${it.message}" }
+                    .onFailure { setLocalStatus("Import failed: ${it.message}") }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                statusFlow.value = "Import failed: ${e.message}"
+                setLocalStatus("Import failed: ${e.message}")
             }
         }
     }
@@ -378,28 +432,28 @@ class ProfileViewModel @Inject constructor(
     fun refillHearts() {
         viewModelScope.launch {
             progressRepository.refillHearts()
-            statusFlow.value = "Refilled hearts back to 5."
+            setLocalStatus("Refilled hearts back to 5.")
         }
     }
 
     fun deleteMemoryFact(factId: String) {
         viewModelScope.launch {
             voiceCallRepository.deleteMemoryFact(factId)
-            statusFlow.value = "Removed remembered fact from local device memory."
+            setLocalStatus("Removed remembered fact from local device memory.")
         }
     }
 
     fun clearMemoryFacts() {
         viewModelScope.launch {
             voiceCallRepository.clearMemoryFacts()
-            statusFlow.value = "Cleared all remembered facts for Klara & Bruno."
+            setLocalStatus("Cleared all remembered facts for Klara & Bruno.")
         }
     }
 
     fun resetAllProgress() {
         viewModelScope.launch {
             progressRepository.resetAllProgress()
-            statusFlow.value = "All learning progress and SRS cards have been cleared."
+            setLocalStatus("All learning progress and SRS cards have been cleared.")
         }
     }
 
@@ -452,7 +506,6 @@ fun ProfileRoute(
             viewModel.importModelFromUri(
                 modelId = modelId,
                 uri = uri,
-                contentResolver = context.contentResolver,
                 expectedSha256 = expectedSha,
             )
         }
@@ -796,10 +849,14 @@ private fun LazyListScope.profileOverviewItems(
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("What Klara & Bruno Remember", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "What Klara & Bruno Remember",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f),
+                    )
                     if (state.memoryFacts.isNotEmpty()) {
                         TextButton(
                             onClick = onClearMemoryFacts,
@@ -884,7 +941,7 @@ private fun LazyListScope.profilePacksAndAiItems(
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {

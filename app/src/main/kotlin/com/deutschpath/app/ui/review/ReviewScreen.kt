@@ -331,11 +331,17 @@ private fun SrsDeckPane(
     modifier: Modifier = Modifier,
 ) {
     val haptics = LocalHapticFeedback.current
+    val scrollState = rememberScrollState()
+    val card = state.dueCards.firstOrNull()
+
+    LaunchedEffect(card?.id) {
+        scrollState.scrollTo(0)
+    }
 
     Column(
         modifier = modifier
             .clipToBounds()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -362,7 +368,6 @@ private fun SrsDeckPane(
             }
         }
 
-        val card = state.dueCards.firstOrNull()
         if (card == null) {
             Surface(
                 shape = MaterialTheme.shapes.large,
@@ -547,28 +552,30 @@ private fun DictionaryPane(
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val filters = listOf(
-                null to "All",
-                GrammaticalGender.DER to "der",
-                GrammaticalGender.DIE to "die",
-                GrammaticalGender.DAS to "das",
-                GrammaticalGender.NONE to "Verbs/Other",
-            )
-            filters.forEach { (gender, label) ->
-                FilterChip(
-                    selected = state.genderFilter == gender,
-                    onClick = { onUpdateGenderFilter(gender) },
-                    label = { Text(label) },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                )
-            }
-        }
         LazyColumn(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
+            item(key = "dict_gender_filters") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val filters = listOf(
+                        null to "All",
+                        GrammaticalGender.DER to "der",
+                        GrammaticalGender.DIE to "die",
+                        GrammaticalGender.DAS to "das",
+                        GrammaticalGender.NONE to "Verbs/Other",
+                    )
+                    filters.forEach { (gender, label) ->
+                        FilterChip(
+                            selected = state.genderFilter == gender,
+                            onClick = { onUpdateGenderFilter(gender) },
+                            label = { Text(label) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        )
+                    }
+                }
+            }
             items(state.dictionary, key = { it.id }) { word ->
                 val inDeck = word.id in state.srsVocabIds
                 Surface(

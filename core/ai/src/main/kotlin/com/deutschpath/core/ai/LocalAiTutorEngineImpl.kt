@@ -141,6 +141,23 @@ class DefaultLiteRtAdapter : LiteRtLocalModelAdapter {
     override fun unload() = Unit
 }
 
+private fun moveFileAtomically(source: File, target: File) {
+    try {
+        Files.move(
+            source.toPath(),
+            target.toPath(),
+            StandardCopyOption.REPLACE_EXISTING,
+            StandardCopyOption.ATOMIC_MOVE,
+        )
+    } catch (_: AtomicMoveNotSupportedException) {
+        Files.move(
+            source.toPath(),
+            target.toPath(),
+            StandardCopyOption.REPLACE_EXISTING,
+        )
+    }
+}
+
 @Singleton
 class LocalAiTutorEngineImpl internal constructor(
     private val modelsRoot: File,
@@ -151,6 +168,7 @@ class LocalAiTutorEngineImpl internal constructor(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + ioDispatcher),
     private val maxModelImportBytes: Long = DEFAULT_MAX_MODEL_IMPORT_BYTES,
+    private val moveFile: (File, File) -> Unit = ::moveFileAtomically,
 ) : LocalAiTutorEngine {
 
     @Inject
@@ -518,8 +536,18 @@ class LocalAiTutorEngineImpl internal constructor(
                 return@withLock Result.failure(IOException("Could not create model directory: ${parentDir.name}"))
             }
             val sidecarFile = ModelCatalog.sha256SidecarFile(targetFile)
-            sweepStaleTempFiles(parentDir, targetFile.name)
-            val tempFile = File.createTempFile("${targetFile.name}.", ".tmp", parentDir)
+            val backupFile = backupFileFor(targetFile)
+            val tempFile = try {
+                if (recoverInterruptedBackup(targetFile, deleteBackupIfUnmatched = true)) {
+                    inferenceMutex.withLock { syncCatalogLocked() }
+                }
+                sweepStaleTempFiles(parentDir, targetFile.name)
+                File.createTempFile("${targetFile.name}.", ".tmp", parentDir)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                return@withLock Result.failure(e)
+            }
             var tempSidecar: File? = null
             var committed = false
             try {
@@ -561,25 +589,45 @@ class LocalAiTutorEngineImpl internal constructor(
                     )
                 }
 
-                tempSidecar = writeTempSha256Sidecar(sidecarFile, computedSha)
+                val stagedSidecar = writeTempSha256Sidecar(sidecarFile, computedSha)
+                tempSidecar = stagedSidecar
                 val updatedSpec = inferenceMutex.withLock {
-                    if (governor.activeModelId == modelId) {
-                        val epoch = governor.unloadActive(
-                            reason = "Replacing local model $modelId",
-                            notifyCallback = false,
-                        ) ?: governor.unloadEpoch
-                        closeAllProvidersLocked(epoch)
+                    if (!ensureModelUnloadedLocked(modelId, "Replacing local model $modelId")) {
+                        return@withLock null
                     }
-                    moveFileAtomically(tempFile, targetFile)
+                    val hadExisting = targetFile.exists()
+                    if (hadExisting) {
+                        moveFile(targetFile, backupFile)
+                    }
+                    try {
+                        moveFile(tempFile, targetFile)
+                        moveFile(stagedSidecar, sidecarFile)
+                    } catch (e: Exception) {
+                        try {
+                            if (backupFile.exists()) {
+                                moveFile(backupFile, targetFile)
+                            } else {
+                                targetFile.delete()
+                            }
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (rollbackError: Exception) {
+                            e.addSuppressed(rollbackError)
+                        }
+                        syncCatalogLocked()
+                        throw e
+                    }
                     committed = true
-                    moveFileAtomically(tempSidecar, sidecarFile)
+                    backupFile.delete()
                     val legacy = ModelCatalog.legacyFile(modelsRoot, entry)
                     if (legacy != null && legacy != targetFile && legacy.exists()) {
                         deletePathAndSidecar(legacy)
                     }
                     syncCatalogLocked()
                     _modelCatalog.value.first { it.id == modelId }
-                }
+                } ?: return@withLock Result.failure(
+                    IllegalStateException("Could not unload active model $modelId before modifying storage."),
+                )
 
                 val ramWarning = (governor.evaluateLoad(updatedSpec) as? LoadDecision.Rejected)?.reason
                 Result.success(
@@ -613,14 +661,18 @@ class LocalAiTutorEngineImpl internal constructor(
             )
         }
         modelStorageMutex.withLock {
-            val installed = ModelCatalog.resolveInstalledFile(modelsRoot, entry)
-                ?: return@withLock Result.failure(IllegalStateException("${entry.name} is not installed locally."))
-            if (!installed.isFile) {
-                return@withLock Result.failure(
-                    IllegalStateException("${entry.name} uses a legacy directory layout; re-import it as a single file."),
-                )
-            }
             try {
+                val canonical = ModelCatalog.canonicalFile(modelsRoot, entry)
+                if (canonical != null && recoverInterruptedBackup(canonical, deleteBackupIfUnmatched = false)) {
+                    inferenceMutex.withLock { syncCatalogLocked() }
+                }
+                val installed = ModelCatalog.resolveInstalledFile(modelsRoot, entry)
+                    ?: return@withLock Result.failure(IllegalStateException("${entry.name} is not installed locally."))
+                if (!installed.isFile) {
+                    return@withLock Result.failure(
+                        IllegalStateException("${entry.name} uses a legacy directory layout; re-import it as a single file."),
+                    )
+                }
                 val computed = sha256OfFile(installed)
                 when (val sidecarState = ModelCatalog.inspectSha256Sidecar(installed)) {
                     is ModelCatalog.SidecarReadResult.Corrupt -> {
@@ -657,16 +709,23 @@ class LocalAiTutorEngineImpl internal constructor(
         }
     }
 
+    private fun ensureModelUnloadedLocked(modelId: String, reason: String): Boolean {
+        if (!flushPendingUnloadLocked()) return false
+        if (governor.activeModelId == modelId) {
+            val epoch = governor.unloadActive(
+                reason = reason,
+                notifyCallback = false,
+            )!!
+            val closed = closeAllProvidersLocked(epoch)
+            syncCatalogLocked()
+            if (!closed) return false
+        }
+        return flushPendingUnloadLocked()
+    }
+
     private suspend fun unloadModelIfActive(modelId: String, reason: String) {
         inferenceMutex.withLock {
-            if (governor.activeModelId == modelId) {
-                val epoch = governor.unloadActive(
-                    reason = reason,
-                    notifyCallback = false,
-                ) ?: governor.unloadEpoch
-                closeAllProvidersLocked(epoch)
-                syncCatalogLocked()
-            }
+            ensureModelUnloadedLocked(modelId, reason)
         }
     }
 
@@ -681,15 +740,17 @@ class LocalAiTutorEngineImpl internal constructor(
         modelStorageMutex.withLock {
             inferenceMutex.withLock {
                 try {
-                    if (governor.activeModelId == modelId) {
-                        val epoch = governor.unloadActive(
-                            reason = "Removed local model $modelId",
-                            notifyCallback = false,
-                        ) ?: governor.unloadEpoch
-                        closeAllProvidersLocked(epoch)
+                    if (!ensureModelUnloadedLocked(modelId, "Removed local model $modelId")) {
+                        return@withLock Result.failure(
+                            IllegalStateException("Could not unload active model $modelId before modifying storage."),
+                        )
                     }
                     val canonical = ModelCatalog.canonicalFile(modelsRoot, entry)
                     if (canonical != null) {
+                        val backup = backupFileFor(canonical)
+                        if (backup.exists() && !backup.delete()) {
+                            throw IOException("Failed to delete model backup: ${backup.name}")
+                        }
                         deletePathAndSidecar(canonical)
                     }
                     val legacy = ModelCatalog.legacyFile(modelsRoot, entry)
@@ -706,6 +767,37 @@ class LocalAiTutorEngineImpl internal constructor(
                 }
             }
         }
+    }
+
+    private fun backupFileFor(targetFile: File): File =
+        File(targetFile.parentFile, "${targetFile.name}.bak")
+
+    private suspend fun recoverInterruptedBackup(
+        targetFile: File,
+        deleteBackupIfUnmatched: Boolean,
+    ): Boolean {
+        val backup = backupFileFor(targetFile)
+        if (!backup.exists()) return false
+        if (!targetFile.exists()) {
+            moveFile(backup, targetFile)
+            return true
+        }
+        val sidecarState = ModelCatalog.inspectSha256Sidecar(targetFile)
+        if (sidecarState is ModelCatalog.SidecarReadResult.Valid) {
+            if (targetFile.isFile && sha256OfFile(targetFile) == sidecarState.sha256) {
+                backup.delete()
+                return false
+            }
+            if (backup.isFile && sha256OfFile(backup) == sidecarState.sha256) {
+                moveFile(backup, targetFile)
+                return true
+            }
+        }
+        if (deleteBackupIfUnmatched) {
+            backup.delete()
+            return false
+        }
+        throw IOException("Interrupted model replacement detected for ${targetFile.name}; re-import the model file.")
     }
 
     private suspend fun sha256OfFile(file: File): String {
@@ -755,23 +847,6 @@ class LocalAiTutorEngineImpl internal constructor(
             if (candidate.isFile && candidate.name.endsWith(".tmp") && candidate.name.startsWith(prefix)) {
                 candidate.delete()
             }
-        }
-    }
-
-    private fun moveFileAtomically(source: File, target: File) {
-        try {
-            Files.move(
-                source.toPath(),
-                target.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-                StandardCopyOption.ATOMIC_MOVE,
-            )
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(
-                source.toPath(),
-                target.toPath(),
-                StandardCopyOption.REPLACE_EXISTING,
-            )
         }
     }
 
