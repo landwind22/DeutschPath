@@ -91,6 +91,23 @@ data class AiModelSpec(
     val isBuiltInSystemService: Boolean = false,
     val isDownloaded: Boolean = false,
     val isActive: Boolean = false,
+    val acceptedExtensions: List<String> = emptyList(),
+    val installedSizeBytes: Long = 0L,
+    val installedSha256: String? = null,
+)
+
+@Serializable
+data class ModelImportResult(
+    val spec: AiModelSpec,
+    val sha256: String,
+    val bytesWritten: Long,
+    val ramCheckWarning: String? = null,
+)
+
+@Serializable
+data class ModelRamFit(
+    val fits: Boolean,
+    val reason: String? = null,
 )
 
 @Serializable

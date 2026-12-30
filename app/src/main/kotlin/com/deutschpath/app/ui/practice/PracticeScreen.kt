@@ -7,12 +7,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -361,28 +364,7 @@ fun PracticeRoute(
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var selectedDrillLevel by rememberSaveable { mutableStateOf<CefrLevel?>(null) }
-    var selectedScenarioLevel by rememberSaveable { mutableStateOf<CefrLevel?>(null) }
-    var selectedIdx by rememberSaveable { mutableIntStateOf(0) }
     var micDeniedMessage by rememberSaveable { mutableStateOf<String?>(null) }
-
-    val filteredDrills = if (selectedDrillLevel == null) {
-        shadowDrills
-    } else {
-        shadowDrills.filter { it.level == selectedDrillLevel }
-    }
-    val safeIdx = selectedIdx.coerceIn(0, (filteredDrills.size - 1).coerceAtLeast(0))
-    val selectedPhrase = filteredDrills.getOrNull(safeIdx) ?: shadowDrills.first()
-
-    val filteredScenarios = if (selectedScenarioLevel == null) {
-        state.scenarios
-    } else {
-        state.scenarios.filter { it.cefrLevel == selectedScenarioLevel }
-    }
-
-    LaunchedEffect(selectedPhrase.id) {
-        viewModel.selectPhrase(selectedPhrase)
-    }
 
     DisposableEffect(Unit) {
         onDispose { viewModel.stopAll() }
@@ -410,33 +392,254 @@ fun PracticeRoute(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier
+    PracticeScreen(
+        state = state,
+        micDeniedMessage = micDeniedMessage,
+        onOpenStory = onOpenStory,
+        onOpenRoleplay = onOpenRoleplay,
+        onOpenVideo = onOpenVideo,
+        onOpenRadio = onOpenRadio,
+        onOpenMatchBlitz = onOpenMatchBlitz,
+        onOpenAlphabetLab = onOpenAlphabetLab,
+        onOpenMasteryLab = onOpenMasteryLab,
+        onStartCall = onStartCall,
+        onSelectPhrase = viewModel::selectPhrase,
+        onSpeak = viewModel::speak,
+        onRequestSttToggle = {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                micDeniedMessage = null
+                viewModel.toggleStt()
+            } else {
+                micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        },
+        onRequestShadowToggle = {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                micDeniedMessage = null
+                viewModel.toggleShadowRecord()
+            } else {
+                shadowMicLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        },
+        onPlayShadowRecording = viewModel::playShadowRecording,
+    )
+}
+
+@Composable
+internal fun PracticeScreen(
+    state: PracticeUiState,
+    micDeniedMessage: String?,
+    onOpenStory: (storyId: String) -> Unit,
+    onOpenRoleplay: (scenarioId: String) -> Unit,
+    onOpenVideo: (videoId: String) -> Unit,
+    onOpenRadio: (episodeId: String) -> Unit,
+    onOpenMatchBlitz: (unitId: String?) -> Unit,
+    onOpenAlphabetLab: () -> Unit,
+    onOpenMasteryLab: () -> Unit,
+    onStartCall: (personaName: String, topicId: String?) -> Unit,
+    onSelectPhrase: (ShadowPhrase) -> Unit,
+    onSpeak: (String, TtsSpeed) -> Unit,
+    onRequestSttToggle: () -> Unit,
+    onRequestShadowToggle: () -> Unit,
+    onPlayShadowRecording: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var selectedDrillLevel by rememberSaveable { mutableStateOf<CefrLevel?>(null) }
+    var selectedScenarioLevel by rememberSaveable { mutableStateOf<CefrLevel?>(null) }
+    var selectedIdx by rememberSaveable { mutableIntStateOf(0) }
+
+    val filteredDrills = if (selectedDrillLevel == null) {
+        shadowDrills
+    } else {
+        shadowDrills.filter { it.level == selectedDrillLevel }
+    }
+    val safeIdx = selectedIdx.coerceIn(0, (filteredDrills.size - 1).coerceAtLeast(0))
+    val selectedPhrase = filteredDrills.getOrNull(safeIdx) ?: shadowDrills.first()
+
+    val filteredScenarios = if (selectedScenarioLevel == null) {
+        state.scenarios
+    } else {
+        state.scenarios.filter { it.cefrLevel == selectedScenarioLevel }
+    }
+
+    LaunchedEffect(selectedPhrase.id) {
+        onSelectPhrase(selectedPhrase)
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Practice Hub", style = MaterialTheme.typography.headlineMedium)
-                Text(
-                    "Speaking lab, Match Blitz, videos, DeutschRadio, stories & offline AI (${state.activeAiBackend})",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        val isWide = maxWidth >= 700.dp
+
+        if (isWide) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                PracticeHeader(activeAiBackend = state.activeAiBackend)
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        practiceInteractiveLabItems(
+                            state = state,
+                            selectedDrillLevel = selectedDrillLevel,
+                            filteredDrills = filteredDrills,
+                            safeIdx = safeIdx,
+                            selectedPhrase = selectedPhrase,
+                            micDeniedMessage = micDeniedMessage,
+                            onSelectDrillLevel = { level ->
+                                selectedDrillLevel = level
+                                selectedIdx = 0
+                            },
+                            onSelectDrillIndex = { idx, drill ->
+                                selectedIdx = idx
+                                onSelectPhrase(drill)
+                            },
+                            onOpenMatchBlitz = onOpenMatchBlitz,
+                            onStartCall = onStartCall,
+                            onOpenAlphabetLab = onOpenAlphabetLab,
+                            onOpenMasteryLab = onOpenMasteryLab,
+                            onOpenRoleplay = onOpenRoleplay,
+                            onSpeak = onSpeak,
+                            onRequestSttToggle = onRequestSttToggle,
+                            onRequestShadowToggle = onRequestShadowToggle,
+                            onPlayShadowRecording = onPlayShadowRecording,
+                        )
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
+                        contentPadding = PaddingValues(bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        practiceMediaAndStoriesItems(
+                            state = state,
+                            selectedScenarioLevel = selectedScenarioLevel,
+                            filteredScenarios = filteredScenarios,
+                            onSelectScenarioLevel = { selectedScenarioLevel = it },
+                            onOpenVideo = onOpenVideo,
+                            onOpenRadio = onOpenRadio,
+                            onOpenRoleplay = onOpenRoleplay,
+                            onOpenStory = onOpenStory,
+                        )
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                item(key = "practice_header") {
+                    PracticeHeader(activeAiBackend = state.activeAiBackend)
+                }
+                practiceInteractiveLabItems(
+                    state = state,
+                    selectedDrillLevel = selectedDrillLevel,
+                    filteredDrills = filteredDrills,
+                    safeIdx = safeIdx,
+                    selectedPhrase = selectedPhrase,
+                    micDeniedMessage = micDeniedMessage,
+                    onSelectDrillLevel = { level ->
+                        selectedDrillLevel = level
+                        selectedIdx = 0
+                    },
+                    onSelectDrillIndex = { idx, drill ->
+                        selectedIdx = idx
+                        onSelectPhrase(drill)
+                    },
+                    onOpenMatchBlitz = onOpenMatchBlitz,
+                    onStartCall = onStartCall,
+                    onOpenAlphabetLab = onOpenAlphabetLab,
+                    onOpenMasteryLab = onOpenMasteryLab,
+                    onOpenRoleplay = onOpenRoleplay,
+                    onSpeak = onSpeak,
+                    onRequestSttToggle = onRequestSttToggle,
+                    onRequestShadowToggle = onRequestShadowToggle,
+                    onPlayShadowRecording = onPlayShadowRecording,
+                )
+                practiceMediaAndStoriesItems(
+                    state = state,
+                    selectedScenarioLevel = selectedScenarioLevel,
+                    filteredScenarios = filteredScenarios,
+                    onSelectScenarioLevel = { selectedScenarioLevel = it },
+                    onOpenVideo = onOpenVideo,
+                    onOpenRadio = onOpenRadio,
+                    onOpenRoleplay = onOpenRoleplay,
+                    onOpenStory = onOpenStory,
                 )
             }
         }
+    }
+}
 
-        item {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.fillMaxWidth(),
+@Composable
+private fun PracticeHeader(activeAiBackend: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Practice Hub", style = MaterialTheme.typography.headlineMedium)
+        Text(
+            "Speaking lab, Match Blitz, videos, DeutschRadio, stories & offline AI ($activeAiBackend)",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private fun LazyListScope.practiceInteractiveLabItems(
+    state: PracticeUiState,
+    selectedDrillLevel: CefrLevel?,
+    filteredDrills: List<ShadowPhrase>,
+    safeIdx: Int,
+    selectedPhrase: ShadowPhrase,
+    micDeniedMessage: String?,
+    onSelectDrillLevel: (CefrLevel?) -> Unit,
+    onSelectDrillIndex: (Int, ShadowPhrase) -> Unit,
+    onOpenMatchBlitz: (String?) -> Unit,
+    onStartCall: (String, String?) -> Unit,
+    onOpenAlphabetLab: () -> Unit,
+    onOpenMasteryLab: () -> Unit,
+    onOpenRoleplay: (String) -> Unit,
+    onSpeak: (String, TtsSpeed) -> Unit,
+    onRequestSttToggle: () -> Unit,
+    onRequestShadowToggle: () -> Unit,
+    onPlayShadowRecording: () -> Unit,
+) {
+    item(key = "match_blitz") {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
-                    modifier = Modifier.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -448,33 +651,39 @@ fun PracticeRoute(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    Button(
-                        onClick = { onOpenMatchBlitz(null) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Text("Play Match Blitz")
-                    }
+                }
+                Button(
+                    onClick = { onOpenMatchBlitz(null) },
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text("Play Match Blitz")
                 }
             }
         }
+    }
 
-        item {
-            LiveCallsHubCard(
-                callStreakDays = state.callStreakDays,
-                totalCallsCompleted = state.totalCallsCompleted,
-                onStartCall = onStartCall,
-            )
-        }
+    item(key = "live_calls") {
+        LiveCallsHubCard(
+            callStreakDays = state.callStreakDays,
+            totalCallsCompleted = state.totalCallsCompleted,
+            onStartCall = onStartCall,
+        )
+    }
 
-        item {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.tertiaryContainer,
-                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier.fillMaxWidth(),
+    item(key = "alphabet_lab") {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
-                    modifier = Modifier.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -486,25 +695,31 @@ fun PracticeRoute(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    Button(
-                        onClick = onOpenAlphabetLab,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Text("Open Alphabet Lab")
-                    }
+                }
+                Button(
+                    onClick = onOpenAlphabetLab,
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Text("Open Alphabet Lab")
                 }
             }
         }
+    }
 
-        item {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.fillMaxWidth(),
+    item(key = "mastery_lab") {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Row(
-                    modifier = Modifier.padding(16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -516,391 +731,370 @@ fun PracticeRoute(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    Button(
-                        onClick = onOpenMasteryLab,
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    ) {
-                        Text("Open Mastery Lab")
-                    }
                 }
-            }
-        }
-
-        if (state.weakCards.isNotEmpty()) {
-            item {
-                Surface(
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.fillMaxWidth(),
+                Button(
+                    onClick = onOpenMasteryLab,
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .defaultMinSize(minHeight = 48.dp),
                 ) {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                            Text("Mistakes & Weak-Words Lab", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        }
-                        Text(
-                            "Tap any tricky word from your SRS lapses to hear it again.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            state.weakCards.forEach { card ->
-                                AssistChip(
-                                    onClick = { viewModel.speak(card.frontGerman, TtsSpeed.SLOW) },
-                                    label = { Text("${card.frontGerman} (${card.lapses})") },
-                                    leadingIcon = {
-                                        Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    },
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                )
-                            }
-                        }
-                    }
+                    Text("Open Mastery Lab")
                 }
             }
         }
+    }
 
-        item {
+    if (state.weakCards.isNotEmpty()) {
+        item(key = "weak_words") {
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Speaking & Shadowing Lab", style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        "${shadowDrills.size} CEFR drills · TTS: ${state.activeTtsEngine} · STT: ${state.activeSttEngine}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item(key = "drill_all") {
-                            FilterChip(
-                                selected = selectedDrillLevel == null,
-                                onClick = {
-                                    selectedDrillLevel = null
-                                    selectedIdx = 0
-                                },
-                                label = { Text("All (${shadowDrills.size})") },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            )
-                        }
-                        items(CefrLevel.entries, key = { it.name }) { level ->
-                            FilterChip(
-                                selected = selectedDrillLevel == level,
-                                onClick = {
-                                    selectedDrillLevel = level
-                                    selectedIdx = 0
-                                },
-                                label = { Text(level.code) },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            )
-                        }
-                    }
-
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(filteredDrills.size, key = { idx -> filteredDrills[idx].id }) { idx ->
-                            val drill = filteredDrills[idx]
-                            FilterChip(
-                                selected = safeIdx == idx,
-                                onClick = {
-                                    selectedIdx = idx
-                                    viewModel.selectPhrase(drill)
-                                },
-                                label = { Text("${drill.id.uppercase()} · ${drill.level.code}") },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            )
-                        }
-                    }
-
-                    Text(selectedPhrase.german, style = MaterialTheme.typography.titleLarge)
-                    Text(selectedPhrase.ipa, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                    Text("${selectedPhrase.english} · Focus: ${selectedPhrase.focus}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-                    AudioControlsRow(
-                        onPlayNormal = { viewModel.speak(selectedPhrase.german, TtsSpeed.NORMAL) },
-                        onPlaySlow = { viewModel.speak(selectedPhrase.german, TtsSpeed.SLOW) },
-                        isPlaying = state.ttsSpeaking,
-                    )
-
-                    val isListening = state.sttState is SttState.Listening
-                    val activeRms = when {
-                        state.isShadowRecording -> state.shadowRms
-                        state.sttState is SttState.Listening -> ((state.sttState as SttState.Listening).rmsDb / 10f).coerceIn(0f, 1f)
-                        else -> 0f
-                    }
-                    LiveWaveformMeter(
-                        rmsLevel = activeRms,
-                        isRecording = isListening || state.isShadowRecording,
-                    )
-
-                    if (state.sttState is SttState.Error) {
-                        Text(
-                            (state.sttState as SttState.Error).message,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    micDeniedMessage?.let { msg ->
-                        Text(
-                            msg,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Button(
-                            onClick = {
-                                val granted = ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.RECORD_AUDIO,
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (granted) {
-                                    micDeniedMessage = null
-                                    viewModel.toggleStt()
-                                } else {
-                                    micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Icon(if (isListening) Icons.Rounded.Stop else Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (isListening) "Stop" else "Score Speech")
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                val granted = ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.RECORD_AUDIO,
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (granted) {
-                                    micDeniedMessage = null
-                                    viewModel.toggleShadowRecord()
-                                } else {
-                                    shadowMicLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Icon(if (state.isShadowRecording) Icons.Rounded.Stop else Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (state.isShadowRecording) "Stop rec" else "Shadow Rec")
-                        }
+                        Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                        Text("Mistakes & Weak-Words Lab", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
-
-                    if (state.hasShadowRecording) {
-                        OutlinedButton(
-                            onClick = viewModel::playShadowRecording,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Replay your recording")
-                        }
-                    }
-
-                    state.pronunciationResult?.let { result ->
-                        PronunciationFeedbackCard(result = result)
-                    }
-                }
-            }
-        }
-
-        item {
-            Surface(
-                onClick = { onOpenRoleplay("free_tutor") },
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Icon(Icons.Rounded.Spellcheck, contentDescription = null, modifier = Modifier.size(28.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Sentence Grammar Checker", style = MaterialTheme.typography.titleMedium)
-                        Text("Check noun gender, accusative/dative case, 'weil' clauses & V2 word order offline.", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-
-        if (state.videoLessons.isNotEmpty()) {
-            item {
-                Text("Video Lessons (${state.videoLessons.size})", style = MaterialTheme.typography.titleLarge)
-            }
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(state.videoLessons, key = { it.id }) { video ->
-                        val isDone = video.id in state.completedVideoIds
-                        Surface(
-                            onClick = { onOpenVideo(video.id) },
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.width(220.dp),
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(Icons.Rounded.Videocam, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                    if (isDone) {
-                                        Icon(Icons.Rounded.CheckCircle, contentDescription = "Video completed", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                    }
-                                }
-                                Text(video.titleGerman, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    "${video.city} · ${video.cefrLevel.code} · +${video.xpReward} XP",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                    Text(
+                        "Tap any tricky word from your SRS lapses to hear it again.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        state.weakCards.forEach { card ->
+                            AssistChip(
+                                onClick = { onSpeak(card.frontGerman, TtsSpeed.SLOW) },
+                                label = { Text("${card.frontGerman} (${card.lapses})") },
+                                leadingIcon = {
+                                    Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = null, modifier = Modifier.size(16.dp))
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            )
                         }
                     }
                 }
             }
         }
+    }
 
-        if (state.radioEpisodes.isNotEmpty()) {
-            item {
-                Text("DeutschRadio (${state.radioEpisodes.size})", style = MaterialTheme.typography.titleLarge)
-            }
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(state.radioEpisodes, key = { it.id }) { episode ->
-                        val isDone = episode.id in state.completedRadioIds
-                        Surface(
-                            onClick = { onOpenRadio(episode.id) },
-                            shape = MaterialTheme.shapes.medium,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.width(220.dp),
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Icon(Icons.Rounded.Radio, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                                    if (isDone) {
-                                        Icon(Icons.Rounded.CheckCircle, contentDescription = "Radio completed", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                    }
-                                }
-                                Text(episode.titleGerman, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    "Host: ${episode.hostName} · ${episode.cefrLevel.code} · +${episode.xpReward} XP",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+    item(key = "speaking_lab") {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Speaking & Shadowing Lab", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "${shadowDrills.size} CEFR drills · TTS: ${state.activeTtsEngine} · STT: ${state.activeSttEngine}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
 
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Interactive Roleplay Dialogues", style = MaterialTheme.typography.titleLarge)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item(key = "scenario_all") {
+                    item(key = "drill_all") {
                         FilterChip(
-                            selected = selectedScenarioLevel == null,
-                            onClick = { selectedScenarioLevel = null },
-                            label = { Text("All (${state.scenarios.size})") },
+                            selected = selectedDrillLevel == null,
+                            onClick = { onSelectDrillLevel(null) },
+                            label = { Text("All (${shadowDrills.size})") },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         )
                     }
                     items(CefrLevel.entries, key = { it.name }) { level ->
                         FilterChip(
-                            selected = selectedScenarioLevel == level,
-                            onClick = { selectedScenarioLevel = level },
+                            selected = selectedDrillLevel == level,
+                            onClick = { onSelectDrillLevel(level) },
                             label = { Text(level.code) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         )
                     }
                 }
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(filteredDrills.size, key = { idx -> filteredDrills[idx].id }) { idx ->
+                        val drill = filteredDrills[idx]
+                        FilterChip(
+                            selected = safeIdx == idx,
+                            onClick = { onSelectDrillIndex(idx, drill) },
+                            label = { Text("${drill.id.uppercase()} · ${drill.level.code}") },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        )
+                    }
+                }
+
+                Text(selectedPhrase.german, style = MaterialTheme.typography.titleLarge)
+                Text(selectedPhrase.ipa, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                Text("${selectedPhrase.english} · Focus: ${selectedPhrase.focus}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+                AudioControlsRow(
+                    onPlayNormal = { onSpeak(selectedPhrase.german, TtsSpeed.NORMAL) },
+                    onPlaySlow = { onSpeak(selectedPhrase.german, TtsSpeed.SLOW) },
+                    isPlaying = state.ttsSpeaking,
+                )
+
+                val isListening = state.sttState is SttState.Listening
+                val activeRms = when {
+                    state.isShadowRecording -> state.shadowRms
+                    state.sttState is SttState.Listening -> ((state.sttState as SttState.Listening).rmsDb / 10f).coerceIn(0f, 1f)
+                    else -> 0f
+                }
+                LiveWaveformMeter(
+                    rmsLevel = activeRms,
+                    isRecording = isListening || state.isShadowRecording,
+                )
+
+                if (state.sttState is SttState.Error) {
+                    Text(
+                        (state.sttState as SttState.Error).message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                micDeniedMessage?.let { msg ->
+                    Text(
+                        msg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = onRequestSttToggle,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Icon(if (isListening) Icons.Rounded.Stop else Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (isListening) "Stop" else "Score Speech")
+                    }
+                    OutlinedButton(
+                        onClick = onRequestShadowToggle,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Icon(if (state.isShadowRecording) Icons.Rounded.Stop else Icons.Rounded.Mic, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (state.isShadowRecording) "Stop rec" else "Shadow Rec")
+                    }
+                }
+
+                if (state.hasShadowRecording) {
+                    OutlinedButton(
+                        onClick = onPlayShadowRecording,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text("Replay your recording")
+                    }
+                }
+
+                state.pronunciationResult?.let { result ->
+                    PronunciationFeedbackCard(result = result)
+                }
             }
         }
-        items(filteredScenarios, key = { it.id }) { scenario ->
-            Surface(
-                onClick = { onOpenRoleplay(scenario.id) },
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
+    }
+
+    item(key = "grammar_checker") {
+        Surface(
+            onClick = { onOpenRoleplay("free_tutor") },
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Icon(Icons.Rounded.Forum, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(scenario.titleGerman, style = MaterialTheme.typography.titleSmall)
-                        Text("${scenario.title} · ${scenario.cefrLevel.code}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Icons.Rounded.Spellcheck, contentDescription = null, modifier = Modifier.size(28.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Sentence Grammar Checker", style = MaterialTheme.typography.titleMedium)
+                    Text("Check noun gender, accusative/dative case, 'weil' clauses & V2 word order offline.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.practiceMediaAndStoriesItems(
+    state: PracticeUiState,
+    selectedScenarioLevel: CefrLevel?,
+    filteredScenarios: List<RoleplayScenario>,
+    onSelectScenarioLevel: (CefrLevel?) -> Unit,
+    onOpenVideo: (String) -> Unit,
+    onOpenRadio: (String) -> Unit,
+    onOpenRoleplay: (String) -> Unit,
+    onOpenStory: (String) -> Unit,
+) {
+    if (state.videoLessons.isNotEmpty()) {
+        item(key = "video_header") {
+            Text("Video Lessons (${state.videoLessons.size})", style = MaterialTheme.typography.titleLarge)
+        }
+        item(key = "video_row") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(state.videoLessons, key = { it.id }) { video ->
+                    val isDone = video.id in state.completedVideoIds
+                    Surface(
+                        onClick = { onOpenVideo(video.id) },
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.width(220.dp),
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.Videocam, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                if (isDone) {
+                                    Icon(Icons.Rounded.CheckCircle, contentDescription = "Video completed", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            Text(video.titleGerman, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                "${video.city} · ${video.cefrLevel.code} · +${video.xpReward} XP",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
         }
+    }
 
-        item {
-            Spacer(Modifier.height(4.dp))
-            Text("Reading Stories", style = MaterialTheme.typography.titleLarge)
+    if (state.radioEpisodes.isNotEmpty()) {
+        item(key = "radio_header") {
+            Text("DeutschRadio (${state.radioEpisodes.size})", style = MaterialTheme.typography.titleLarge)
         }
-        items(state.stories, key = { it.id }) { story ->
-            val isCompleted = story.id in state.completedStoryIds
-            Surface(
-                onClick = { onOpenStory(story.id) },
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
+        item(key = "radio_row") {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(state.radioEpisodes, key = { it.id }) { episode ->
+                    val isDone = episode.id in state.completedRadioIds
+                    Surface(
+                        onClick = { onOpenRadio(episode.id) },
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.width(220.dp),
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.Radio, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                                if (isDone) {
+                                    Icon(Icons.Rounded.CheckCircle, contentDescription = "Radio completed", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            Text(episode.titleGerman, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                "Host: ${episode.hostName} · ${episode.cefrLevel.code} · +${episode.xpReward} XP",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    item(key = "roleplay_header") {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Interactive Roleplay Dialogues", style = MaterialTheme.typography.titleLarge)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item(key = "scenario_all") {
+                    FilterChip(
+                        selected = selectedScenarioLevel == null,
+                        onClick = { onSelectScenarioLevel(null) },
+                        label = { Text("All (${state.scenarios.size})") },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    )
+                }
+                items(CefrLevel.entries, key = { it.name }) { level ->
+                    FilterChip(
+                        selected = selectedScenarioLevel == level,
+                        onClick = { onSelectScenarioLevel(level) },
+                        label = { Text(level.code) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    )
+                }
+            }
+        }
+    }
+    items(filteredScenarios, key = { it.id }) { scenario ->
+        Surface(
+            onClick = { onOpenRoleplay(scenario.id) },
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Icon(Icons.Rounded.AutoStories, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(story.titleGerman, style = MaterialTheme.typography.titleSmall)
-                        Text("${story.titleEnglish} · +${story.xpReward} XP", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (isCompleted) {
-                        Icon(
-                            Icons.Rounded.CheckCircle,
-                            contentDescription = "Story completed",
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
+                Icon(Icons.Rounded.Forum, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(scenario.titleGerman, style = MaterialTheme.typography.titleSmall)
+                    Text("${scenario.title} · ${scenario.cefrLevel.code}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+
+    item(key = "stories_header") {
+        Spacer(Modifier.height(4.dp))
+        Text("Reading Stories", style = MaterialTheme.typography.titleLarge)
+    }
+    items(state.stories, key = { it.id }) { story ->
+        val isCompleted = story.id in state.completedStoryIds
+        Surface(
+            onClick = { onOpenStory(story.id) },
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(Icons.Rounded.AutoStories, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(story.titleGerman, style = MaterialTheme.typography.titleSmall)
+                    Text("${story.titleEnglish} · +${story.xpReward} XP", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (isCompleted) {
+                    Icon(
+                        Icons.Rounded.CheckCircle,
+                        contentDescription = "Story completed",
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
         }

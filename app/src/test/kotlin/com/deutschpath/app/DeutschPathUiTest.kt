@@ -2,6 +2,8 @@ package com.deutschpath.app
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -37,16 +40,28 @@ import com.deutschpath.app.ui.match.MatchPairItem
 import com.deutschpath.app.ui.path.PathScreen
 import com.deutschpath.app.ui.path.PathUiState
 import com.deutschpath.app.ui.practice.LiveCallsHubCard
+import com.deutschpath.app.ui.practice.PracticeScreen
+import com.deutschpath.app.ui.practice.PracticeUiState
+import com.deutschpath.app.ui.profile.LocalModelCatalogCard
+import com.deutschpath.app.ui.profile.ProfileScreen
+import com.deutschpath.app.ui.profile.ProfileUiState
 import com.deutschpath.app.ui.radio.RadioEpisodeScreen
 import com.deutschpath.app.ui.radio.RadioEpisodeUiState
+import com.deutschpath.app.ui.review.ReviewScreen
+import com.deutschpath.app.ui.review.ReviewUiState
 import com.deutschpath.app.ui.video.VideoLessonScreen
 import com.deutschpath.app.ui.video.VideoLessonUiState
+import com.deutschpath.core.model.AiBackendType
+import com.deutschpath.core.model.AiModelKind
+import com.deutschpath.core.model.AiModelSpec
 import com.deutschpath.core.model.AnswerExplanation
 import com.deutschpath.core.model.CallPersona
 import com.deutschpath.core.model.CallSessionRecord
 import com.deutschpath.core.model.CallTurn
 import com.deutschpath.core.model.CaptionVisibilityMode
 import com.deutschpath.core.model.CefrEstimate
+import com.deutschpath.core.model.DeviceAiCapabilities
+import com.deutschpath.core.model.GrammaticalGender
 import com.deutschpath.core.model.LearnerMemoryFact
 import com.deutschpath.core.model.CefrLevel
 import com.deutschpath.core.model.ComprehensionQuestion
@@ -55,16 +70,21 @@ import com.deutschpath.core.model.Exercise
 import com.deutschpath.core.model.LearningUnit
 import com.deutschpath.core.model.Lesson
 import com.deutschpath.core.model.LessonType
+import com.deutschpath.core.model.ModelRamFit
 import com.deutschpath.core.model.QuestKind
 import com.deutschpath.core.model.RadioEpisode
 import com.deutschpath.core.model.RadioLine
+import com.deutschpath.core.model.ReviewRating
 import com.deutschpath.core.model.Section
+import com.deutschpath.core.model.SrsCard
+import com.deutschpath.core.model.StoryDialogue
 import com.deutschpath.core.model.ThemeMode
 import com.deutschpath.core.model.TtsSpeed
 import com.deutschpath.core.model.UserProgress
 import com.deutschpath.core.model.VideoCheckpoint
 import com.deutschpath.core.model.VideoCue
 import com.deutschpath.core.model.VideoLesson
+import com.deutschpath.core.model.VocabEntry
 import com.deutschpath.core.model.WordPair
 import com.deutschpath.core.ui.components.GermanUmlautToolbar
 import com.deutschpath.core.ui.theme.DeutschPathTheme
@@ -984,5 +1004,313 @@ class DeutschPathUiTest {
         composeRule.onNodeWithText("Topics: Bruno").performClick()
         composeRule.onNodeWithText("Café Order (A1.1)").performClick()
         assertEquals("BRUNO" to "berlin_cafe", launched.last())
+    }
+
+    private fun sampleReviewState() = ReviewUiState(
+        dueCards = listOf(
+            SrsCard(
+                id = "c1",
+                vocabId = "v1",
+                unitId = "unit_1",
+                frontGerman = "der Kaffee",
+                backEnglish = "coffee",
+                article = GrammaticalGender.DER,
+                ipa = "[ˈkafe]",
+                exampleGerman = "Ich trinke Kaffee.",
+            ),
+        ),
+        advice = "Review daily to lock vocabulary into long-term memory.",
+        dictionary = listOf(
+            VocabEntry(
+                id = "v2",
+                unitId = "unit_1",
+                german = "Brot",
+                article = GrammaticalGender.DAS,
+                plural = "die Brote",
+                english = "bread",
+                ipa = "[bʁoːt]",
+                partOfSpeech = "noun",
+                exampleGerman = "Das Brot ist frisch.",
+                exampleEnglish = "The bread is fresh.",
+            ),
+        ),
+    )
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h891dp-xhdpi")
+    fun `review screen compact phone uses segmented tabs and switches to dictionary`() {
+        composeRule.setContent {
+            DeutschPathTheme {
+                ReviewScreen(
+                    state = sampleReviewState(),
+                    previewIntervals = { ReviewRating.entries.associateWith { 1 } },
+                    onUpdateQuery = {},
+                    onUpdateGenderFilter = {},
+                    onRateCard = { _, _ -> },
+                    onAddToSrs = {},
+                    onSpeak = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("SRS (1)").assertIsDisplayed()
+        composeRule.onNodeWithText("Dictionary (1)").assertIsDisplayed()
+        composeRule.onNodeWithText("Show answer").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Search German, English, or IPA").fetchSemanticsNodes().isEmpty())
+
+        composeRule.onNodeWithText("Dictionary (1)").performClick()
+        composeRule.onNodeWithText("Search German, English, or IPA").assertIsDisplayed()
+        composeRule.onNodeWithText("Brot").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w900dp-h800dp-xhdpi")
+    fun `review screen wide tablet displays SRS deck and dictionary side by side simultaneously`() {
+        composeRule.setContent {
+            DeutschPathTheme {
+                ReviewScreen(
+                    state = sampleReviewState(),
+                    previewIntervals = { ReviewRating.entries.associateWith { 1 } },
+                    onUpdateQuery = {},
+                    onUpdateGenderFilter = {},
+                    onRateCard = { _, _ -> },
+                    onAddToSrs = {},
+                    onSpeak = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("SRS Review (1)").assertIsDisplayed()
+        composeRule.onNodeWithText("Offline Dictionary (1)").assertIsDisplayed()
+        composeRule.onNodeWithText("der Kaffee").assertIsDisplayed()
+        composeRule.onNodeWithText("Show answer").assertIsDisplayed()
+        composeRule.onNodeWithText("Search German, English, or IPA").assertIsDisplayed()
+        composeRule.onNodeWithText("Brot").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w900dp-h800dp-xhdpi")
+    fun `practice screen wide tablet renders interactive labs and stories side by side`() {
+        val state = PracticeUiState(
+            stories = listOf(
+                StoryDialogue(
+                    id = "story_1",
+                    unitId = "unit_1",
+                    titleGerman = "Im Café",
+                    titleEnglish = "At the Café",
+                    setting = "Berlin Café",
+                    lines = emptyList(),
+                    questions = emptyList(),
+                    xpReward = 20,
+                ),
+            ),
+            activeAiBackend = "Offline German Tutor",
+        )
+        composeRule.setContent {
+            DeutschPathTheme {
+                PracticeScreen(
+                    state = state,
+                    micDeniedMessage = null,
+                    onOpenStory = {},
+                    onOpenRoleplay = {},
+                    onOpenVideo = {},
+                    onOpenRadio = {},
+                    onOpenMatchBlitz = {},
+                    onOpenAlphabetLab = {},
+                    onOpenMasteryLab = {},
+                    onStartCall = { _, _ -> },
+                    onSelectPhrase = {},
+                    onSpeak = { _, _ -> },
+                    onRequestSttToggle = {},
+                    onRequestShadowToggle = {},
+                    onPlayShadowRecording = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Match Blitz (60s)").assertIsDisplayed()
+        composeRule.onNodeWithText("Interactive Roleplay Dialogues").assertIsDisplayed()
+        composeRule.onNodeWithText("Reading Stories").assertIsDisplayed()
+        composeRule.onNodeWithText("Im Café").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w700dp-h800dp-xhdpi")
+    fun `practice screen 700dp boundary renders interactive labs and stories side by side at 1_3x dark mode`() {
+        val state = PracticeUiState(
+            stories = listOf(
+                StoryDialogue(
+                    id = "story_1",
+                    unitId = "unit_1",
+                    titleGerman = "Im Café",
+                    titleEnglish = "At the Café",
+                    setting = "Berlin Café",
+                    lines = emptyList(),
+                    questions = emptyList(),
+                    xpReward = 20,
+                ),
+            ),
+            activeAiBackend = "Offline German Tutor",
+        )
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.3f)) {
+                DeutschPathTheme(themeMode = ThemeMode.DARK) {
+                    PracticeScreen(
+                        state = state,
+                        micDeniedMessage = null,
+                        onOpenStory = {},
+                        onOpenRoleplay = {},
+                        onOpenVideo = {},
+                        onOpenRadio = {},
+                        onOpenMatchBlitz = {},
+                        onOpenAlphabetLab = {},
+                        onOpenMasteryLab = {},
+                        onStartCall = { _, _ -> },
+                        onSelectPhrase = {},
+                        onSpeak = { _, _ -> },
+                        onRequestSttToggle = {},
+                        onRequestShadowToggle = {},
+                        onPlayShadowRecording = {},
+                    )
+                }
+            }
+        }
+
+        val leftBounds = composeRule.onNodeWithText("Play Match Blitz").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val rightBounds = composeRule.onNodeWithText("Reading Stories").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("Expected non-overlapping two-pane split ($leftBounds vs $rightBounds)", leftBounds.right <= rightBounds.left)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w900dp-h800dp-xhdpi")
+    fun `profile screen wide tablet renders stats and on-device model catalog side by side`() {
+        val state = ProfileUiState(
+            progress = UserProgress(totalXp = 120, currentStreakDays = 4),
+            cefrEstimate = CefrEstimate("Rookie · A1 Intro", "A1.1", 0.3f, 1, 24, 20, "Finish Unit 2"),
+            memoryFacts = listOf(LearnerMemoryFact("m1", "profile", "name", "Maya", "Ich heiße Maya", 1L)),
+            aiCapabilities = DeviceAiCapabilities(
+                totalRamMb = 6144,
+                availableRamMb = 3000,
+                safeModelBudgetMb = 2048,
+                isLowRamDevice = false,
+                aiCoreAvailable = false,
+                activeBackend = AiBackendType.OFFLINE_RULE_BASED,
+            ),
+            modelCatalog = listOf(
+                AiModelSpec(
+                    id = "llama32_1b_q4",
+                    name = "Llama 3.2 1B Instruct",
+                    kind = AiModelKind.LLM,
+                    quantization = "Q4_K_M",
+                    estimatedSizeMb = 760,
+                    estimatedPeakRamMb = 1150,
+                    minRecommendedDeviceRamMb = 4096,
+                    notes = "Compact offline fallback.",
+                    isDownloaded = false,
+                    acceptedExtensions = listOf("gguf", "bin"),
+                ),
+            ),
+            modelRamFitById = mapOf("llama32_1b_q4" to ModelRamFit(fits = true)),
+        )
+        composeRule.setContent {
+            DeutschPathTheme {
+                ProfileScreen(
+                    state = state,
+                    onClearMemoryFacts = {},
+                    onDeleteMemoryFact = {},
+                    onInstallPack = {},
+                    onRemovePack = {},
+                    onUnloadModel = {},
+                    onLaunchModelImport = { _, _ -> },
+                    onVerifyModel = {},
+                    onRemoveModel = {},
+                    onUpdatePreferences = {},
+                    onRefillHearts = {},
+                    onExportBackup = {},
+                    onImportBackup = {},
+                    onResetAllProgress = {},
+                )
+            }
+        }
+
+        val totalXpBounds = composeRule.onNodeWithText("Total XP").assertIsDisplayed().getUnclippedBoundsInRoot()
+        composeRule.onNodeWithText("120").assertIsDisplayed()
+        val catalogBounds = composeRule.onNodeWithText("On-Device Model Catalog").assertIsDisplayed().getUnclippedBoundsInRoot()
+        composeRule.onNodeWithText("Import File").assertIsDisplayed()
+        assertTrue(
+            "Expected non-overlapping side-by-side panes ($totalXpBounds vs $catalogBounds)",
+            totalXpBounds.right <= catalogBounds.left,
+        )
+    }
+
+    @Test
+    fun `local model catalog card renders not-installed tight-ram warning and installed verify-replace-remove actions at 1_3x dark mode`() {
+        var imports = 0
+        var verifies = 0
+        var removes = 0
+        val sha = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+        val notInstalled = AiModelSpec(
+            id = "gemma4_e2b_q4",
+            name = "Gemma 4 E2B",
+            kind = AiModelKind.LLM,
+            quantization = "Q4_K_M",
+            estimatedSizeMb = 1480,
+            estimatedPeakRamMb = 1850,
+            minRecommendedDeviceRamMb = 6144,
+            notes = "Balanced offline LLM.",
+            isDownloaded = false,
+            acceptedExtensions = listOf("litertlm", "task", "bin"),
+        )
+        val installed = notInstalled.copy(
+            id = "llama32_1b_q4",
+            name = "Llama 3.2 1B",
+            isDownloaded = true,
+            installedSizeBytes = 2_048L,
+            installedSha256 = sha,
+            acceptedExtensions = listOf("gguf", "bin"),
+        )
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.3f)) {
+                DeutschPathTheme(themeMode = ThemeMode.DARK) {
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        LocalModelCatalogCard(
+                            spec = notInstalled,
+                            ramFit = ModelRamFit(fits = false, reason = "Exceeds safe 1024 MB budget."),
+                            isBusy = false,
+                            anyModelBusy = false,
+                            onImportClick = { imports++ },
+                            onVerifyClick = {},
+                            onRemoveClick = {},
+                        )
+                        LocalModelCatalogCard(
+                            spec = installed,
+                            ramFit = ModelRamFit(fits = true),
+                            isBusy = false,
+                            anyModelBusy = false,
+                            onImportClick = { imports++ },
+                            onVerifyClick = { verifies++ },
+                            onRemoveClick = { removes++ },
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Tight RAM").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Exceeds safe 1024 MB budget.").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Import File").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(1, imports)
+
+        composeRule.onNodeWithText("Fits RAM").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("On disk: 2.0 KB · SHA-256: abcdef012345…").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Verify SHA-256").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Replace").performScrollTo().assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Remove").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(1, verifies)
+        assertEquals(2, imports)
+        assertEquals(1, removes)
     }
 }
