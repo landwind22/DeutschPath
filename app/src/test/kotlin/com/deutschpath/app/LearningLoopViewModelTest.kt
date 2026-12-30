@@ -47,6 +47,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -484,6 +485,7 @@ class LearningLoopViewModelTest {
         override val events: kotlinx.coroutines.flow.SharedFlow<com.deutschpath.core.model.TtsEvent> = eventFlow
         override val activeEngineName: StateFlow<String> = MutableStateFlow("Fake TTS")
         val spoken = mutableListOf<Pair<String, TtsSpeed>>()
+        var stopCalls = 0
         private var sessionCounter = 0L
         override fun speak(text: String, speed: TtsSpeed) {
             speakTracked(text, speed)
@@ -493,7 +495,9 @@ class LearningLoopViewModelTest {
             sessionCounter += 1L
             return sessionCounter
         }
-        override fun stop() = Unit
+        override fun stop() {
+            stopCalls += 1
+        }
         override fun release() = Unit
     }
 
@@ -565,6 +569,54 @@ class LearningLoopViewModelTest {
         vm.start(null)
         testDispatcher.scheduler.runCurrent()
         assertEquals(1, vm.uiState.value.matchedPairs)
+        vm.finishEarly()
+    }
+
+    @Test
+    fun `match blitz pause halts timer and stops tts until resume`() = runTest(testDispatcher) {
+        val vocab = (1..6).map { i ->
+            VocabEntry("v$i", "unit_1", "Wort$i", GrammaticalGender.DER, null, "Word$i", "[v]", "noun", "ex", "en")
+        }
+        val lesson = Lesson("l1", "unit_1", "L1", LessonType.VOCABULARY, 1)
+        val tts = FakeTtsEngine()
+        val vm = com.deutschpath.app.ui.match.MatchBlitzViewModel(
+            curriculumRepository = FakeCurriculumRepo(lesson, vocab),
+            progressRepository = FakeProgressRepo(),
+            ttsEngine = tts,
+        )
+        vm.onPause()
+        vm.start(null)
+        testDispatcher.scheduler.runCurrent()
+        testDispatcher.scheduler.advanceTimeBy(5_000L)
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(60, vm.uiState.value.remainingSeconds)
+        assertTrue(vm.uiState.value.isPaused)
+
+        vm.onResume()
+        testDispatcher.scheduler.advanceTimeBy(2_000L)
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(58, vm.uiState.value.remainingSeconds)
+        assertFalse(vm.uiState.value.isPaused)
+
+        val stoppedBeforePause = tts.stopCalls
+        vm.onPause()
+        assertEquals(stoppedBeforePause + 1, tts.stopCalls)
+        assertTrue(vm.uiState.value.isPaused)
+        val firstPair = vm.uiState.value.boardPairs.first()
+        vm.selectGerman(firstPair.id)
+        vm.selectEnglish(firstPair.id)
+        assertEquals(0, vm.uiState.value.matchedPairs)
+        testDispatcher.scheduler.advanceTimeBy(5_000L)
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(58, vm.uiState.value.remainingSeconds)
+
+        vm.onResume()
+        vm.selectGerman(firstPair.id)
+        vm.selectEnglish(firstPair.id)
+        assertEquals(1, vm.uiState.value.matchedPairs)
+        testDispatcher.scheduler.advanceTimeBy(1_000L)
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(57, vm.uiState.value.remainingSeconds)
         vm.finishEarly()
     }
 

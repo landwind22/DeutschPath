@@ -11,6 +11,7 @@ import com.deutschpath.core.model.CefrLevel
 import com.deutschpath.core.model.Exercise
 import com.deutschpath.core.model.LearnerMemoryFact
 import com.deutschpath.core.model.TutorCorrectionResult
+import java.util.Locale
 
 data class CallTopic(
     val id: String,
@@ -192,7 +193,7 @@ class VoiceCallDialogueEngine(
         val baseEn = if (persona == CallPersona.KLARA) topic.klaraOpeningEn else topic.brunoOpeningEn
         val memoryPrefix = buildMemoryGreeting(persona, memoryFacts)
         return CallTurn(
-            id = "call_open_${persona.name.lowercase()}_${topic.id}",
+            id = "call_open_${persona.name.lowercase(Locale.ROOT)}_${topic.id}",
             isUser = false,
             german = if (memoryPrefix != null) "${memoryPrefix.first} $baseDe" else baseDe,
             english = if (memoryPrefix != null) "${memoryPrefix.second} $baseEn" else baseEn,
@@ -214,7 +215,7 @@ class VoiceCallDialogueEngine(
         val pronScore = expectedTarget?.takeIf { it.isNotBlank() }?.let {
             scorer.score(it, cleaned).score
         }
-        val lower = cleaned.lowercase()
+        val lower = cleaned.lowercase(Locale.ROOT)
         val isCloser = userTurnNumber >= persona.targetTurns
 
         val mergedFacts = (extracted + memoryFacts).distinctBy { it.factKey }
@@ -225,7 +226,7 @@ class VoiceCallDialogueEngine(
         }
 
         val turn = CallTurn(
-            id = "call_partner_${persona.name.lowercase()}_$userTurnNumber",
+            id = "call_partner_${persona.name.lowercase(Locale.ROOT)}_$userTurnNumber",
             isUser = false,
             german = replyDe,
             english = replyEn,
@@ -340,12 +341,12 @@ class VoiceCallDialogueEngine(
                 )
             }
             "hund" in lower || "katze" in lower -> if (isKlara) {
-                val petPhrase = when (rememberedPet?.lowercase()) {
+                val petPhrase = when (rememberedPet?.lowercase(Locale.ROOT)) {
                     "katze" -> "deine Katze"
                     null -> "dein Tier"
                     else -> "dein $rememberedPet"
                 }
-                val petEn = when (rememberedPet?.lowercase()) {
+                val petEn = when (rememberedPet?.lowercase(Locale.ROOT)) {
                     "hund" -> "dog"
                     "katze" -> "cat"
                     "vogel" -> "bird"

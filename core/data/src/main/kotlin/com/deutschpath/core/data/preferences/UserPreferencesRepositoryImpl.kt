@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.deutschpath.core.domain.progress.StreakCalculator
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import com.deutschpath.core.model.AiEnginePreference
 import com.deutschpath.core.model.SttEnginePreference
@@ -38,6 +39,12 @@ class UserPreferencesRepositoryImpl @Inject constructor(
             prefs[KEY_STT_ENGINE] = next.sttEnginePreference.name
             prefs[KEY_HAPTICS] = next.hapticsEnabled
             prefs[KEY_STREAK_FREEZE] = next.streakFreezeAvailable
+            prefs[KEY_STREAK_FREEZE_USED_DAYS] = next.streakFreezeUsedEpochDays
+                .filter { it >= 0L }
+                .distinct()
+                .sortedDescending()
+                .take(StreakCalculator.MAX_STORED_FROZEN_DAYS)
+                .joinToString(",")
         }
     }
 
@@ -55,6 +62,14 @@ class UserPreferencesRepositoryImpl @Inject constructor(
             ?: SttEnginePreference.AUTO,
         hapticsEnabled = this[KEY_HAPTICS] ?: true,
         streakFreezeAvailable = this[KEY_STREAK_FREEZE] ?: true,
+        streakFreezeUsedEpochDays = this[KEY_STREAK_FREEZE_USED_DAYS]
+            ?.split(',')
+            ?.mapNotNull { it.trim().toLongOrNull() }
+            ?.filter { it >= 0L }
+            ?.distinct()
+            ?.sortedDescending()
+            ?.take(StreakCalculator.MAX_STORED_FROZEN_DAYS)
+            ?: emptyList(),
     )
 
     private companion object {
@@ -67,5 +82,6 @@ class UserPreferencesRepositoryImpl @Inject constructor(
         val KEY_STT_ENGINE = stringPreferencesKey("stt_engine")
         val KEY_HAPTICS = booleanPreferencesKey("haptics_enabled")
         val KEY_STREAK_FREEZE = booleanPreferencesKey("streak_freeze_available")
+        val KEY_STREAK_FREEZE_USED_DAYS = stringPreferencesKey("streak_freeze_used_days")
     }
 }

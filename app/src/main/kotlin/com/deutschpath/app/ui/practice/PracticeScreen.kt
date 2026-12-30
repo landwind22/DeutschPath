@@ -72,6 +72,7 @@ import com.deutschpath.core.domain.repository.SpeechRecognizerEngine
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
 import com.deutschpath.core.domain.repository.SrsRepository
 import com.deutschpath.core.domain.usecase.EvaluateSpeechAttemptUseCase
+import com.deutschpath.core.model.CallPersona
 import com.deutschpath.core.model.CefrLevel
 import com.deutschpath.core.model.PronunciationResult
 import com.deutschpath.core.model.RadioEpisode
@@ -458,67 +459,11 @@ fun PracticeRoute(
         }
 
         item {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(26.dp))
-                            Text("Live Voice & Video Calls", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        }
-                        Text(
-                            "${state.callStreakDays}d · ${state.totalCallsCompleted} calls",
-                            style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
-                    Text(
-                        "Klara (spontaneous video, audio-only blur) & Bruno (guided coach, German text + hints) remember facts locally.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = { onStartCall("KLARA", null) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Icon(Icons.Rounded.Videocam, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Call Klara")
-                        }
-                        OutlinedButton(
-                            onClick = { onStartCall("BRUNO", null) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Call Bruno")
-                        }
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(CallTopicCatalog.topics, key = { it.id }) { topic ->
-                            AssistChip(
-                                onClick = { onStartCall("KLARA", topic.id) },
-                                label = { Text("${topic.title} (${topic.cefrLevel.code})") },
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            )
-                        }
-                    }
-                }
-            }
+            LiveCallsHubCard(
+                callStreakDays = state.callStreakDays,
+                totalCallsCompleted = state.totalCallsCompleted,
+                onStartCall = onStartCall,
+            )
         }
 
         item {
@@ -956,6 +901,95 @@ fun PracticeRoute(
                             tint = MaterialTheme.colorScheme.primary,
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LiveCallsHubCard(
+    callStreakDays: Int,
+    totalCallsCompleted: Int,
+    onStartCall: (personaName: String, topicId: String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var selectedCallPersona by rememberSaveable { mutableStateOf(CallPersona.KLARA.name) }
+
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(26.dp))
+                    Text("Live Voice & Video Calls", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    "${callStreakDays}d · $totalCallsCompleted calls",
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+            Text(
+                "Klara (spontaneous video, audio-only blur) & Bruno (guided coach, German text + hints) remember facts locally.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { onStartCall(CallPersona.KLARA.name, null) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Icon(Icons.Rounded.Videocam, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Call Klara")
+                }
+                OutlinedButton(
+                    onClick = { onStartCall(CallPersona.BRUNO.name, null) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp),
+                ) {
+                    Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Call Bruno")
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                FilterChip(
+                    selected = selectedCallPersona == CallPersona.KLARA.name,
+                    onClick = { selectedCallPersona = CallPersona.KLARA.name },
+                    label = { Text("Topics: Klara") },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                )
+                FilterChip(
+                    selected = selectedCallPersona == CallPersona.BRUNO.name,
+                    onClick = { selectedCallPersona = CallPersona.BRUNO.name },
+                    label = { Text("Topics: Bruno") },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                )
+            }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(CallTopicCatalog.topics, key = { it.id }) { topic ->
+                    AssistChip(
+                        onClick = { onStartCall(selectedCallPersona, topic.id) },
+                        label = { Text("${topic.title} (${topic.cefrLevel.code})") },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    )
                 }
             }
         }

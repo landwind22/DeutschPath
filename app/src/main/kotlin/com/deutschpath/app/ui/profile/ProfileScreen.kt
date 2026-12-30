@@ -57,6 +57,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.deutschpath.core.data.packs.DatabaseSeeder
+import com.deutschpath.core.domain.progress.StreakCalculator
 import com.deutschpath.core.domain.repository.ContentPackRepository
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.LocalAiTutorEngine
@@ -345,7 +346,12 @@ fun ProfileRoute(
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatTile("Call Streak", "${state.progress.callStreakDays}d", Modifier.weight(1f))
                     StatTile("Voice Calls", "${state.progress.totalCallsCompleted}", Modifier.weight(1f))
-                    StatTile("Freeze", if (state.preferences.streakFreezeAvailable) "Ready" else "Used", Modifier.weight(1f))
+                    val freezeValue = when {
+                        state.progress.streakFreezeProtected -> "Shield"
+                        state.preferences.streakFreezeAvailable -> "Ready"
+                        else -> "${state.progress.streakFreezeRechargeDays}/${StreakCalculator.FREEZE_RECHARGE_ACTIVE_DAYS}d"
+                    }
+                    StatTile("Freeze", freezeValue, Modifier.weight(1f))
                 }
             }
         }

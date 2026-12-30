@@ -1,5 +1,6 @@
 package com.deutschpath.core.domain.ai
 
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -107,5 +108,45 @@ class RuleBasedGermanTutorTest {
 
         val validPastModal = tutor.correctSentence("Ich blieb, weil ich essen wollte.")
         assertTrue("Valid past modal clause should pass, got ${validPastModal.issues}", validPastModal.isCorrect)
+    }
+
+    @Test
+    fun `accepts konjunktiv II umlauted and ihr trailing modals in nebensatz under turkish locale`() {
+        val originalLocale = Locale.getDefault()
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"))
+        try {
+            val validClauses = listOf(
+                "Ich lerne, weil ich essen könnte.",
+                "Ich bleibe, weil ich arbeiten müsste.",
+                "Er fragt, weil ich gehen dürfte.",
+                "Ich freue mich, dass ihr essen wolltet.",
+                "Es wäre toll, wenn ihr kommen würdet.",
+                "Wir starten, obwohl ihr gehen solltet.",
+                "Ich weiß, dass ihr arbeiten werdet.",
+                "Es stimmt, weil ihr essen möchtet.",
+                "Ich komme, obwohl ihr kommen könntet.",
+                "Wir gehen, weil ihr arbeiten müsstet.",
+                "Ich freue mich, weil ihr gehen dürftet.",
+                "Ich weiß, dass ihr essen mögt.",
+            )
+            validClauses.forEach { sentence ->
+                val result = tutor.correctSentence(sentence)
+                assertTrue("Expected valid clause for '$sentence', got ${result.issues}", result.isCorrect)
+            }
+            val invalidClauses = listOf(
+                "Ich lerne, weil ich bin müde.",
+                "Ich lerne, weil ich könnte essen.",
+                "Ich bleibe, weil ich müsste arbeiten.",
+                "Es wäre toll, wenn ihr würdet kommen.",
+                "Ich weiß, dass ihr werdet arbeiten.",
+            )
+            invalidClauses.forEach { sentence ->
+                val result = tutor.correctSentence(sentence)
+                assertFalse("Expected invalid Nebensatz for '$sentence'", result.isCorrect)
+                assertTrue("Expected Nebensatz rule for '$sentence', got ${result.issues}", result.issues.any { it.rule.contains("Nebensatz") })
+            }
+        } finally {
+            Locale.setDefault(originalLocale)
+        }
     }
 }

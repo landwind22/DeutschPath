@@ -9,6 +9,7 @@ import com.deutschpath.core.model.RoleplayScenario
 import com.deutschpath.core.model.SrsCard
 import com.deutschpath.core.model.TutorCorrectionResult
 import com.deutschpath.core.model.VocabEntry
+import java.util.Locale
 
 class RuleBasedGermanTutor {
     private val knownNounGenders: Map<String, GrammaticalGender> = mapOf(
@@ -603,13 +604,13 @@ class RuleBasedGermanTutor {
     }
 
     private fun checkWeilVerbPosition(input: String, issues: MutableList<GrammarIssue>): String {
-        val clauseRegex = Regex("\\b(weil|dass|obwohl|wenn)\\s+(ich|du|er|sie|es|wir|ihr|Sie)\\s+(bin|bist|ist|sind|seid|habe|hast|hat|haben|habt|kann|kannst|können|muss|musst|müssen|will|willst|wollen|gehe|gehst|geht|gehen|komme|kommst|kommt|kommen|arbeite|arbeitest|arbeitet|arbeiten|lerne|lernst|lernt|lernen|esse|isst|essen|trinke|trinkst|trinkt|trinken)\\s+([^.,!?]+)", RegexOption.IGNORE_CASE)
+        val clauseRegex = Regex("\\b(weil|dass|obwohl|wenn)\\s+(ich|du|er|sie|es|wir|ihr|Sie)\\s+(bin|bist|ist|sind|seid|habe|hast|hat|haben|habt|kann|kannst|können|könnt|muss|musst|müssen|müsst|will|willst|wollen|wollt|darf|darfst|dürfen|dürft|soll|sollst|sollen|sollt|mag|magst|mögen|mögt|möchte|möchtest|möchten|möchtet|wollte|wolltest|wollten|wolltet|konnte|konntest|konnten|konntet|sollte|solltest|sollten|solltet|musste|musstest|mussten|musstet|durfte|durftest|durften|durftet|mochte|mochtest|mochten|mochtet|könnte|könntest|könnten|könntet|müsste|müsstest|müssten|müsstet|dürfte|dürftest|dürften|dürftet|würde|würdest|würden|würdet|hätte|hättest|hätten|hättet|wäre|wärest|wärst|wären|wäret|wärt|wurde|wurdest|wurden|wurdet|werde|wirst|wird|werden|werdet|gehe|gehst|geht|gehen|komme|kommst|kommt|kommen|arbeite|arbeitest|arbeitet|arbeiten|lerne|lernst|lernt|lernen|esse|isst|essen|trinke|trinkst|trinkt|trinken)\\s+([^.,!?]+)", RegexOption.IGNORE_CASE)
         val match = clauseRegex.find(input) ?: return input
-        val conj = match.groupValues[1].lowercase()
+        val conj = match.groupValues[1].lowercase(Locale.ROOT)
         val subject = match.groupValues[2]
         val verb = match.groupValues[3]
         val rest = match.groupValues[4].trim()
-        val lastToken = rest.substringAfterLast(' ').lowercase()
+        val lastToken = rest.substringAfterLast(' ').lowercase(Locale.ROOT)
         val trailingVerbs = setOf(
             "bin", "bist", "ist", "sind", "seid",
             "habe", "hast", "hat", "haben", "habt",
@@ -618,17 +619,22 @@ class RuleBasedGermanTutor {
             "will", "willst", "wollen", "wollt",
             "darf", "darfst", "dürfen", "dürft",
             "soll", "sollst", "sollen", "sollt",
-            "möchte", "möchtest", "möchten",
-            "wollte", "wolltest", "wollten",
-            "konnte", "konntest", "konnten",
-            "sollte", "solltest", "sollten",
-            "musste", "musstest", "mussten",
-            "durfte", "durftest", "durften",
-            "würde", "würdest", "würden",
-            "hätte", "hättest", "hätten",
-            "wäre", "wärst", "wären",
-            "wurde", "wurdest", "wurden",
-            "werde", "wirst", "wird", "werden",
+            "mag", "magst", "mögen", "mögt",
+            "möchte", "möchtest", "möchten", "möchtet",
+            "wollte", "wolltest", "wollten", "wolltet",
+            "konnte", "konntest", "konnten", "konntet",
+            "sollte", "solltest", "sollten", "solltet",
+            "musste", "musstest", "mussten", "musstet",
+            "durfte", "durftest", "durften", "durftet",
+            "mochte", "mochtest", "mochten", "mochtet",
+            "könnte", "könntest", "könnten", "könntet",
+            "müsste", "müsstest", "müssten", "müsstet",
+            "dürfte", "dürftest", "dürften", "dürftet",
+            "würde", "würdest", "würden", "würdet",
+            "hätte", "hättest", "hätten", "hättet",
+            "wäre", "wärest", "wärst", "wären", "wäret", "wärt",
+            "wurde", "wurdest", "wurden", "wurdet",
+            "werde", "wirst", "wird", "werden", "werdet",
         )
         if (lastToken in trailingVerbs) return input
         val rewritten = "${match.groupValues[1]} $subject $rest $verb"
