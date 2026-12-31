@@ -1,8 +1,10 @@
 package com.deutschpath.app.navigation
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -11,6 +13,7 @@ import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
@@ -253,9 +256,23 @@ internal fun DeutschPathNavDisplay(
     )
 }
 
+private val BottomBarTypes = setOf(
+    NavigationSuiteType.ShortNavigationBarCompact,
+    NavigationSuiteType.ShortNavigationBarMedium,
+    NavigationSuiteType.NavigationBar,
+)
+
+/** A tab page. The bar or rail beside it already keeps clear of the system bars on its own side. */
 @Composable
-private fun TopLevelDestination(content: @Composable () -> Unit) {
-    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+internal fun TopLevelDestination(content: @Composable () -> Unit) {
+    val besideBottomBar =
+        NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfoV2()) in BottomBarTypes
+    val freeSides = WindowInsetsSides.Top + WindowInsetsSides.End +
+        if (besideBottomBar) WindowInsetsSides.Start else WindowInsetsSides.Bottom
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(freeSides),
+    ) { innerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()

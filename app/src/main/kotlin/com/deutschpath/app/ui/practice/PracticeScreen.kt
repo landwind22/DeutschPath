@@ -1150,13 +1150,13 @@ internal fun LiveCallsHubCard(
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(
-                        "$callStreakDays-day call streak · $totalCallsCompleted calls",
+                        "$callStreakDays-day call streak · $totalCallsCompleted ${if (totalCallsCompleted == 1) "call" else "calls"}",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
             Text(
-                "Klara (spontaneous video, audio-only blur) & Bruno (guided coach, German text + hints) remember facts locally.",
+                "Klara lets you listen first and hides the text until you tap it. Bruno shows the German and gives hints. What they remember stays on this phone.",
                 style = MaterialTheme.typography.bodySmall,
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

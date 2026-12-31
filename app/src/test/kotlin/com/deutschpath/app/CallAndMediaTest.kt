@@ -10,6 +10,8 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsToggleable
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
@@ -138,6 +140,14 @@ class CallAndMediaTest {
         composeRule.onNodeWithText("Call Complete!").assertExists()
         assertEquals(listOf(1), calls.saved.map { it.userTurns })
         assertFalse(left)
+    }
+
+    @Test
+    fun `the hands-free switch says its name`() {
+        composeRule.setContent {
+            DeutschPathTheme { VoiceVideoCallRoute("KLARA", null, onBack = {}, viewModel = callViewModel()) }
+        }
+        composeRule.onNodeWithText("Hands-Free").assertIsToggleable().assertIsOff()
     }
 
     @Test

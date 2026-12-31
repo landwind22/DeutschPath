@@ -168,6 +168,8 @@ import kotlinx.coroutines.withContext
 /** Empties the chosen file first. Plain "w" can leave the end of a longer, older backup behind the new one. */
 private const val REPLACE_FILE = "wt"
 
+private fun count(number: Int, noun: String): String = if (number == 1) "1 $noun" else "$number ${noun}s"
+
 data class ProfileStatusEvent(
     val seq: Long,
     val message: String,
@@ -1074,9 +1076,9 @@ internal fun ProfileScreen(
         val progress = state.progress
         ConfirmDialog(
             title = "Replace my current progress?",
-            text = "In $fileName: ${backup.lessonsCompleted} completed lessons, ${backup.totalXp} XP " +
-                "and ${backup.srsCardCount} review cards.\n\n" +
-                "On this device now: ${progress.lessonsCompletedCount} completed lessons, ${progress.totalXp} XP " +
+            text = "In $fileName: ${count(backup.lessonsCompleted, "completed lesson")}, ${backup.totalXp} XP " +
+                "and ${count(backup.srsCardCount, "review card")}.\n\n" +
+                "On this device now: ${count(progress.lessonsCompletedCount, "completed lesson")}, ${progress.totalXp} XP " +
                 "and a ${progress.currentStreakDays}-day streak.\n\n" +
                 "The backup replaces all progress, call memories and settings on this device. You cannot undo this. " +
                 "To keep them, cancel and export a JSON backup first.",

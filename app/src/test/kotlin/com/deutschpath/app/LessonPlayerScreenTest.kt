@@ -6,16 +6,25 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
 import com.deutschpath.app.ui.lesson.LessonAnswer
 import com.deutschpath.app.ui.lesson.LessonFeedback
 import com.deutschpath.app.ui.lesson.LessonPlayerScreen
@@ -191,6 +200,48 @@ class LessonPlayerScreenTest {
         composeRule.onNodeWithContentDescription("Insert German character ö").performClick()
         composeRule.onNodeWithText("Check").performClick()
         assertEquals(listOf<LessonAnswer>(LessonAnswer.Text("mö")), submitted)
+    }
+
+    @Test
+    fun `the verdict fills the screen down to the edge and keeps its button above the gesture area`() {
+        val gestureArea = 63
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, gestureArea))
+            .build()
+        composeRule.setContent {
+            DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(insets)) {
+                DeutschPathTheme {
+                    LessonPlayerScreen(playing(coffee, missed), { _, _ -> }, {}, {}, {}, {}, {}, {})
+                }
+            }
+        }
+        val screenBottom = composeRule.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().boundsInRoot.bottom
+        val sheet = composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle)).fetchSemanticsNode().boundsInRoot
+        val button = composeRule.onNodeWithText("Continue").fetchSemanticsNode().boundsInRoot
+        assertEquals(screenBottom, sheet.bottom, 1f)
+        assertTrue(button.bottom <= screenBottom - gestureArea)
+    }
+
+    @Test
+    fun `the answers stay where they are when the verdict shows`() {
+        val spoiler = coffee.copy(germanAudioText = "einen Kaffee")
+        show(playing(spoiler))
+        val before = composeRule.onNodeWithText("ein Kaffee").fetchSemanticsNode().boundsInRoot
+        state = playing(spoiler, missed)
+        composeRule.waitForIdle()
+        assertEquals(before, composeRule.onNodeWithText("ein Kaffee").fetchSemanticsNode().boundsInRoot)
+    }
+
+    @Test
+    @Config(qualifiers = "w914dp-h380dp-land")
+    fun `Check stays on the screen of a phone held sideways`() {
+        val build = Exercise.SentenceBuild(
+            "b", "l1", "Build: 'Excuse me, thank you very much!'", "", englishPrompt = "Excuse me, thank you very much!",
+            targetGermanTokens = listOf("Entschuldigung,", "vielen", "Dank!"), distractorTokens = listOf("Hallo", "Morgen"),
+        )
+        show(playing(build))
+        val screenBottom = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.bottom
+        assertTrue(composeRule.onNodeWithText("Check").fetchSemanticsNode().let { it.positionInRoot.y + it.size.height } <= screenBottom)
     }
 
     @Test

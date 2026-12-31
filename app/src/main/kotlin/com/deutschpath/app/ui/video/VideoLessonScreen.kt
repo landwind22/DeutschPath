@@ -78,7 +78,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.ui.compose.ContentFrame
 import com.deutschpath.app.ui.common.ErrorBar
 import com.deutschpath.app.ui.common.ContentNotFound
@@ -233,8 +235,14 @@ fun VideoLessonRoute(
     var lastNarratedCueIdx by remember { mutableIntStateOf(-1) }
     var playerError by remember { mutableStateOf<String?>(null) }
 
-    val exoPlayer = remember(context) {
-        ExoPlayer.Builder(context)
+    // Some phones fail on a clip in their hardware decoder. Android's own software decoder can still play it.
+    var softwareDecoding by rememberSaveable { mutableStateOf(false) }
+    var playsAfterSwitch by remember { mutableStateOf(false) }
+    val exoPlayer = remember(context, softwareDecoding) {
+        val renderers = DefaultRenderersFactory(context)
+            .setEnableDecoderFallback(true)
+            .setMediaCodecSelector(if (softwareDecoding) MediaCodecSelector.PREFER_SOFTWARE else MediaCodecSelector.DEFAULT)
+        ExoPlayer.Builder(context, renderers)
             // Movie content ducks under the spoken narration. Speech content would pause for it.
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -268,8 +276,14 @@ fun VideoLessonRoute(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                playerError = "Offline clip could not play (${error.errorCodeName}). Subtitles and audio cues still work."
                 isPlaying = false
+                if (error.errorCode in DecoderErrors && !softwareDecoding) {
+                    playsAfterSwitch = exoPlayer.playWhenReady
+                    softwareDecoding = true
+                } else {
+                    Log.w("DeutschPath", "Video could not play: ${error.errorCodeName}", error)
+                    playerError = "This clip could not play on your phone. Tap a line below to hear it."
+                }
             }
         }
         exoPlayer.addListener(listener)
@@ -292,7 +306,7 @@ fun VideoLessonRoute(
         }
     }
 
-    LaunchedEffect(video?.assetVideoFile) {
+    LaunchedEffect(video?.assetVideoFile, exoPlayer) {
         val currentVideo = video ?: return@LaunchedEffect
         durationMs = (currentVideo.durationSeconds * 1000L).coerceAtLeast(1_000L)
         playerError = null
@@ -300,6 +314,8 @@ fun VideoLessonRoute(
         val uri = "asset:///videos/${currentVideo.assetVideoFile}"
         exoPlayer.setMediaItem(MediaItem.fromUri(uri))
         exoPlayer.setPlaybackSpeed(playbackSpeed)
+        exoPlayer.playWhenReady = playsAfterSwitch
+        playsAfterSwitch = false
         exoPlayer.prepare()
         if (positionMs > 0L) {
             exoPlayer.seekTo(positionMs)
@@ -725,6 +741,9 @@ fun VideoLessonScreen(
         }
     }
 }
+
+private val DecoderErrors =
+    PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED
 
 private fun formatMs(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)

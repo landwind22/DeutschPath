@@ -749,29 +749,24 @@ private fun RoadmapColumn(
                                 modifier = Modifier.padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
+                                Column {
                                     Text(
                                         text = "Live Video & Coach Calls",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.weight(1f),
                                     )
                                     val freezeLabel = when {
-                                        state.progress.streakFreezeProtected -> "Freeze Shielding"
-                                        state.progress.streakFreezeAvailable -> "Freeze Ready"
-                                        else -> "Freeze ${state.progress.streakFreezeRechargeDays}/${StreakCalculator.FREEZE_RECHARGE_ACTIVE_DAYS}d"
+                                        state.progress.streakFreezeProtected -> "streak freeze in use"
+                                        state.progress.streakFreezeAvailable -> "streak freeze ready"
+                                        else -> "streak freeze ${state.progress.streakFreezeRechargeDays} of ${StreakCalculator.FREEZE_RECHARGE_ACTIVE_DAYS} days"
                                     }
                                     Text(
-                                        text = "${state.progress.callStreakDays}d call streak · $freezeLabel",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        text = "${state.progress.callStreakDays}-day call streak · $freezeLabel",
+                                        style = MaterialTheme.typography.labelMedium,
                                     )
                                 }
                                 Text(
-                                    text = "Klara starts audio-only (blur to peek). Bruno coaches with German text + hints.",
+                                    text = "Klara lets you listen first and hides the text until you tap it. Bruno shows the German and gives hints.",
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                                 Row(
@@ -1134,12 +1129,13 @@ private fun DailyQuestsCard(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Text(
                                 text = quest.title,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f),
                             )
                             Text(
                                 text = "${quest.current.coerceAtMost(quest.target)}/${quest.target}",

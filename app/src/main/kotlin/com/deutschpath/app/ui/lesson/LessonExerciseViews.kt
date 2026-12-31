@@ -108,7 +108,7 @@ internal class ExerciseDraft(
     }
 }
 
-/** Most of these clips read the correct option aloud, so they wait until the answer is checked. */
+/** Most of these clips read the correct option aloud. They play from the feedback sheet instead. */
 private val Exercise.MultipleChoice.audioGivesAnswerAway: Boolean
     get() = germanAudioText.orEmpty().contains(options[correctIndex].trim('.', '!', '?', ' '), ignoreCase = true)
 
@@ -134,7 +134,7 @@ internal fun ExerciseView(
 ) {
     when (exercise) {
         is Exercise.MultipleChoice -> {
-            exercise.germanAudioText?.takeIf { revealed || !exercise.audioGivesAnswerAway }?.let { audio ->
+            exercise.germanAudioText?.takeUnless { exercise.audioGivesAnswerAway }?.let { audio ->
                 AudioControlsRow(
                     onPlayNormal = { onSpeak(audio, defaultSpeed) },
                     onPlaySlow = { onSpeak(audio, TtsSpeed.SLOW) },

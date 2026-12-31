@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -79,6 +80,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -1041,19 +1043,19 @@ fun VoiceVideoCallScreen(
                             )
                         }
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text("Hands-Free", style = MaterialTheme.typography.labelMedium)
-                            Switch(
-                                checked = state.handsFreeEnabled,
-                                onCheckedChange = { enabled ->
+                            modifier = Modifier
+                                .toggleable(value = state.handsFreeEnabled, role = Role.Switch) { enabled ->
                                     if (enabled && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                                         micLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                     }
                                     onSetHandsFree(enabled)
-                                },
-                            )
+                                }
+                                .defaultMinSize(minHeight = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("Hands-Free", style = MaterialTheme.typography.labelMedium)
+                            Switch(checked = state.handsFreeEnabled, onCheckedChange = null)
                         }
                     }
                 }

@@ -18,15 +18,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -56,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -84,6 +89,9 @@ private val ContentMaxWidth = 640.dp
 
 /** Below this height a pinned bar leaves no room for the exercise, so the whole screen scrolls instead. */
 private val ShortScreenHeight = 400.dp
+
+/** The Check button alone is low, so it stays pinned on a phone held sideways. With the keyboard open it scrolls. */
+private val PinnedCheckHeight = 280.dp
 
 @Composable
 fun LessonPlayerRoute(
@@ -151,8 +159,7 @@ fun LessonPlayerScreen(
     Surface(
         modifier = Modifier
             .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
             .imePadding(),
         color = MaterialTheme.colorScheme.background,
     ) {
@@ -242,6 +249,8 @@ private fun ExercisePlayer(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val shortScreen = maxHeight < ShortScreenHeight
+        val pinsActions = !shortScreen ||
+            (!frame.revealed && maxHeight >= PinnedCheckHeight * LocalDensity.current.fontScale)
         val sheetMaxHeight = maxHeight * 0.6f
         val screenScroll = rememberScrollState()
         LaunchedEffect(session.step, frame.revealed, shortScreen) {
@@ -296,10 +305,10 @@ private fun ExercisePlayer(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     ExerciseContent(shown, state, mic, onSpeak, onSubmit)
-                    if (shortScreen && shown.step == session.step) actions()
+                    if (!pinsActions && shown.step == session.step) actions()
                 }
             }
-            if (!shortScreen) actions()
+            if (pinsActions) actions()
         }
     }
 }
@@ -455,6 +464,7 @@ private fun LessonActions(
     }
     Column(
         modifier = Modifier
+            .navigationBarsPadding()
             .widthIn(max = ContentMaxWidth)
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 12.dp),

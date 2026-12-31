@@ -4,11 +4,14 @@ import android.app.UiModeManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.deutschpath.app.navigation.DeutschPathApp
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
@@ -28,9 +31,12 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val preferences = preferencesRepository.observePreferences()
+        var hasPage = false
+        keepLaunchScreenUntil { hasPage }
         setContent {
-            // The window background shows until the saved theme is known, so the first frame is never the wrong one.
+            // Nothing is drawn until the saved theme is known, so the first frame is never the wrong one.
             val prefs = preferences.collectAsStateWithLifecycle(initialValue = null).value ?: return@setContent
+            SideEffect { hasPage = true }
             val dark = prefs.themeMode.isDark()
             LaunchedEffect(dark) {
                 val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
@@ -45,6 +51,19 @@ class MainActivity : ComponentActivity() {
                 DeutschPathApp()
             }
         }
+    }
+
+    /** Android takes its launch screen away at the first frame, even when that frame is still empty. */
+    private fun keepLaunchScreenUntil(isReady: () -> Boolean) {
+        val content = findViewById<View>(android.R.id.content)
+        content.viewTreeObserver.addOnPreDrawListener(
+            object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    if (isReady()) content.viewTreeObserver.removeOnPreDrawListener(this)
+                    return isReady()
+                }
+            },
+        )
     }
 
     /** Android draws the launch screen before the app runs, so it has to know the chosen theme in advance. */
