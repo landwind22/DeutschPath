@@ -43,7 +43,15 @@ sealed interface Exercise {
         val acceptedAnswers: List<String> = emptyList(),
         val wordHints: List<String> = emptyList(),
         val translation: String,
-    ) : Exercise
+    ) : Exercise {
+        /** Every accepted answer in the form that [GermanText.fold] gives the learner's input. */
+        val acceptedForms: Set<String>
+            get() = (acceptedAnswers + blankAnswer).map { GermanText.fold(it) }.toSet()
+
+        /** True when the hints contain the answer, so they work as choices to tap. Otherwise they only point to it. */
+        val hintsAreChoices: Boolean
+            get() = acceptedForms.let { forms -> wordHints.any { GermanText.fold(it) in forms } }
+    }
 
     @Serializable
     @SerialName("word_match")

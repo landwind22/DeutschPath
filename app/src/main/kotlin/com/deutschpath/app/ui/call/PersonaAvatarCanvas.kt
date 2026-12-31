@@ -11,7 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.deutschpath.core.model.AvatarMood
 import com.deutschpath.core.model.CallPersona
+import com.deutschpath.core.ui.theme.LocalReduceMotion
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -41,8 +42,9 @@ fun PersonaAvatarCanvas(
     size: Dp = 188.dp,
 ) {
     val activeHalo = isSpeaking || mood == AvatarMood.LISTENING
+    val reduceMotion = LocalReduceMotion.current
     val infinite = rememberInfiniteTransition(label = "persona_idle")
-    val swayPhase by infinite.animateFloat(
+    val swayPhase = infinite.animateFloat(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -51,7 +53,7 @@ fun PersonaAvatarCanvas(
         ),
         label = "sway",
     )
-    val blinkCycle by infinite.animateFloat(
+    val blinkCycle = infinite.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -60,9 +62,9 @@ fun PersonaAvatarCanvas(
         ),
         label = "blink",
     )
-    val activeWave = if (activeHalo) {
+    val activeWave: Pair<State<Float>, State<Float>>? = if (activeHalo) {
         val activeTransition = rememberInfiniteTransition(label = "persona_active")
-        val speakWave by activeTransition.animateFloat(
+        val speakWave = activeTransition.animateFloat(
             initialValue = 0.15f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -71,7 +73,7 @@ fun PersonaAvatarCanvas(
             ),
             label = "speak_wave",
         )
-        val pulseRing by activeTransition.animateFloat(
+        val pulseRing = activeTransition.animateFloat(
             initialValue = 0.88f,
             targetValue = 1.06f,
             animationSpec = infiniteRepeatable(
@@ -82,23 +84,20 @@ fun PersonaAvatarCanvas(
         )
         speakWave to pulseRing
     } else {
-        0.15f to 1f
+        null
     }
 
-    val mouthTarget = when {
-        isSpeaking -> activeWave.first
+    val restingMouthTarget = when {
         mood == AvatarMood.LISTENING -> (rmsLevel * 0.65f).coerceIn(0f, 0.55f)
         mood == AvatarMood.AMUSED -> 0.25f
         mood == AvatarMood.ENCOURAGING -> 0.35f
         else -> 0.08f
     }
-    val mouthOpen by animateFloatAsState(
-        targetValue = mouthTarget,
+    val restingMouth = animateFloatAsState(
+        targetValue = restingMouthTarget,
         animationSpec = tween(durationMillis = 90),
         label = "mouth_open",
     )
-    val isBlinking = blinkCycle > 0.94f && mood != AvatarMood.SPEAKING
-    val headShiftY = sin(swayPhase) * 3.5f
 
     val moodLabel = when (mood) {
         AvatarMood.IDLE -> "calm"
@@ -116,6 +115,11 @@ fun PersonaAvatarCanvas(
                 contentDescription = "${persona.displayName}, $moodLabel"
             },
     ) {
+        val mouthOpen = if (isSpeaking && activeWave != null) activeWave.first.value else restingMouth.value
+        // With animations off the transition rests on its end value, which would hold the eyes shut.
+        val isBlinking = !reduceMotion && blinkCycle.value > 0.94f && mood != AvatarMood.SPEAKING
+        val headShiftY = sin(swayPhase.value) * 3.5f
+
         val w = this.size.width
         val h = this.size.height
         val cx = w / 2f
@@ -128,8 +132,8 @@ fun PersonaAvatarCanvas(
             Triple(Color(0xFF22A06B), Color(0xFF1E3A2F), Color(0xFF11231C))
         }
 
-        if (activeHalo) {
-            val haloScale = activeWave.second + (rmsLevel * 0.14f)
+        if (activeWave != null) {
+            val haloScale = activeWave.second.value + (rmsLevel * 0.14f)
             drawCircle(
                 color = haloColor.copy(alpha = 0.22f),
                 radius = radius * 1.15f * haloScale,

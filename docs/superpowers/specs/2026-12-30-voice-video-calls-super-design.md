@@ -33,4 +33,4 @@ Bring the expressive live-call, guided coaching, blind-listening, cross-session 
 ## Persistence & Compatibility
 - Room schema **v2 → v3** (`MIGRATION_2_3`): adds `call_sessions` (index `epochDay`) and `learner_memory_facts` (unique index `factKey`), verified line-by-line against exported `schemas/.../3.json`.
 - Backup schema **v3** (`CURRENT_SCHEMA_VERSION = 3`): adds `callSessions` and `learnerMemoryFacts` with full backward compatibility for v1 & v2 JSON imports and strict sanitization/clamping.
-- Every audio/STT screen (`VoiceVideoCall`, `RadioEpisode`, `RoleplaySession`) enforces `androidx.lifecycle.compose.LocalLifecycleOwner` `ON_PAUSE` + `onDispose` + `onCleared()` cleanup.
+- Every audio/STT screen (`VoiceVideoCall`, `RadioEpisode`, `RoleplaySession`) stops its audio on `ON_PAUSE` only. The speech engines are shared, and Navigation 3 disposes the old screen about 700 ms after the next one starts, so a stop in `onDispose` or `onCleared()` would cut off the next screen.

@@ -1,0 +1,61 @@
+name: Android toolchain
+description: JDK 17 and 21, Android NDK r27+, Rust with the four Android targets, and Gradle
+
+runs:
+  using: composite
+  steps:
+    - name: Set up JDK 17 for JVM toolchain modules
+      uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+      with:
+        distribution: temurin
+        java-version: '17'
+
+    - name: Set up JDK 21 for Android build
+      uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+      with:
+        distribution: temurin
+        java-version: '21'
+
+    - name: Accept Android SDK licenses
+      shell: bash
+      run: |
+        set +o pipefail
+        sdk_mgr="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+        test -x "$sdk_mgr"
+        yes | "$sdk_mgr" --licenses > /dev/null
+        test "${PIPESTATUS[1]}" -eq 0
+
+    - name: Ensure Android NDK r27+ is installed
+      shell: bash
+      run: |
+        found_ndk=""
+        if [[ -d "$ANDROID_HOME/ndk" ]]; then
+          while IFS= read -r entry; do
+            [[ -d "$entry/toolchains/llvm/prebuilt/linux-x86_64/bin" ]] || continue
+            rev=""
+            if [[ -f "$entry/source.properties" ]]; then
+              rev="$(sed -n 's/^Pkg\.Revision[[:space:]]*=[[:space:]]*//p' "$entry/source.properties" | head -n 1 | tr -d '[:space:]')"
+            fi
+            if [[ -z "$rev" ]]; then
+              rev="$(basename "$entry")"
+            fi
+            major="${rev%%.*}"
+            if [[ "$major" =~ ^[0-9]+$ && "$major" -ge 27 ]]; then
+              found_ndk="$entry"
+            fi
+          done < <(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V)
+        fi
+        if [[ -z "$found_ndk" ]]; then
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006"
+          found_ndk="$ANDROID_HOME/ndk/27.1.12297006"
+        fi
+        echo "ANDROID_NDK_HOME=$found_ndk" >> "$GITHUB_ENV"
+
+    - name: Set up Rust toolchain for Android targets
+      uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      with:
+        targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
+        components: clippy
+
+    - name: Set up Gradle
+      uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4

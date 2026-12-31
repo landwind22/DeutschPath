@@ -1,5 +1,6 @@
 package com.deutschpath.app.ui.radio
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -37,7 +39,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,7 +48,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,6 +55,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -65,6 +67,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.deutschpath.app.ui.call.BlindGermanCaption
+import com.deutschpath.app.ui.common.ContentNotFound
+import com.deutschpath.app.ui.common.QuizOptions
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
@@ -73,7 +77,6 @@ import com.deutschpath.core.model.RadioEpisode
 import com.deutschpath.core.model.TtsEvent
 import com.deutschpath.core.model.TtsSpeed
 import com.deutschpath.core.ui.components.ExpressiveProgressBar
-import com.deutschpath.core.ui.theme.LocalDeutschPathColors
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import javax.inject.Inject
@@ -84,12 +87,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class RadioEpisodeUiState(
     val episode: RadioEpisode? = null,
+    val isMissing: Boolean = false,
     val isCompleted: Boolean = false,
     val activeLineIndex: Int = 0,
     val isAutoPlaying: Boolean = false,
@@ -152,8 +157,11 @@ class RadioEpisodeViewModel @Inject constructor(
                 progressRepository.observeCompletedRadioIds(),
             ) { ep, doneIds ->
                 ep to (episodeId in doneIds)
+            }.catch { e ->
+                Log.w("DeutschPath", "Radio episode $episodeId failed to load", e)
+                _uiState.update { it.copy(isMissing = it.episode == null) }
             }.collect { (ep, done) ->
-                _uiState.update { it.copy(episode = ep, isCompleted = done) }
+                _uiState.update { it.copy(episode = ep, isMissing = ep == null, isCompleted = done) }
             }
         }
     }
@@ -244,10 +252,6 @@ class RadioEpisodeViewModel @Inject constructor(
         ttsEngine.stop()
     }
 
-    override fun onCleared() {
-        stopAudio()
-    }
-
     fun completeEpisode(onDone: () -> Unit) {
         val current = _uiState.value.episode ?: return
         val usedBlindListening = _uiState.value.hideGermanScript && listenedWhileHidden
@@ -290,10 +294,7 @@ fun RadioEpisodeRoute(
             if (event == Lifecycle.Event.ON_PAUSE) viewModel.stopAudio()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.stopAudio()
-        }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     RadioEpisodeScreen(
@@ -328,7 +329,6 @@ fun RadioEpisodeScreen(
     onTogglePeekLine: (Int) -> Unit = {},
 ) {
     val episode = state.episode
-    val semantic = LocalDeutschPathColors.current
     val pickedAnswers = rememberSaveable(
         episode?.id,
         saver = listSaver<SnapshotStateMap<Int, Int>, Int>(
@@ -342,13 +342,35 @@ fun RadioEpisodeScreen(
             },
         ),
     ) { mutableStateMapOf() }
+    val listState = rememberLazyListState()
+
+    // Follows the show only while the learner is near the active line. Scrolling away from it stops the following.
+    LaunchedEffect(state.activeLineIndex) {
+        val layout = listState.layoutInfo
+        val nearbyLines = layout.visibleItemsInfo.filter { item ->
+            (state.activeLineIndex - 1..state.activeLineIndex + 1).any { item.key == lineKey(it) }
+        }
+        if (listState.isScrollInProgress || nearbyLines.isEmpty()) return@LaunchedEffect
+        val activeLine = nearbyLines.firstOrNull { it.key == lineKey(state.activeLineIndex) }
+        val isFullyVisible = activeLine != null &&
+            activeLine.offset >= layout.viewportStartOffset &&
+            activeLine.offset + activeLine.size <= layout.viewportEndOffset
+        if (!isFullyVisible) {
+            val itemsAboveLines = if (state.audioError == null) 1 else 2
+            listState.animateScrollToItem(itemsAboveLines + state.activeLineIndex)
+        }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Column {
-                        Text(episode?.titleGerman ?: "DeutschRadio", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            episode?.titleGerman ?: "DeutschRadio",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.semantics { heading() },
+                        )
                         episode?.let {
                             Text(
                                 "Host: ${it.hostName} · ${it.cefrLevel.code}",
@@ -381,6 +403,10 @@ fun RadioEpisodeScreen(
         },
         modifier = modifier,
     ) { padding ->
+        if (state.isMissing) {
+            ContentNotFound("This episode could not be opened.", onBack = onBack, modifier = Modifier.padding(padding))
+            return@Scaffold
+        }
         if (episode == null) {
             Box(
                 modifier = Modifier
@@ -397,6 +423,7 @@ fun RadioEpisodeScreen(
         val progress = ((state.activeLineIndex + 1).toFloat() / totalLines).coerceIn(0f, 1f)
 
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
@@ -496,7 +523,7 @@ fun RadioEpisodeScreen(
                 }
             }
 
-            itemsIndexed(episode.lines, key = { idx, _ -> "line_$idx" }) { idx, line ->
+            itemsIndexed(episode.lines, key = { idx, _ -> lineKey(idx) }) { idx, line ->
                 val isActive = idx == state.activeLineIndex
                 Surface(
                     shape = MaterialTheme.shapes.large,
@@ -563,7 +590,11 @@ fun RadioEpisodeScreen(
 
             if (episode.checkpoints.isNotEmpty()) {
                 item {
-                    Text("Listening Check", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "Listening Check",
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.semantics { heading() },
+                    )
                 }
                 episode.checkpoints.forEachIndexed { qIdx, q ->
                     item(key = "radio_q_$qIdx") {
@@ -578,28 +609,14 @@ fun RadioEpisodeScreen(
                         ) {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(q.question, style = MaterialTheme.typography.titleSmall)
-                                optionOrder.forEach { optIdx ->
-                                    val opt = q.options[optIdx]
-                                    val isSelected = pickedAnswers[qIdx] == optIdx
-                                    OutlinedButton(
-                                        onClick = { pickedAnswers[qIdx] = optIdx },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp),
-                                    ) {
-                                        Text(
-                                            text = opt,
-                                            color = when {
-                                                isSelected && optIdx == q.correctIndex -> semantic.success
-                                                isSelected -> MaterialTheme.colorScheme.error
-                                                else -> MaterialTheme.colorScheme.onSurface
-                                            },
-                                        )
-                                    }
-                                }
-                                if (pickedAnswers[qIdx] != null) {
-                                    Text(q.explanation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
+                                QuizOptions(
+                                    options = q.options,
+                                    correctIndex = q.correctIndex,
+                                    explanation = q.explanation,
+                                    pickedIndex = pickedAnswers[qIdx],
+                                    onPick = { pickedAnswers[qIdx] = it },
+                                    order = optionOrder,
+                                )
                             }
                         }
                     }
@@ -627,3 +644,5 @@ fun RadioEpisodeScreen(
         }
     }
 }
+
+private fun lineKey(index: Int): String = "line_$index"

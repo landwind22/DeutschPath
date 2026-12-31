@@ -45,8 +45,9 @@ Schema snapshots are exported under `core/data/schemas/com.deutschpath.core.data
 - **Curriculum & media tables**: `sections`, `units` (with optional `radioId`, `videoId`, `roleplayId`), `lessons`, `exercises` (polymorphic `Exercise` sealed interface JSON), `vocabulary` (`der`/`die`/`das` enum, plural, IPA, example sentence), `grammar_guides`, `stories`, `radio_episodes`, `video_lessons`.
 - **Progress, SRS & call memory tables**: `lesson_completions`, `story_completions`, `radio_completions`, `video_completions`, `quest_claims`, `daily_activity`, `achievements`, `user_stats` (including `matchBlitzBestScore`, `streakFreezeAvailable`, `streakFreezeUsedEpochDaysCsv`), `srs_cards` (unique index on `vocabId`, query index on `nextReviewEpochDay`), `call_sessions`, `learner_memory_facts`.
 - **Modular packs**: `content_packs` tracks pack version, validated asset file name (`^[a-z0-9_]+\.json$`), SHA-256 checksum, `installState`, and `progressPercent`. A corrected pack gets a higher `version` in its JSON file and in `DatabaseSeeder.CATALOG`, and an installed pack is then replaced at the next start. Review cards take over the corrected text and keep their schedule. A rating therefore writes only the schedule, and restoring a backup refreshes the text again. An upgrade that failed is tried again.
-- **Preferences**: `DataStore<Preferences>` (`themeMode`, `useDynamicColor`, `dailyXpGoal`, `dailyReminderEnabled`, `dailyReminderHour`, `heartsEnabled`, `defaultTtsSpeed`, `aiEnginePreference`, `sttEnginePreference`, `hapticsEnabled`, `streakFreezeAvailable`, `streakFreezeUsedEpochDays`).
-- **Backup & security**: Versioned `DeutschPathBackup` (`schemaVersion = 2`, backward-compatible with v1 imports) serialized to JSON via Storage Access Framework offloaded to `Dispatchers.IO` with bounded streaming reads, `BackupSanitizer` (5 MB DoS cap, field clamping, finite ease-factor bounds, pack ID allowlist), and transactional Room restore. Room uses `JournalMode.TRUNCATE` so `deutschpath.db` is a single self-contained file compatible with Android Auto Backup (`data_extraction_rules.xml`, `backup_rules.xml`). The app declares zero `INTERNET` permission in its manifest (ML Kit transitively merges `INTERNET` for its optional transport service), and `network_security_config.xml` disallows cleartext traffic.
+- **Preferences**: `DataStore<Preferences>` (`themeMode`, `useDynamicColor`, `dailyXpGoal`, `dailyReminderEnabled`, `dailyReminderHour`, `heartsEnabled`, `defaultTtsSpeed`, `aiEnginePreference`, `sttEnginePreference`, `hapticsEnabled`, `soundEffectsEnabled`, `streakFreezeAvailable`, `streakFreezeUsedEpochDays`).
+- **Permissions**: `RECORD_AUDIO` for speaking drills, calls and roleplay, and `POST_NOTIFICATIONS` for the daily reminder. Each is asked for when the learner first uses the feature, and every speaking task can be skipped or typed. `INTERNET` is removed ([ADR 0002](adr/0002-remove-internet-permission.md)).
+- **Backup & security**: Versioned `DeutschPathBackup` (`schemaVersion = 3`, backward-compatible with v1 and v2 imports) serialized to JSON via Storage Access Framework offloaded to `Dispatchers.IO` with bounded streaming reads, `BackupSanitizer` (5 MB DoS cap, at most 32 levels of nesting, field clamping, finite ease-factor bounds, pack ID allowlist), and transactional Room restore. Room uses `JournalMode.TRUNCATE` so `deutschpath.db` is a single self-contained file compatible with Android Auto Backup (`data_extraction_rules.xml`, `backup_rules.xml`). The app has no `INTERNET` permission: the manifest removes the one that ML Kit merges in, together with its usage-upload service ([ADR 0002](adr/0002-remove-internet-permission.md)). `network_security_config.xml` also disallows cleartext traffic.
 
 ---
 
@@ -54,17 +55,32 @@ Schema snapshots are exported under `core/data/schemas/com.deutschpath.core.data
 
 Routes are `@Serializable sealed interface AppRoute : NavKey` rendered with `NavDisplay` + `rememberNavBackStack` + `rememberViewModelStoreNavEntryDecorator` + predictive back (`android:enableOnBackInvokedCallback="true"`).
 
+Rules that every screen follows:
+- **One back stack**: Back goes from a tab to Path and then leaves the app. `DeutschPathNavDisplay` keeps the other tabs decorated, so each tab keeps its scroll, search and filters.
+- **One screen per tap**: `pushFrom` opens a screen only while its source is on top, so a double tap cannot open it twice.
+- **Audio stops on `ON_PAUSE` only**: the speech engines are shared, and Navigation 3 disposes the old screen about 700 ms after the next one starts. A stop in `onDispose` or `onCleared()` would silence the next screen.
+- **Nothing fails silently**: a failed load offers a retry, a failed save can be repeated, and missing content offers a way back. A denied microphone offers the system settings.
+- **Start and system bars**: the launch screen stays until the saved theme is loaded and the first page is composed, so no empty page shows. Pages draw edge to edge. A tab page leaves the inset on the side of the navigation bar or rail to that bar, and the lesson's verdict sheet fills the area behind the gesture bar.
+
 Top-level adaptive shell uses `NavigationSuiteScaffold` (bottom navigation bar on phone, rail on medium/foldable, drawer on expanded tablet):
-- **Path (`AppRoute.Path`)**: Visual staggered roadmap across CEFR sections (`A1` → `C1`), daily quests, streak freeze status, and adaptive two-pane layout at `maxWidth >= 700.dp`.
-- **Review (`AppRoute.Review`)**: SM-2 flip-card review queue + searchable offline German dictionary with gender filters and one-tap SRS addition.
+- **Path (`AppRoute.Path`)**: Visual staggered roadmap across CEFR sections (`A1` → `C1`), daily quests, streak freeze status, and adaptive two-pane layout at `maxWidth >= 700.dp`. It opens at the current unit. `PathUiState.currentLesson` is the single source for the Continue button, the START bubble and the jump button. `LearningUnit.stepState` is the one lock rule for lessons, stories, radio, video and roleplay. Guidebooks are always open.
+- **Review (`AppRoute.Review`)**: SM-2 flip-card review queue with session progress + searchable offline German dictionary with gender filters and one-tap addition to the review deck. A card rated "Again" comes back at the end of the same session. The search finds `Küche` for `küche`, `kueche` and `kuche`.
 - **Practice (`AppRoute.Practice`)**: Speaking & Shadowing Lab, Klara & Bruno Voice/Video Calls, Reading Stories, Roleplay scenarios, DeutschRadio episodes, Video Lessons with interactive subtitles, 60s Match Blitz, Alphabet & Phonics Lab, and Mastery & Fluency Lab.
-- **Profile (`AppRoute.Profile`)**: CEFR readiness card, 14-day study analytics, call streaks and Klara/Bruno offline memory inspector, achievements, offline content pack installer, 6 GB RAM & AI Model Governor catalog (with SAF import + SHA-256 verification), daily reminder scheduling, settings, and JSON Export/Import.
+- **Profile (`AppRoute.Profile`)**: CEFR readiness card, 14-day study analytics, call streaks and Klara/Bruno offline memory inspector, achievements, offline content pack installer, 6 GB RAM & AI Model Governor catalog (with SAF import + SHA-256 verification), daily reminder scheduling, settings, and JSON Export/Import. Every action that deletes something asks first. The import dialog compares the backup with the progress on the device, and a file that is not a backup is refused before anything is replaced.
 
 Full-screen destinations (navigation chrome hidden):
-- `LessonPlayer(unitId, lessonId)`: 6 exercise types (`MultipleChoice`, `FillInTheBlank` + `GermanUmlautToolbar`, `WordMatch`, `SentenceBuild`, `ListeningComprehension`, `SpeakingDrill`) plus **Explain My Answer**.
+- `LessonPlayer(unitId, lessonId)`: 6 exercise types (`MultipleChoice`, `FillInTheBlank` + `GermanUmlautToolbar`, `WordMatch`, `SentenceBuild`, `ListeningComprehension`, `SpeakingDrill`) plus **Explain My Answer**. The loop lives in `LessonSession` (`:core:domain`):
+  - The learner picks an answer, can change it, and then taps **Check**. A sheet shows the verdict, the right answer and the reason, with a sound and a haptic for each.
+  - A missed exercise returns at the end until it is right. Accuracy counts first attempts only.
+  - Speaking allows three tries. Speaking and listening can be skipped without a penalty.
+  - Audio that contains the answer is offered only after the check.
+  - The session is saved in `SavedStateHandle`, so a lesson continues after process death. Leaving a started lesson asks first.
 - `UnitGuidebook(unitId)`: Learning objectives, paradigm charts, tappable TTS examples and vocabulary.
-- `StoryReader(storyId)`, `RoleplaySession(scenarioId)`, `RadioEpisode(episodeId)`, `VideoLesson(videoId)`, `MatchBlitz(unitId)`.
-- `VoiceVideoCall(personaName, topicId)`: Native 60fps Compose animated Klara & Bruno personas, blind-listening blur-to-reveal transcript, real-time voice interaction with corrections, offline learner memory facts, and call streaks.
+- `StoryReader(storyId)`: the story can be completed once every comprehension question is answered. The first pick is final and shows the right answer.
+- `RoleplaySession(scenarioId)`: after five learner turns it shows a summary and gives 15 XP once per opened session. The chat stays open.
+- `MatchBlitz(unitId)`: leaving mid-round keeps the score.
+- `RadioEpisode(episodeId)`, `VideoLesson(videoId)`. When a phone's hardware decoder fails on a clip, the video screen starts it again once with Android's software decoder. If that fails too, it says so, and every subtitle line can still be heard.
+- `VoiceVideoCall(personaName, topicId)`: Native 60fps Compose animated Klara & Bruno personas, blind-listening blur-to-reveal transcript, real-time voice interaction with corrections, offline learner memory facts, and call streaks. Ending a call or going back saves it. A call that Android ends while the app is in the background is not saved. Hands-Free listens again twice after silence and then pauses with a message. A turn that was sent just before the app was paused is still answered.
 - `AlphabetLab` & `MasteryLab`: Interactive German alphabet/phonics drills (`ä/ö/ü/ß`, `ich`/`ach`-Laut), idioms, gender signals, and 90-day fluency drills.
 
 ---
@@ -73,18 +89,27 @@ Full-screen destinations (navigation chrome hidden):
 
 - **TTS (`:core:speech`)**:
   1. `MlKitGenAiTtsAdapter` (`com.google.mlkit:genai-text-to-speech:1.0.0-alpha2`) when a German voice is `FeatureStatus.AVAILABLE` (with `AudioTrack.STATE_INITIALIZED` check before playback).
-  2. `AndroidSystemTtsAdapter` fallback locking `Locale.GERMANY`, preferring offline voices (`!isNetworkConnectionRequired`), adjustable speed (`0.7x / 1.0x / 1.15x`), and word range callbacks.
+  2. `AndroidSystemTtsAdapter` fallback locking `Locale.GERMANY`, preferring offline voices (`!isNetworkConnectionRequired`), adjustable speed (`0.7x / 1.0x / 1.15x`), and word range callbacks. When no German voice is installed the error reaches the screen, and the next tap tries a fresh engine.
+  3. Both paths hold transient audio focus (`SpeechAudioFocus`) so other apps lower their volume, and stop when a call or another player takes over.
 - **STT (`:core:speech`)**:
   1. `TinyAsrSttAdapter` (preferred when optional local `fr-de.tzf.gz` + `silero_vad.onnx` packs are imported via Profile; ~46 MB RAM, word timestamps, Silero VAD, unified shadowing capture). Backed by vendored Apache-2.0 `dkaraush/tinyasr` (`c2e03f26442ab2e4b9e14c3919a85eede2f86d84`, zero crates.io deps) compiled as a Rust `staticlib` (`tinyasr_static`) + C JNI glue (`tinyasr_jni.c`) into `libtinyasr_jni.so` across all 4 ABIs (`arm64-v8a`, `armeabi-v7a` with `HWCAP_NEON` runtime guard, `x86_64`, `x86`). Version-scripted to export strictly `JNI_OnLoad` + the 8 `TinyAsrJniBridge_*` symbols, linked with 16 KB ELF alignment, strict UTF-16→UTF-8 JNI string decoding, `nativeVersion() == 10` handshake in `ensureLoaded()`, bounded gzip decompression (`copyBounded`), and stale `tinyasr_*.bin` startup cleanup.
   2. `MlKitGenAiSttAdapter` (`com.google.mlkit:genai-speech-recognition:1.0.0-beta1`) probing `MODE_ADVANCED` → `MODE_BASIC` for `Locale.GERMANY`.
-  3. `AndroidOfflineSttAdapter` fallback dispatched on `Dispatchers.Main` with `EXTRA_PREFER_OFFLINE = true`.
+  3. `AndroidOfflineSttAdapter` fallback dispatched on `Dispatchers.Main`. It uses the on-device recognizer on API 31+ and otherwise the default one with `EXTRA_PREFER_OFFLINE = true`.
+  4. `finishListening()` ends a take and delivers what was heard. `stopListening()` and `reset()` throw it away. When a TinyASR take is finished, the speech still waiting in the recorder is read first, up to 4 s. TinyASR also ends a take after 3.2 s without new words and frees its model after 120 s idle.
+- **Feedback sounds**: `FeedbackSoundPlayer` synthesises three short chimes in memory (correct, incorrect, lesson complete), so there are no audio assets. The **Sound Effects** setting turns them off.
 - **Shadowing Recorder & Scorer**: `LocalPcmAudioRecorder` records 16 kHz mono 16-bit PCM WAV to cache (accepting PCM ingested from TinyASR); `GermanPronunciationScorer` + `GermanTextNormalizer` align words with German phonetic keys for 0–100 feedback.
 
 ---
 
 ## 5. SM-2 Spaced Repetition & Progress Tracking
 
-`Sm2Scheduler` implements deterministic SM-2 (`AGAIN -> q=1`, `HARD -> q=3`, `GOOD -> q=4`, `EASY -> q=5`, intervals `1d -> 6d -> round(interval * easeFactor)`, ease floor `1.3`). Cards with `intervalDays >= 6` count as mastered in `CefrEstimator` (`Pre-A1` through `C1`). Daily offline reminders run via `StudyReminderWorker` (WorkManager) and reschedule on startup and timezone/time changes.
+`Sm2Scheduler` implements deterministic SM-2 (`AGAIN -> q=1`, `HARD -> q=3`, `GOOD -> q=4`, `EASY -> q=5`, intervals `1d -> 6d -> round(interval * easeFactor)`, ease floor `1.3`). `AGAIN` keeps the card due today, and a first `EASY` starts at 4 days. Repeated `AGAIN` ratings on a card that is being relearned count as one lapse and lower its ease once. Only a card that is remembered counts towards XP and the daily review quest. Cards with `intervalDays >= 21` count as mastered in `CefrEstimator` (`Pre-A1` through `C1`). [ADR 0001](adr/0001-keep-sm2-scheduling.md) explains why the app keeps SM-2.
+
+`CompleteLessonUseCase` feeds the queue: the words of a finished lesson are first due the next day, and the words missed in it are due today. Replaying a lesson gives 5 XP. The streak banner and the new achievements at the end compare with the moment the lesson was opened, because a speaking drill inside it already counts as activity.
+
+`EvaluateExerciseAnswerUseCase.gradeText` returns `CORRECT`, `TYPO` or `WRONG`. `ae`, `oe`, `ue` and `ss` count as correct spellings of `ä`, `ö`, `ü` and `ß`. A single slip in a consonant counts as a typo: the answer is accepted and the right spelling is shown. A slip in a vowel, an umlaut or the ending is wrong, because it changes the grammar.
+
+Daily offline reminders run via `StudyReminderWorker` (WorkManager) and reschedule on startup and timezone/time changes.
 
 ---
 
@@ -106,7 +131,7 @@ Totals verified by `ContentPackAndBackupTest`: **7 sections, 24 units, 72 lesson
 ## 7. Memory / Performance & On-Device Model Management (6 GB RAM)
 
 `ModelMemoryGovernor` enforces hard guardrails probed via `ActivityManager.MemoryInfo`:
-- **Budget cap**: `<= 2048 MB` peak RAM on `<= 6656 MB` devices (`1024 MB` on low-RAM / `<= 4.2 GB` devices), tightened 25% after recent `ApplicationExitInfo` low-memory/excessive-resource exits (API 30+).
+- **Budget cap**: `<= 2048 MB` peak RAM on `<= 6656 MB` devices (`1024 MB` on low-RAM / `<= 4.2 GB` devices), tightened 25% for 7 days after Android killed the app for memory while it was in use (`ApplicationExitInfo`, API 30+). Kills of the idle background app do not count.
 - **Headroom, single-model slot & eviction**: requires `availableRamMb >= estimatedPeakRamMb + 512 MB`; auto-unloads after `120s` idle and on `onTrimMemory(level >= 10)` (also unloads TinyASR).
 - **Guaranteed offline AI fallback chain**: ML Kit GenAI Prompt (Gemini Nano / AICore) → `LiteRtLocalModelAdapter` seam → `RuleBasedGermanTutor` (0 ms, 0 MB RAM).
 
@@ -127,6 +152,7 @@ Totals verified by `ContentPackAndBackupTest`: **7 sections, 24 units, 72 lesson
 | Signing | `DEUTSCHPATH_KEYSTORE_PASSWORD` / `deutschpath.keystorePassword` | unset | Keystore password |
 | Signing | `DEUTSCHPATH_KEY_ALIAS` / `deutschpath.keyAlias` | unset | Signing key alias |
 | Signing | `DEUTSCHPATH_KEY_PASSWORD` / `deutschpath.keyPassword` | unset | Private key password |
+| Release | `DEUTSCHPATH_VERSION_CODE` / `deutschpath.versionCode` | `1` | Play Store version code, higher for every upload |
 | Native | `ANDROID_HOME` / `ANDROID_SDK_ROOT` | `sdk.dir` in `local.properties` | Android SDK root |
 | Native | `ANDROID_NDK_HOME` / `ANDROID_NDK_ROOT` | Highest `r27+` under `$sdk_root/ndk/*` | Android NDK `r27+` (`< r27` rejected) |
 | Native | `JAVA_HOME` | `/usr/lib/jvm/java-21-openjdk-amd64` (`--host`) | JDK providing `include/jni.h` |
@@ -136,6 +162,7 @@ Totals verified by `ContentPackAndBackupTest`: **7 sections, 24 units, 72 lesson
 | Native | `CC` | `cc` | Host C compiler for `--host` JNI builds |
 | Tests | `-Ddeutschpath.runHostJniTest` | unset (skipped) | `true` enables `TinyAsrHostJniTest` |
 | Tests | `-Djava.library.path` | unset | Host `libtinyasr_jni.so` dir (`PathSensitivity.NAME_ONLY`) |
+| Tests | `robolectric.graphicsMode` | `NATIVE` (set in `app/build.gradle.kts`) | UI tests run with real text sizes and shapes. The simulated graphics lose taps inside shapes with unequal corners, such as the feedback sheet and the segmented buttons |
 
 - **Baseline Profile**: `app/src/main/baseline-prof.txt` + `androidx.profileinstaller` matching current DEX signatures including `TinyAsrJniBridge.ensureLoaded()` and `SpeechRecognizerEngineImpl.refreshAvailability()`.
 - **Core versions**: Compose BOM `2026.09.00`, Material 3 Expressive `1.5.0`, Navigation 3 `1.0.0`, Hilt `2.59.2`, Room `2.8.5`, DataStore `1.3.0`, WorkManager `2.12.0`, Kotlinx Serialization `1.10.0`.

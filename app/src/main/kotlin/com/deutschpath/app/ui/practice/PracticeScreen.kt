@@ -1,7 +1,6 @@
 package com.deutschpath.app.ui.practice
 
 import android.Manifest
-import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -48,7 +47,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -58,12 +56,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.deutschpath.core.domain.call.CallTopicCatalog
@@ -74,6 +75,7 @@ import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.SpeechRecognizerEngine
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
 import com.deutschpath.core.domain.repository.SrsRepository
+import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import com.deutschpath.core.domain.usecase.EvaluateSpeechAttemptUseCase
 import com.deutschpath.core.model.CallPersona
 import com.deutschpath.core.model.CefrLevel
@@ -88,7 +90,6 @@ import com.deutschpath.core.model.TtsState
 import com.deutschpath.core.model.VideoLesson
 import com.deutschpath.core.ui.components.AudioControlsRow
 import com.deutschpath.core.ui.components.LiveWaveformMeter
-import com.deutschpath.core.ui.components.PronunciationFeedbackCard
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import javax.inject.Inject
@@ -166,6 +167,7 @@ data class PracticeUiState(
     val pronunciationResult: PronunciationResult? = null,
     val callStreakDays: Int = 0,
     val totalCallsCompleted: Int = 0,
+    val defaultSpeed: TtsSpeed = TtsSpeed.NORMAL,
 )
 
 @HiltViewModel
@@ -178,6 +180,7 @@ class PracticeViewModel @Inject constructor(
     private val sttEngine: SpeechRecognizerEngine,
     private val shadowRecorder: LocalAudioShadowRecorder,
     private val evaluateSpeechAttempt: EvaluateSpeechAttemptUseCase,
+    preferencesRepository: UserPreferencesRepository,
 ) : ViewModel() {
 
     private val pronunciationFlow = MutableStateFlow<PronunciationResult?>(null)
@@ -270,6 +273,8 @@ class PracticeViewModel @Inject constructor(
             callStreakDays = partB.callStreakDays,
             totalCallsCompleted = partB.totalCallsCompleted,
         )
+    }.combine(preferencesRepository.observePreferences()) { state, prefs ->
+        state.copy(defaultSpeed = prefs.defaultTtsSpeed)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PracticeUiState())
 
     private data class ContentPartA(
@@ -305,24 +310,31 @@ class PracticeViewModel @Inject constructor(
 
     fun selectPhrase(phrase: ShadowPhrase) {
         if (currentPhrase.id == phrase.id) return
-        if (awaitingSttResult || uiState.value.sttState is SttState.Listening) {
-            awaitingSttResult = false
-            sttEngine.reset()
-        }
+        abandonListening()
         currentPhrase = phrase
         pronunciationFlow.value = null
     }
 
+    private fun abandonListening() {
+        if (awaitingSttResult || sttEngine.state.value is SttState.Listening) {
+            awaitingSttResult = false
+            sttEngine.reset()
+        }
+    }
+
     fun speak(text: String, speed: TtsSpeed) {
+        abandonListening()
+        shadowRecorder.stopRecording()
         ttsEngine.speak(text, speed)
     }
 
     fun toggleStt() {
-        if (uiState.value.sttState is SttState.Listening) {
-            awaitingSttResult = false
-            sttEngine.stopListening()
+        if (sttEngine.state.value is SttState.Listening) {
+            sttEngine.finishListening()
         } else {
+            ttsEngine.stop()
             shadowRecorder.stopRecording()
+            shadowRecorder.stopPlayback()
             awaitingSttResult = true
             sttEngine.startListening()
         }
@@ -332,13 +344,15 @@ class PracticeViewModel @Inject constructor(
         if (shadowRecorder.isRecording.value) {
             shadowRecorder.stopRecording()
         } else {
-            awaitingSttResult = false
-            sttEngine.stopListening()
+            abandonListening()
+            ttsEngine.stop()
+            shadowRecorder.stopPlayback()
             shadowRecorder.startRecording()
         }
     }
 
     fun playShadowRecording() {
+        abandonListening()
         shadowRecorder.playLastRecording()
     }
 
@@ -367,8 +381,10 @@ fun PracticeRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var micDeniedMessage by rememberSaveable { mutableStateOf<String?>(null) }
 
-    DisposableEffect(Unit) {
-        onDispose { viewModel.stopAll() }
+    // Not on dispose: that comes about 700 ms after the next screen, such as a call, has started to talk on the same engine.
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.stopAll() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (context.hasMicPermission()) micDeniedMessage = null
     }
 
     val micLauncher = rememberLauncherForActivityResult(
@@ -407,11 +423,7 @@ fun PracticeRoute(
         onSelectPhrase = viewModel::selectPhrase,
         onSpeak = viewModel::speak,
         onRequestSttToggle = {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.RECORD_AUDIO,
-            ) == PackageManager.PERMISSION_GRANTED
-            if (granted) {
+            if (context.hasMicPermission()) {
                 micDeniedMessage = null
                 viewModel.toggleStt()
             } else {
@@ -419,11 +431,7 @@ fun PracticeRoute(
             }
         },
         onRequestShadowToggle = {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.RECORD_AUDIO,
-            ) == PackageManager.PERMISSION_GRANTED
-            if (granted) {
+            if (context.hasMicPermission()) {
                 micDeniedMessage = null
                 viewModel.toggleShadowRecord()
             } else {
@@ -601,7 +609,7 @@ internal fun PracticeScreen(
 @Composable
 private fun PracticeHeader(activeAiBackend: String) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Practice Hub", style = MaterialTheme.typography.headlineMedium)
+        Text("Practice Hub", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
         Text(
             "Speaking lab, Match Blitz, videos, DeutschRadio, stories & offline AI ($activeAiBackend)",
             style = MaterialTheme.typography.bodySmall,
@@ -646,7 +654,12 @@ private fun LazyListScope.practiceInteractiveLabItems(
                 ) {
                     Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(30.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Match Blitz (60s)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Match Blitz (60s)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.semantics { heading() },
+                        )
                         Text(
                             "Race the clock matching German ↔ English pairs · Best: ${state.matchBlitzBestScore}",
                             style = MaterialTheme.typography.bodySmall,
@@ -676,8 +689,8 @@ private fun LazyListScope.practiceInteractiveLabItems(
     item(key = "alphabet_lab") {
         Surface(
             shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.tertiaryContainer,
-            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(
@@ -690,7 +703,12 @@ private fun LazyListScope.practiceInteractiveLabItems(
                 ) {
                     Icon(Icons.Rounded.Spellcheck, contentDescription = null, modifier = Modifier.size(30.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Alphabet & Phonics Lab (A1.1)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Alphabet & Phonics Lab (A1.1)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.semantics { heading() },
+                        )
                         Text(
                             "A–Z, ä/ö/ü/ß, Ich-Laut vs. Ach-Laut, 18-syllable test & 21 words",
                             style = MaterialTheme.typography.bodySmall,
@@ -726,7 +744,12 @@ private fun LazyListScope.practiceInteractiveLabItems(
                 ) {
                     Icon(Icons.Rounded.AutoStories, contentDescription = null, modifier = Modifier.size(30.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Mastery & Fluency Lab (B2–C1)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Mastery & Fluency Lab (B2–C1)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.semantics { heading() },
+                        )
                         Text(
                             "24 false friends, 24 idioms, 8 cheat sheets & 90-day speaking sprint",
                             style = MaterialTheme.typography.bodySmall,
@@ -759,10 +782,15 @@ private fun LazyListScope.practiceInteractiveLabItems(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                        Text("Mistakes & Weak-Words Lab", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Mistakes & Weak-Words Lab",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.semantics { heading() },
+                        )
                     }
                     Text(
-                        "Tap any tricky word from your SRS lapses to hear it again.",
+                        "Tap any tricky word you keep missing to hear it again.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -794,7 +822,7 @@ private fun LazyListScope.practiceInteractiveLabItems(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Speaking & Shadowing Lab", style = MaterialTheme.typography.titleLarge)
+                Text("Speaking & Shadowing Lab", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
                 Text(
                     "${shadowDrills.size} CEFR drills · TTS: ${state.activeTtsEngine} · STT: ${state.activeSttEngine}",
                     style = MaterialTheme.typography.labelSmall,
@@ -837,7 +865,7 @@ private fun LazyListScope.practiceInteractiveLabItems(
                 Text("${selectedPhrase.english} · Focus: ${selectedPhrase.focus}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
                 AudioControlsRow(
-                    onPlayNormal = { onSpeak(selectedPhrase.german, TtsSpeed.NORMAL) },
+                    onPlayNormal = { onSpeak(selectedPhrase.german, state.defaultSpeed) },
                     onPlaySlow = { onSpeak(selectedPhrase.german, TtsSpeed.SLOW) },
                     isPlaying = state.ttsSpeaking,
                 )
@@ -854,19 +882,9 @@ private fun LazyListScope.practiceInteractiveLabItems(
                 )
 
                 if (state.sttState is SttState.Error) {
-                    Text(
-                        (state.sttState as SttState.Error).message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                    SpeakingErrorText((state.sttState as SttState.Error).message)
                 }
-                micDeniedMessage?.let { msg ->
-                    Text(
-                        msg,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
+                micDeniedMessage?.let { MicDeniedNotice(it) }
 
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -905,7 +923,7 @@ private fun LazyListScope.practiceInteractiveLabItems(
                 }
 
                 state.pronunciationResult?.let { result ->
-                    PronunciationFeedbackCard(result = result)
+                    SpeakingScoreCard(result = result)
                 }
             }
         }
@@ -946,7 +964,7 @@ private fun LazyListScope.practiceMediaAndStoriesItems(
 ) {
     if (state.videoLessons.isNotEmpty()) {
         item(key = "video_header") {
-            Text("Video Lessons (${state.videoLessons.size})", style = MaterialTheme.typography.titleLarge)
+            Text("Video Lessons (${state.videoLessons.size})", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
         }
         item(key = "video_row") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -985,7 +1003,7 @@ private fun LazyListScope.practiceMediaAndStoriesItems(
 
     if (state.radioEpisodes.isNotEmpty()) {
         item(key = "radio_header") {
-            Text("DeutschRadio (${state.radioEpisodes.size})", style = MaterialTheme.typography.titleLarge)
+            Text("DeutschRadio (${state.radioEpisodes.size})", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
         }
         item(key = "radio_row") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1024,7 +1042,7 @@ private fun LazyListScope.practiceMediaAndStoriesItems(
 
     item(key = "roleplay_header") {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Interactive Roleplay Dialogues", style = MaterialTheme.typography.titleLarge)
+            Text("Interactive Roleplay Dialogues", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item(key = "scenario_all") {
                     FilterChip(
@@ -1069,7 +1087,7 @@ private fun LazyListScope.practiceMediaAndStoriesItems(
 
     item(key = "stories_header") {
         Spacer(Modifier.height(4.dp))
-        Text("Reading Stories", style = MaterialTheme.typography.titleLarge)
+        Text("Reading Stories", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
     }
     items(state.stories, key = { it.id }) { story ->
         val isCompleted = story.id in state.completedStoryIds
@@ -1113,30 +1131,32 @@ internal fun LiveCallsHubCard(
 
     Surface(
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(26.dp))
-                    Text("Live Voice & Video Calls", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(30.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "Live Voice & Video Calls",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(
+                        "$callStreakDays-day call streak · $totalCallsCompleted ${if (totalCallsCompleted == 1) "call" else "calls"}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
-                Text(
-                    "${callStreakDays}d · $totalCallsCompleted calls",
-                    style = MaterialTheme.typography.labelSmall,
-                )
             }
             Text(
-                "Klara (spontaneous video, audio-only blur) & Bruno (guided coach, German text + hints) remember facts locally.",
+                "Klara lets you listen first and hides the text until you tap it. Bruno shows the German and gives hints. What they remember stays on this phone.",
                 style = MaterialTheme.typography.bodySmall,
             )
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

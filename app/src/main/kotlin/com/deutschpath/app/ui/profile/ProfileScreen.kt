@@ -10,15 +10,12 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -38,6 +35,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -55,6 +56,10 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -64,6 +69,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,6 +82,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -89,6 +96,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.app.ui.common.STORAGE_HINT
+import com.deutschpath.app.ui.common.openNotificationSettings
 import com.deutschpath.core.data.packs.DatabaseSeeder
 import com.deutschpath.core.domain.progress.LearningAnalyticsCalculator
 import com.deutschpath.core.domain.progress.StreakCalculator
@@ -109,6 +118,7 @@ import com.deutschpath.core.domain.usecase.ImportBackupUseCase
 import com.deutschpath.core.model.Achievement
 import com.deutschpath.core.model.AiEnginePreference
 import com.deutschpath.core.model.AiModelSpec
+import com.deutschpath.core.model.BackupPreview
 import com.deutschpath.core.model.CefrEstimate
 import com.deutschpath.core.model.ContentPack
 import com.deutschpath.core.model.DailyActivity
@@ -149,14 +159,21 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+/** Empties the chosen file first. Plain "w" can leave the end of a longer, older backup behind the new one. */
+private const val REPLACE_FILE = "wt"
+
+private fun count(number: Int, noun: String): String = if (number == 1) "1 $noun" else "$number ${noun}s"
+
 data class ProfileStatusEvent(
     val seq: Long,
     val message: String,
+    val offersNotificationSettings: Boolean = false,
 )
 
 @Singleton
@@ -203,6 +220,10 @@ class LocalModelOperationsCoordinator private constructor(
 
     fun nextStatusEvent(message: String): ProfileStatusEvent =
         ProfileStatusEvent(seq = statusSeq.incrementAndGet(), message = message)
+
+    fun onStatusShown(seq: Long) {
+        _status.update { it.unlessShown(seq) }
+    }
 
     fun importModelFromUri(
         modelId: String,
@@ -311,6 +332,8 @@ class LocalModelOperationsCoordinator private constructor(
     }
 }
 
+private fun ProfileStatusEvent?.unlessShown(shownSeq: Long): ProfileStatusEvent? = this?.takeIf { it.seq > shownSeq }
+
 private fun resolveUriDisplayName(uri: Uri, contentResolver: ContentResolver): String? {
     val fallback = uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
     return try {
@@ -331,6 +354,13 @@ private fun resolveUriDisplayName(uri: Uri, contentResolver: ContentResolver): S
     }
 }
 
+/** A backup that was read and checked, and waits for the learner to confirm that it replaces their progress. */
+data class PendingImport(
+    val fileName: String,
+    val json: String,
+    val preview: BackupPreview,
+)
+
 data class ProfileUiState(
     val progress: UserProgress = UserProgress(),
     val cefrEstimate: CefrEstimate? = null,
@@ -344,7 +374,8 @@ data class ProfileUiState(
     val busyModelId: String? = null,
     val memoryFacts: List<LearnerMemoryFact> = emptyList(),
     val activeSttEngine: String = "Android Offline STT (de-DE)",
-    val statusMessage: String? = null,
+    val status: ProfileStatusEvent? = null,
+    val pendingImport: PendingImport? = null,
 )
 
 @HiltViewModel
@@ -365,14 +396,21 @@ class ProfileViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val localStatusFlow = MutableStateFlow<ProfileStatusEvent?>(null)
+    private val pendingImportFlow = MutableStateFlow<PendingImport?>(null)
     private val currentEpochDayFlow = MutableStateFlow(LocalDate.now().toEpochDay())
 
     fun refreshCurrentDay() {
         currentEpochDayFlow.value = LocalDate.now().toEpochDay()
     }
 
-    private fun setLocalStatus(message: String) {
+    private fun setLocalStatus(message: String, offersNotificationSettings: Boolean = false) {
         localStatusFlow.value = modelOpsCoordinator.nextStatusEvent(message)
+            .copy(offersNotificationSettings = offersNotificationSettings)
+    }
+
+    fun onStatusShown(seq: Long) {
+        localStatusFlow.update { it.unlessShown(seq) }
+        modelOpsCoordinator.onStatusShown(seq)
     }
 
     val uiState: StateFlow<ProfileUiState> = combine(
@@ -413,9 +451,7 @@ class ProfileViewModel @Inject constructor(
                 currentEpochDayFlow,
             ) { localStatus, modelStatus, busyId, facts, todayEpochDay ->
                 ProfileExtras(
-                    latestMessage = listOfNotNull(localStatus, modelStatus)
-                        .maxByOrNull { it.seq }
-                        ?.message,
+                    status = listOfNotNull(localStatus, modelStatus).maxByOrNull { it.seq },
                     busyModelId = busyId,
                     memoryFacts = facts,
                     todayEpochDay = todayEpochDay,
@@ -431,11 +467,12 @@ class ProfileViewModel @Inject constructor(
                 activeSttEngine = aiState.activeSttEngine,
                 busyModelId = extras.busyModelId,
                 memoryFacts = extras.memoryFacts,
-                status = extras.latestMessage,
+                status = extras.status,
                 todayEpochDay = extras.todayEpochDay,
             )
         },
-    ) { core, meta ->
+        pendingImportFlow,
+    ) { core, meta, pendingImport ->
         ProfileUiState(
             progress = core.progress,
             cefrEstimate = core.cefrEstimate,
@@ -454,7 +491,8 @@ class ProfileViewModel @Inject constructor(
             busyModelId = meta.busyModelId,
             memoryFacts = meta.memoryFacts,
             activeSttEngine = meta.activeSttEngine,
-            statusMessage = meta.status,
+            status = meta.status,
+            pendingImport = pendingImport,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileUiState())
 
@@ -499,6 +537,7 @@ class ProfileViewModel @Inject constructor(
                         !notificationsEnabled -> "Daily offline reminder saved for ${StudyReminderSchedule.formatHourLabel(latest.dailyReminderHour)}, but notifications are turned off in Android settings."
                         else -> "Daily offline reminder scheduled for ${StudyReminderSchedule.formatHourLabel(latest.dailyReminderHour)}."
                     },
+                    offersNotificationSettings = latest.dailyReminderEnabled && !notificationsEnabled,
                 )
             } catch (ce: CancellationException) {
                 throw ce
@@ -530,7 +569,10 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 persistAndSyncReminder { it.copy(dailyReminderEnabled = false) }
-                setLocalStatus("Enable notification permission in Android settings to receive daily study reminders.")
+                setLocalStatus(
+                    "Enable notification permission in Android settings to receive daily study reminders.",
+                    offersNotificationSettings = true,
+                )
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
@@ -539,18 +581,26 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
-    fun installPack(packId: String) {
+    private fun launchReporting(doneMessage: String, action: suspend () -> Unit) {
         viewModelScope.launch {
-            packRepository.installPack(packId)
-            setLocalStatus("Queued offline pack installation via WorkManager.")
+            try {
+                action()
+                setLocalStatus(doneMessage)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.e("DeutschPath", "A profile change was not saved", e)
+                setLocalStatus("That was not saved. $STORAGE_HINT")
+            }
         }
     }
 
+    fun installPack(packId: String) {
+        launchReporting("Installing the pack in the background.") { packRepository.installPack(packId) }
+    }
+
     fun removePack(packId: String) {
-        viewModelScope.launch {
-            packRepository.removePack(packId)
-            setLocalStatus("Removed expansion pack from local database.")
-        }
+        launchReporting("Removed the pack.") { packRepository.removePack(packId) }
     }
 
     fun unloadModel() {
@@ -586,7 +636,7 @@ class ProfileViewModel @Inject constructor(
             try {
                 withContext(Dispatchers.IO) {
                     val json = exportBackup()
-                    val stream = contentResolver.openOutputStream(uri)
+                    val stream = contentResolver.openOutputStream(uri, REPLACE_FILE)
                         ?: throw IllegalStateException("Could not open destination file.")
                     stream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
                 }
@@ -599,16 +649,38 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
-    fun importFromUri(uri: Uri, contentResolver: ContentResolver) {
+    /** Reads the backup, then waits for [confirmImport], because an import replaces all current progress. */
+    fun prepareImport(uri: Uri, contentResolver: ContentResolver) {
         viewModelScope.launch {
             try {
-                val result = withContext(Dispatchers.IO) {
-                    val raw = readBoundedUtf8(uri, contentResolver, ProgressBackupRepository.MAX_BACKUP_BYTES)
-                    importBackup(raw)
+                pendingImportFlow.value = withContext(Dispatchers.IO) {
+                    val json = readBoundedUtf8(uri, contentResolver, ProgressBackupRepository.MAX_BACKUP_BYTES)
+                    PendingImport(
+                        fileName = resolveUriDisplayName(uri, contentResolver) ?: "The selected file",
+                        json = json,
+                        preview = importBackup.preview(json).getOrThrow(),
+                    )
                 }
-                result
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                setLocalStatus("Import failed: ${e.message}")
+            }
+        }
+    }
+
+    fun cancelImport() {
+        pendingImportFlow.value = null
+    }
+
+    fun confirmImport() {
+        val pending = pendingImportFlow.value ?: return
+        pendingImportFlow.value = null
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { importBackup(pending.json) }
                     .onSuccess {
-                        setLocalStatus("Restored backup (${it.completedLessonIds.size} lessons, ${it.srsCards.size} SRS cards).")
+                        setLocalStatus("Restored backup (${it.completedLessonIds.size} lessons, ${it.srsCards.size} review cards).")
                     }
                     .onFailure { setLocalStatus("Import failed: ${it.message}") }
             } catch (ce: CancellationException) {
@@ -640,31 +712,19 @@ class ProfileViewModel @Inject constructor(
     }
 
     fun refillHearts() {
-        viewModelScope.launch {
-            progressRepository.refillHearts()
-            setLocalStatus("Refilled hearts back to 5.")
-        }
+        launchReporting("Refilled hearts back to 5.") { progressRepository.refillHearts() }
     }
 
     fun deleteMemoryFact(factId: String) {
-        viewModelScope.launch {
-            voiceCallRepository.deleteMemoryFact(factId)
-            setLocalStatus("Removed remembered fact from local device memory.")
-        }
+        launchReporting("Klara and Bruno forgot that fact.") { voiceCallRepository.deleteMemoryFact(factId) }
     }
 
     fun clearMemoryFacts() {
-        viewModelScope.launch {
-            voiceCallRepository.clearMemoryFacts()
-            setLocalStatus("Cleared all remembered facts for Klara & Bruno.")
-        }
+        launchReporting("Cleared all remembered facts for Klara & Bruno.") { voiceCallRepository.clearMemoryFacts() }
     }
 
     fun resetAllProgress() {
-        viewModelScope.launch {
-            progressRepository.resetAllProgress()
-            setLocalStatus("All learning progress and SRS cards have been cleared.")
-        }
+        launchReporting("All learning progress and review cards have been cleared.") { progressRepository.resetAllProgress() }
     }
 
     private data class CoreSnapshot(
@@ -674,7 +734,7 @@ class ProfileViewModel @Inject constructor(
         val dailyActivities: List<DailyActivity>,
     )
     private data class ProfileExtras(
-        val latestMessage: String?,
+        val status: ProfileStatusEvent?,
         val busyModelId: String?,
         val memoryFacts: List<LearnerMemoryFact>,
         val todayEpochDay: Long,
@@ -694,7 +754,7 @@ class ProfileViewModel @Inject constructor(
         val activeSttEngine: String,
         val busyModelId: String?,
         val memoryFacts: List<LearnerMemoryFact>,
-        val status: String?,
+        val status: ProfileStatusEvent?,
         val todayEpochDay: Long,
     )
 }
@@ -708,11 +768,15 @@ fun ProfileRoute(
     val lifecycleOwner = LocalLifecycleOwner.current
     var pendingModelIdForSaf by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingExpectedSha256ForSaf by rememberSaveable { mutableStateOf<String?>(null) }
+    var notificationsEnabled by remember(context) {
+        mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled())
+    }
 
     DisposableEffect(context, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.refreshCurrentDay()
+                notificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -759,7 +823,7 @@ fun ProfileRoute(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            viewModel.importFromUri(uri, context.contentResolver)
+            viewModel.prepareImport(uri, context.contentResolver)
         }
     }
 
@@ -832,6 +896,11 @@ fun ProfileRoute(
             importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
         },
         onResetAllProgress = viewModel::resetAllProgress,
+        notificationsEnabled = notificationsEnabled,
+        onOpenNotificationSettings = { context.openNotificationSettings() },
+        onConfirmImport = viewModel::confirmImport,
+        onCancelImport = viewModel::cancelImport,
+        onStatusShown = viewModel::onStatusShown,
     )
 }
 
@@ -854,14 +923,35 @@ internal fun ProfileScreen(
     modifier: Modifier = Modifier,
     onToggleDailyReminder: (Boolean) -> Unit = {},
     onSelectReminderHour: (Int) -> Unit = {},
+    notificationsEnabled: Boolean = true,
+    onOpenNotificationSettings: () -> Unit = {},
+    onConfirmImport: () -> Unit = {},
+    onCancelImport: () -> Unit = {},
+    onStatusShown: (Long) -> Unit = {},
 ) {
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
+    var showClearMemoriesDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingRemovePackId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingImportModelId by rememberSaveable { mutableStateOf<String?>(null) }
     var expectedSha256Input by rememberSaveable { mutableStateOf("") }
     var sha256InputError by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingRemoveModelId by rememberSaveable { mutableStateOf<String?>(null) }
     val pendingImportSpec = pendingImportModelId?.let { id -> state.modelCatalog.firstOrNull { it.id == id } }
     val pendingRemoveSpec = pendingRemoveModelId?.let { id -> state.modelCatalog.firstOrNull { it.id == id } }
+    val pendingRemovePack = pendingRemovePackId?.let { id -> state.packs.firstOrNull { it.id == id } }
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    LaunchedEffect(state.status?.seq) {
+        val status = state.status ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = status.message,
+            actionLabel = if (status.offersNotificationSettings) "Open settings" else null,
+            withDismissAction = true,
+            duration = SnackbarDuration.Long,
+        )
+        if (result == SnackbarResult.ActionPerformed) onOpenNotificationSettings()
+        onStatusShown(status.seq)
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -877,10 +967,7 @@ internal fun ProfileScreen(
                     .padding(horizontal = 24.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text("Profile & Offline Lab", style = MaterialTheme.typography.headlineMedium)
-                state.statusMessage?.let { msg ->
-                    ProfileStatusBanner(msg)
-                }
+                Text("Profile & Offline Lab", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
                 Row(
                     modifier = Modifier
                         .weight(1f)
@@ -896,12 +983,14 @@ internal fun ProfileScreen(
                     ) {
                         profileOverviewItems(
                             state = state,
-                            onClearMemoryFacts = onClearMemoryFacts,
+                            onClearMemoryFacts = { showClearMemoriesDialog = true },
                             onDeleteMemoryFact = onDeleteMemoryFact,
                         )
                         profileSettingsAndBackupItems(
                             state = state,
                             onUpdatePreferences = onUpdatePreferences,
+                            notificationsEnabled = notificationsEnabled,
+                            onOpenNotificationSettings = onOpenNotificationSettings,
                             onToggleDailyReminder = onToggleDailyReminder,
                             onSelectReminderHour = onSelectReminderHour,
                             onRefillHearts = onRefillHearts,
@@ -920,7 +1009,7 @@ internal fun ProfileScreen(
                         profilePacksAndAiItems(
                             state = state,
                             onInstallPack = onInstallPack,
-                            onRemovePack = onRemovePack,
+                            onRemovePack = { pendingRemovePackId = it },
                             onUnloadModel = onUnloadModel,
                             onRequestImportModel = { spec ->
                                 expectedSha256Input = ""
@@ -941,20 +1030,17 @@ internal fun ProfileScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 item {
-                    Text("Profile & Offline Lab", style = MaterialTheme.typography.headlineMedium)
-                }
-                state.statusMessage?.let { msg ->
-                    item { ProfileStatusBanner(msg) }
+                    Text("Profile & Offline Lab", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
                 }
                 profileOverviewItems(
                     state = state,
-                    onClearMemoryFacts = onClearMemoryFacts,
+                    onClearMemoryFacts = { showClearMemoriesDialog = true },
                     onDeleteMemoryFact = onDeleteMemoryFact,
                 )
                 profilePacksAndAiItems(
                     state = state,
                     onInstallPack = onInstallPack,
-                    onRemovePack = onRemovePack,
+                    onRemovePack = { pendingRemovePackId = it },
                     onUnloadModel = onUnloadModel,
                     onRequestImportModel = { spec ->
                         expectedSha256Input = ""
@@ -968,6 +1054,8 @@ internal fun ProfileScreen(
                 profileSettingsAndBackupItems(
                     state = state,
                     onUpdatePreferences = onUpdatePreferences,
+                    notificationsEnabled = notificationsEnabled,
+                    onOpenNotificationSettings = onOpenNotificationSettings,
                     onToggleDailyReminder = onToggleDailyReminder,
                     onSelectReminderHour = onSelectReminderHour,
                     onRefillHearts = onRefillHearts,
@@ -977,6 +1065,27 @@ internal fun ProfileScreen(
                 )
             }
         }
+
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+    }
+
+    state.pendingImport?.let { (fileName, _, backup) ->
+        val progress = state.progress
+        ConfirmDialog(
+            title = "Replace my current progress?",
+            text = "In $fileName: ${count(backup.lessonsCompleted, "completed lesson")}, ${backup.totalXp} XP " +
+                "and ${count(backup.srsCardCount, "review card")}.\n\n" +
+                "On this device now: ${count(progress.lessonsCompletedCount, "completed lesson")}, ${progress.totalXp} XP " +
+                "and a ${progress.currentStreakDays}-day streak.\n\n" +
+                "The backup replaces all progress, call memories and settings on this device. You cannot undo this. " +
+                "To keep them, cancel and export a JSON backup first.",
+            confirmLabel = "Replace",
+            onConfirm = onConfirmImport,
+            onDismiss = onCancelImport,
+        )
     }
 
     pendingImportSpec?.let { spec ->
@@ -1049,66 +1158,84 @@ internal fun ProfileScreen(
     }
 
     pendingRemoveSpec?.let { spec ->
-        AlertDialog(
-            onDismissRequest = { pendingRemoveModelId = null },
-            title = { Text("Remove ${spec.name}?") },
-            text = {
-                Text("Deletes the local model file and its checksum sidecar from device storage. Active RAM will be unloaded automatically.")
+        ConfirmDialog(
+            title = "Remove ${spec.name}?",
+            text = "Deletes the local model file and its checksum sidecar from device storage. Active RAM will be unloaded automatically.",
+            confirmLabel = "Remove",
+            onConfirm = {
+                pendingRemoveModelId = null
+                onRemoveModel(spec.id)
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        pendingRemoveModelId = null
-                        onRemoveModel(spec.id)
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text("Remove")
-                }
+            onDismiss = { pendingRemoveModelId = null },
+        )
+    }
+
+    pendingRemovePack?.let { pack ->
+        ConfirmDialog(
+            title = "Remove ${pack.title}?",
+            text = "Deletes the lessons, stories, radio episodes, and videos of this pack from this device. You can install it again later.",
+            confirmLabel = "Remove pack",
+            onConfirm = {
+                pendingRemovePackId = null
+                onRemovePack(pack.id)
             },
-            dismissButton = {
-                TextButton(onClick = { pendingRemoveModelId = null }) {
-                    Text("Cancel")
-                }
+            onDismiss = { pendingRemovePackId = null },
+        )
+    }
+
+    if (showClearMemoriesDialog) {
+        ConfirmDialog(
+            title = "Clear all memories?",
+            text = "Klara and Bruno forget everything they know about you. You cannot undo this.",
+            confirmLabel = "Clear memories",
+            onConfirm = {
+                showClearMemoriesDialog = false
+                onClearMemoryFacts()
             },
+            onDismiss = { showClearMemoriesDialog = false },
         )
     }
 
     if (showResetDialog) {
-        AlertDialog(
-            onDismissRequest = { showResetDialog = false },
-            title = { Text("Reset all progress?") },
-            text = { Text("This clears all completed lessons, stories, XP streaks, achievements, and SRS review cards on this device. Export a JSON backup first if you want to save them.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showResetDialog = false
-                        onResetAllProgress()
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) {
-                    Text("Reset")
-                }
+        ConfirmDialog(
+            title = "Reset all progress?",
+            text = "This clears all completed lessons, stories, XP streaks, achievements, and review cards on this device. Export a JSON backup first if you want to save them.",
+            confirmLabel = "Reset",
+            onConfirm = {
+                showResetDialog = false
+                onResetAllProgress()
             },
-            dismissButton = {
-                TextButton(onClick = { showResetDialog = false }) {
-                    Text("Cancel")
-                }
-            },
+            onDismiss = { showResetDialog = false },
         )
     }
 }
 
 @Composable
-private fun ProfileStatusBanner(message: String) {
-    Surface(
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Text(message, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
-    }
+private fun ConfirmDialog(
+    title: String,
+    text: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text, modifier = Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
 }
 
 private fun LazyListScope.profileOverviewItems(
@@ -1167,7 +1294,9 @@ private fun LazyListScope.profileOverviewItems(
                     Text(
                         "What Klara & Bruno Remember",
                         style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics { heading() },
                     )
                     if (state.memoryFacts.isNotEmpty()) {
                         TextButton(
@@ -1179,7 +1308,7 @@ private fun LazyListScope.profileOverviewItems(
                     }
                 }
                 Text(
-                    "Stored 100% locally in Room to personalize calls. Delete any item anytime.",
+                    "Kept only on this device to make calls personal. Delete any item anytime.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1227,10 +1356,16 @@ private fun LazyListScope.profilePacksAndAiItems(
         val installedCount = state.packs.count { it.installState == PackInstallState.INSTALLED }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Offline Content Packs", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "Offline Content Packs",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() },
+            )
             Text(
                 "$installedCount / ${state.packs.size} installed",
                 style = MaterialTheme.typography.labelMedium,
@@ -1257,7 +1392,7 @@ private fun LazyListScope.profilePacksAndAiItems(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(pack.title, style = MaterialTheme.typography.titleSmall)
+                        Text(pack.title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
                         Text(
                             "$packBadge · ${pack.sizeKb} KB · ${pack.cefrLevel.code}",
                             style = MaterialTheme.typography.labelSmall,
@@ -1310,7 +1445,7 @@ private fun LazyListScope.profilePacksAndAiItems(
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.Memory, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("6 GB RAM & On-Device AI Governor", style = MaterialTheme.typography.titleMedium)
+                        Text("6 GB RAM & On-Device AI Governor", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                     }
                     Text(
                         "Device RAM: ${caps.totalRamMb} MB total · ${caps.availableRamMb} MB free · Safe model budget: ${caps.safeModelBudgetMb} MB",
@@ -1340,9 +1475,9 @@ private fun LazyListScope.profilePacksAndAiItems(
     }
 
     item(key = "model_catalog_header") {
-        Text("On-Device Model Catalog", style = MaterialTheme.typography.titleMedium)
+        Text("On-Device Model Catalog", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
     }
-    items(state.modelCatalog, key = { "model_${it.id}" }) { spec ->
+    items(state.modelCatalog.filter { it.isUsedByApp || it.isDownloaded }, key = { "model_${it.id}" }) { spec ->
         LocalModelCatalogCard(
             spec = spec,
             ramFit = state.modelRamFitById[spec.id] ?: ModelRamFit(fits = true),
@@ -1363,7 +1498,7 @@ private fun LazyListScope.profileAchievementsItems(state: ProfileUiState) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Achievements", style = MaterialTheme.typography.titleLarge)
+            Text("Achievements", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
             Text(
                 "$unlockedCount / ${state.achievements.size}",
                 style = MaterialTheme.typography.labelMedium,
@@ -1423,6 +1558,8 @@ private fun LazyListScope.profileAchievementsItems(state: ProfileUiState) {
 
 private fun LazyListScope.profileSettingsAndBackupItems(
     state: ProfileUiState,
+    notificationsEnabled: Boolean,
+    onOpenNotificationSettings: () -> Unit,
     onUpdatePreferences: ((UserPreferences) -> UserPreferences) -> Unit,
     onToggleDailyReminder: (Boolean) -> Unit,
     onSelectReminderHour: (Int) -> Unit,
@@ -1432,7 +1569,7 @@ private fun LazyListScope.profileSettingsAndBackupItems(
     onRequestReset: () -> Unit,
 ) {
     item(key = "settings_header") {
-        Text("Settings", style = MaterialTheme.typography.titleLarge)
+        Text("Settings", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
     }
     item(key = "settings_card") {
         Surface(
@@ -1468,15 +1605,27 @@ private fun LazyListScope.profileSettingsAndBackupItems(
 
                 ToggleRow(
                     label = "Daily Offline Reminder",
-                    checked = state.preferences.dailyReminderEnabled,
+                    checked = state.preferences.dailyReminderEnabled && notificationsEnabled,
                     onCheckedChange = onToggleDailyReminder,
                 )
                 Text(
-                    "Local WorkManager nudge when your daily XP goal isn't met yet — zero internet needed.",
+                    "A nudge when today's XP goal isn't met yet. Works without internet.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (state.preferences.dailyReminderEnabled) {
+                if (state.preferences.dailyReminderEnabled && !notificationsEnabled) {
+                    Text(
+                        "Notifications are off in Android settings, so your reminder cannot reach you.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    OutlinedButton(
+                        onClick = onOpenNotificationSettings,
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    ) {
+                        Text("Open settings")
+                    }
+                } else if (state.preferences.dailyReminderEnabled) {
                     Text("Reminder Time", style = MaterialTheme.typography.labelLarge)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StudyReminderSchedule.PRESET_REMINDER_HOURS.forEach { hour ->
@@ -1504,14 +1653,16 @@ private fun LazyListScope.profileSettingsAndBackupItems(
 
                 Text("AI Tutor Engine", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AiEnginePreference.entries.forEach { pref ->
-                        FilterChip(
-                            selected = state.preferences.aiEnginePreference == pref,
-                            onClick = { onUpdatePreferences { it.copy(aiEnginePreference = pref) } },
-                            label = { Text(pref.label) },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        )
-                    }
+                    AiEnginePreference.entries
+                        .filter { it != AiEnginePreference.LITERT_LOCAL || it == state.preferences.aiEnginePreference }
+                        .forEach { pref ->
+                            FilterChip(
+                                selected = state.preferences.aiEnginePreference == pref,
+                                onClick = { onUpdatePreferences { it.copy(aiEnginePreference = pref) } },
+                                label = { Text(pref.label) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            )
+                        }
                 }
 
                 Text("Speech Recognition Engine", style = MaterialTheme.typography.labelLarge)
@@ -1531,11 +1682,13 @@ private fun LazyListScope.profileSettingsAndBackupItems(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                ToggleRow(
-                    label = "Dynamic Color (Android 12+)",
-                    checked = state.preferences.useDynamicColor,
-                    onCheckedChange = { checked -> onUpdatePreferences { it.copy(useDynamicColor = checked) } },
-                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    ToggleRow(
+                        label = "Dynamic Color (Android 12+)",
+                        checked = state.preferences.useDynamicColor,
+                        onCheckedChange = { checked -> onUpdatePreferences { it.copy(useDynamicColor = checked) } },
+                    )
+                }
                 ToggleRow(
                     label = "Optional Hearts Mode",
                     checked = state.preferences.heartsEnabled,
@@ -1545,6 +1698,11 @@ private fun LazyListScope.profileSettingsAndBackupItems(
                     label = "Haptic Feedback",
                     checked = state.preferences.hapticsEnabled,
                     onCheckedChange = { checked -> onUpdatePreferences { it.copy(hapticsEnabled = checked) } },
+                )
+                ToggleRow(
+                    label = "Sound Effects",
+                    checked = state.preferences.soundEffectsEnabled,
+                    onCheckedChange = { checked -> onUpdatePreferences { it.copy(soundEffectsEnabled = checked) } },
                 )
                 if (state.preferences.heartsEnabled && state.progress.heartsRemaining < 5) {
                     OutlinedButton(
@@ -1596,6 +1754,12 @@ private fun LazyListScope.profileSettingsAndBackupItems(
     }
 }
 
+/** No code loads the other slots yet, so importing a file of more than 1 GB there would do nothing. */
+private val AiModelSpec.isUsedByApp: Boolean
+    get() = isBuiltInSystemService ||
+        id == LocalSttModelPaths.TINY_ASR_MODEL_ID ||
+        id == LocalSttModelPaths.SILERO_VAD_MODEL_ID
+
 @Composable
 internal fun LocalModelCatalogCard(
     spec: AiModelSpec,
@@ -1633,7 +1797,9 @@ internal fun LocalModelCatalogCard(
                 Text(
                     "${spec.name} (${spec.quantization})",
                     style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() },
                 )
                 Spacer(Modifier.width(8.dp))
                 Surface(
@@ -1715,7 +1881,7 @@ internal fun LocalModelCatalogCard(
             }
 
             Text(
-                spec.notes,
+                if (spec.isUsedByApp) spec.notes else "The app cannot use this file yet. Remove it to free storage.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1739,7 +1905,8 @@ internal fun LocalModelCatalogCard(
                             Spacer(Modifier.width(6.dp))
                             Text("Import File")
                         }
-                    } else {
+                    }
+                    if (spec.isDownloaded && spec.isUsedByApp) {
                         OutlinedButton(
                             onClick = onVerifyClick,
                             enabled = !anyModelBusy,
@@ -1758,6 +1925,8 @@ internal fun LocalModelCatalogCard(
                             Spacer(Modifier.width(6.dp))
                             Text("Replace")
                         }
+                    }
+                    if (spec.isDownloaded) {
                         TextButton(
                             onClick = onRemoveClick,
                             enabled = !anyModelBusy,
@@ -1808,7 +1977,9 @@ internal fun StudyActivityAnalyticsCard(
                 Text(
                     "14-Day Study Activity",
                     style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() },
                 )
                 Surface(
                     shape = MaterialTheme.shapes.small,

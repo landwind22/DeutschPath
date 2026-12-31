@@ -43,21 +43,53 @@ class Sm2SchedulerTest {
     }
 
     @Test
-    fun `again rating resets repetitions and increments lapses`() {
+    fun `again rating resets repetitions, increments lapses and brings the card back today`() {
         val learned = baseCard.copy(repetitions = 4, intervalDays = 20, easeFactor = 2.4, lapses = 1)
         val lapsed = scheduler.schedule(learned, ReviewRating.AGAIN, todayEpochDay = 50)
         assertEquals(0, lapsed.repetitions)
-        assertEquals(1, lapsed.intervalDays)
+        assertEquals(0, lapsed.intervalDays)
         assertEquals(2, lapsed.lapses)
-        assertEquals(51L, lapsed.nextReviewEpochDay)
+        assertEquals(50L, lapsed.nextReviewEpochDay)
         assertTrue(lapsed.easeFactor < learned.easeFactor)
+    }
+
+    @Test
+    fun `a relearned card starts over with one day`() {
+        val lapsed = scheduler.schedule(baseCard.copy(repetitions = 4, intervalDays = 20), ReviewRating.AGAIN, todayEpochDay = 50)
+        val relearned = scheduler.schedule(lapsed, ReviewRating.GOOD, todayEpochDay = 50)
+        assertEquals(1, relearned.intervalDays)
+        assertEquals(51L, relearned.nextReviewEpochDay)
+    }
+
+    @Test
+    fun `tapping again several times in one session is one lapse`() {
+        val once = scheduler.schedule(baseCard, ReviewRating.AGAIN, todayEpochDay = 50)
+        val often = scheduler.schedule(scheduler.schedule(once, ReviewRating.AGAIN, 50), ReviewRating.AGAIN, 50)
+        assertEquals(1, once.lapses)
+        assertEquals(once.copy(totalReviews = once.totalReviews + 2), often)
+    }
+
+    @Test
+    fun `easy gives a new card a longer first interval than good`() {
+        val intervals = scheduler.previewIntervals(baseCard, 20).intervalByRating
+        assertEquals(1, intervals[ReviewRating.GOOD])
+        assertEquals(4, intervals[ReviewRating.EASY])
+    }
+
+    @Test
+    fun `a missed word is due today and repeating the miss does not add a lapse`() {
+        val learned = baseCard.copy(repetitions = 3, intervalDays = 15, nextReviewEpochDay = 65)
+        val missed = scheduler.markMissed(learned, todayEpochDay = 50)
+        assertEquals(50L, missed.nextReviewEpochDay)
+        assertEquals(1, missed.lapses)
+        assertEquals(missed, scheduler.markMissed(missed, todayEpochDay = 50))
     }
 
     @Test
     fun `ease factor never drops below minimum 1_3`() {
         var card = baseCard.copy(easeFactor = 1.35)
         repeat(10) {
-            card = scheduler.schedule(card, ReviewRating.AGAIN, 1)
+            card = scheduler.schedule(card.copy(repetitions = 2), ReviewRating.AGAIN, 1)
         }
         assertEquals(Sm2Scheduler.MIN_EASE_FACTOR, card.easeFactor, 0.0001)
     }
@@ -66,7 +98,7 @@ class Sm2SchedulerTest {
     fun `preview intervals covers all review ratings`() {
         val preview = scheduler.previewIntervals(baseCard.copy(repetitions = 2, intervalDays = 6), 20)
         assertEquals(ReviewRating.entries.toSet(), preview.intervalByRating.keys)
-        assertEquals(1, preview.intervalByRating[ReviewRating.AGAIN])
+        assertEquals(0, preview.intervalByRating[ReviewRating.AGAIN])
         assertTrue(preview.intervalByRating[ReviewRating.EASY]!! >= preview.intervalByRating[ReviewRating.HARD]!!)
     }
 }

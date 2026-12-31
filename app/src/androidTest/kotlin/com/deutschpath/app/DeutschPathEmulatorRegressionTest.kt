@@ -72,10 +72,13 @@ class DeutschPathEmulatorRegressionTest {
         waitForText("1 of 5", substring = true)
         composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Guten Morgen"))
         composeRule.onNodeWithText("Guten Morgen").performClick()
+        composeRule.onNodeWithText("Check").performClick()
         waitForText("Explain My Answer")
         composeRule.onNodeWithText("Explain My Answer").performClick()
         waitForText("Example:", substring = true)
         composeRule.onNodeWithContentDescription("Exit lesson").performClick()
+        waitForText("Leave this lesson?")
+        composeRule.onNodeWithText("Leave lesson").performClick()
         waitForGone("1 of 5", substring = true)
         waitForText("Unit 1 · Hallo & Willkommen")
     }
@@ -105,22 +108,22 @@ class DeutschPathEmulatorRegressionTest {
         composeRule.waitUntil(timeoutMillis = 20_000L) {
             composeRule.onAllNodesWithContentDescription("Hear der Kaffee").fetchSemanticsNodes().isNotEmpty()
         }
-        val addNodes = composeRule.onAllNodesWithContentDescription("Add Kaffee to SRS deck").fetchSemanticsNodes()
+        val addNodes = composeRule.onAllNodesWithContentDescription("Add Kaffee to review deck").fetchSemanticsNodes()
         if (addNodes.isNotEmpty()) {
-            composeRule.onAllNodesWithContentDescription("Add Kaffee to SRS deck").onFirst().performClick()
+            composeRule.onAllNodesWithContentDescription("Add Kaffee to review deck").onFirst().performClick()
             composeRule.waitUntil(timeoutMillis = 10_000L) {
-                composeRule.onAllNodesWithContentDescription("Add Kaffee to SRS deck").fetchSemanticsNodes().isEmpty() &&
-                    composeRule.onAllNodesWithContentDescription("In SRS deck").fetchSemanticsNodes().isNotEmpty()
+                composeRule.onAllNodesWithContentDescription("Add Kaffee to review deck").fetchSemanticsNodes().isEmpty() &&
+                    composeRule.onAllNodesWithContentDescription("In review deck").fetchSemanticsNodes().isNotEmpty()
             }
         } else {
-            assertTrue(composeRule.onAllNodesWithContentDescription("In SRS deck").fetchSemanticsNodes().isNotEmpty())
+            assertTrue(composeRule.onAllNodesWithContentDescription("In review deck").fetchSemanticsNodes().isNotEmpty())
         }
-        composeRule.onAllNodesWithText("SRS (", substring = true).onFirst().performClick()
+        composeRule.onAllNodesWithText("Review (", substring = true).onFirst().performClick()
         composeRule.waitUntil(timeoutMillis = 10_000L) {
-            composeRule.onAllNodesWithText("SRS (0)").fetchSemanticsNodes().isEmpty() &&
+            composeRule.onAllNodesWithText("Review (0)").fetchSemanticsNodes().isEmpty() &&
                 composeRule.onAllNodesWithText("Show answer").fetchSemanticsNodes().isNotEmpty()
         }
-        if (composeRule.onAllNodesWithText("SRS (1)").fetchSemanticsNodes().isNotEmpty()) {
+        if (composeRule.onAllNodesWithText("Review (1)").fetchSemanticsNodes().isNotEmpty()) {
             waitForText("der Kaffee")
         }
     }
@@ -132,6 +135,10 @@ class DeutschPathEmulatorRegressionTest {
         composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Im Treppenhaus — Neue Nachbarn", substring = true))
         composeRule.onAllNodesWithText("Im Treppenhaus — Neue Nachbarn", substring = true).onFirst().performClick()
         waitForText("Comprehension Check")
+        listOf("America", "Lukas offered to use informal 'du'").forEach { answer ->
+            composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(answer))
+            composeRule.onNodeWithText(answer).performClick()
+        }
         val completeMatcher = hasText("Complete Story", substring = true) or hasText("Re-read complete", substring = true)
         composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(completeMatcher)
         composeRule.onAllNodes(completeMatcher).onFirst().performClick()
@@ -167,9 +174,9 @@ class DeutschPathEmulatorRegressionTest {
         composeRule.onNodeWithText("Play Match Blitz").performClick()
         waitForText("Finish")
         composeRule.onNodeWithText("Finish").performClick()
-        waitForText("Zeit ist um!")
+        waitForText("Runde beendet!")
         composeRule.onNodeWithText("Back to Practice").performClick()
-        waitForGone("Zeit ist um!")
+        waitForGone("Runde beendet!")
         waitForText("Match Blitz (60s)")
 
         composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Video Lessons (", substring = true))
@@ -253,6 +260,22 @@ class DeutschPathEmulatorRegressionTest {
         composeRule.onNodeWithText("Call Streak").assertIsDisplayed()
     }
 
+    /** A status snackbar can cover the row that the test taps next. */
+    private fun dismissSnackbar() {
+        if (composeRule.onAllNodesWithContentDescription("Dismiss").fetchSemanticsNodes().isNotEmpty()) {
+            composeRule.onAllNodesWithContentDescription("Dismiss").onFirst().performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onAllNodesWithContentDescription("Dismiss").fetchSemanticsNodes().isEmpty()
+            }
+        }
+    }
+
+    private fun removePack(removeDesc: String) {
+        dismissSnackbar()
+        composeRule.onNodeWithContentDescription(removeDesc).performClick()
+        composeRule.onNodeWithText("Remove pack").performClick()
+    }
+
     private fun verifyOptionalPackInstallAndRemove() {
         val bridgePackTitle = "Section 3: Traveler A1–A2 (Units 9–11)"
         val bridgeInstallDesc = "Install $bridgePackTitle"
@@ -280,6 +303,7 @@ class DeutschPathEmulatorRegressionTest {
             }
             composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(immersionTitle))
             if (composeRule.onAllNodesWithContentDescription(immersionRemoveDesc).fetchSemanticsNodes().isEmpty()) {
+                dismissSnackbar()
                 composeRule.onNodeWithContentDescription(immersionInstallDesc).performClick()
                 installedImmersion = true
                 composeRule.waitUntil(timeoutMillis = 25_000L) {
@@ -287,7 +311,7 @@ class DeutschPathEmulatorRegressionTest {
                 }
             }
             if (installedImmersion) {
-                composeRule.onNodeWithContentDescription(immersionRemoveDesc).performClick()
+                removePack(immersionRemoveDesc)
                 composeRule.waitUntil(timeoutMillis = 15_000L) {
                     composeRule.onAllNodesWithContentDescription(immersionRemoveDesc).fetchSemanticsNodes().isEmpty()
                 }
@@ -308,11 +332,12 @@ class DeutschPathEmulatorRegressionTest {
             if (installedBridge || installedImmersion) {
                 try {
                     composeRule.onNodeWithText("Profile").performClick()
-                    waitForText("Profile & Offline Lab")
+                    // A tab keeps its scroll position, so the title can be off-screen.
+                    composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Profile & Offline Lab"))
                     if (installedImmersion) {
                         composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(immersionTitle))
                         if (composeRule.onAllNodesWithContentDescription(immersionRemoveDesc).fetchSemanticsNodes().isNotEmpty()) {
-                            composeRule.onNodeWithContentDescription(immersionRemoveDesc).performClick()
+                            removePack(immersionRemoveDesc)
                         }
                     }
                     if (installedBridge) {
@@ -322,7 +347,7 @@ class DeutschPathEmulatorRegressionTest {
                                 composeRule.onAllNodesWithContentDescription(bridgeInstallDesc).fetchSemanticsNodes().isNotEmpty()
                         }
                         if (composeRule.onAllNodesWithContentDescription(bridgeRemoveDesc).fetchSemanticsNodes().isNotEmpty()) {
-                            composeRule.onNodeWithContentDescription(bridgeRemoveDesc).performClick()
+                            removePack(bridgeRemoveDesc)
                             composeRule.waitUntil(timeoutMillis = 15_000L) {
                                 composeRule.onAllNodesWithContentDescription(bridgeInstallDesc).fetchSemanticsNodes().isNotEmpty()
                             }

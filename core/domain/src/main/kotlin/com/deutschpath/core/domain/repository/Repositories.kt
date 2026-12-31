@@ -4,6 +4,7 @@ import com.deutschpath.core.model.Achievement
 import com.deutschpath.core.model.AchievementId
 import com.deutschpath.core.model.AiModelSpec
 import com.deutschpath.core.model.AnswerExplanation
+import com.deutschpath.core.model.BackupPreview
 import com.deutschpath.core.model.CallPersona
 import com.deutschpath.core.model.CallSessionRecord
 import com.deutschpath.core.model.CallTurn
@@ -97,6 +98,8 @@ interface ProgressRepository {
         xpEarned: Int,
         epochDay: Long,
     )
+    /** Practice with no graded result, such as a roleplay or a self-check. Counts towards the day and its quests. */
+    suspend fun recordPractice(xpEarned: Int, epochDay: Long)
     suspend fun claimDailyQuest(
         questId: String,
         rewardXp: Int,
@@ -110,6 +113,7 @@ interface ProgressRepository {
     suspend fun resetAllProgress()
 
     companion object {
+        const val REPLAY_LESSON_XP = 5
         const val REPLAY_STORY_XP = 5
         const val REPLAY_MEDIA_XP = 5
     }
@@ -118,7 +122,11 @@ interface ProgressRepository {
 interface SrsRepository {
     fun observeDueCards(todayEpochDay: Long): Flow<List<SrsCard>>
     fun observeAllCards(): Flow<List<SrsCard>>
-    suspend fun upsertCardsForVocab(vocabEntries: List<VocabEntry>, todayEpochDay: Long)
+    /** Adds a card for each word that has none yet. Words that share a headword share one card. */
+    suspend fun upsertCardsForVocab(vocabEntries: List<VocabEntry>, firstDueEpochDay: Long)
+
+    /** Makes these words due today: adds missing cards and lapses the existing ones. */
+    suspend fun markMissed(vocabIds: Collection<String>, todayEpochDay: Long)
     suspend fun insertCardIgnore(card: SrsCard)
     suspend fun saveCard(card: SrsCard)
 }
@@ -161,6 +169,8 @@ suspend fun UserPreferencesRepository.currentOrDefault(): UserPreferences = try 
 interface ProgressBackupRepository {
     suspend fun exportBackupJson(): String
     suspend fun exportBackup(): DeutschPathBackup
+    /** Reads the file without changing anything. */
+    suspend fun previewBackupJson(rawJson: String): Result<BackupPreview>
     suspend fun importBackupJson(rawJson: String): Result<DeutschPathBackup>
 
     companion object {
@@ -178,10 +188,21 @@ interface SpeechSynthesizerEngine {
     fun release()
 }
 
+enum class FeedbackSound { CORRECT, INCORRECT, LESSON_COMPLETE }
+
+interface FeedbackSoundPlayer {
+    fun play(sound: FeedbackSound)
+}
+
 interface SpeechRecognizerEngine {
     val state: StateFlow<SttState>
     val activeEngineName: StateFlow<String>
     fun startListening()
+
+    /** The learner is done talking: stop capturing and deliver what was heard as a [SttState.Result]. */
+    fun finishListening()
+
+    /** Abandon the attempt: nothing that was heard is delivered. */
     fun stopListening()
     fun reset()
     fun refreshAvailability() = Unit

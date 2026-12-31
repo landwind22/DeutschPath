@@ -1,7 +1,11 @@
 package com.deutschpath.core.ui.components
 
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -38,12 +42,15 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -178,6 +185,7 @@ fun GrammarParadigmTable(
                 text = table.title,
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.semantics { heading() },
             )
             Spacer(Modifier.height(4.dp))
             Text(
@@ -286,6 +294,7 @@ fun PronunciationFeedbackCard(
                         },
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics { heading() },
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
@@ -406,48 +415,45 @@ fun LiveWaveformMeter(
     isRecording: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val barCount = 14
     val clamped = rmsLevel.coerceIn(0f, 1f)
     val reduceMotion = LocalReduceMotion.current
-    Row(
+    val animatedLevel = animateFloatAsState(
+        targetValue = if (isRecording) clamped else 0f,
+        animationSpec = if (reduceMotion) snap() else spring(stiffness = Spring.StiffnessMedium),
+        label = "waveLevel",
+    )
+    val barColor = if (isRecording) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    Canvas(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
             .semantics {
                 contentDescription = if (isRecording) "Recording audio level meter active" else "Audio meter idle"
             },
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        for (i in 0 until barCount) {
-            val wave = ((sin(i * 0.9 + clamped * 6.0) + 1.0) * 0.5).toFloat()
-            val targetFraction = when {
+        val level = animatedLevel.value
+        val barWidth = 6.dp.toPx()
+        val step = 12.dp.toPx()
+        val startX = (size.width - (WAVE_BARS * step - (step - barWidth))) / 2
+        repeat(WAVE_BARS) { i ->
+            val wave = ((sin(i * 0.9 + level * 6.0) + 1.0) * 0.5).toFloat()
+            val fraction = when {
                 !isRecording -> 0.18f
-                reduceMotion -> (0.28f + clamped * 0.62f).coerceIn(0.28f, 1f)
-                else -> (0.2f + clamped * 0.65f * wave + 0.15f * wave).coerceIn(0.18f, 1f)
+                reduceMotion -> 0.28f + level * 0.62f
+                else -> (0.2f + level * 0.65f * wave + 0.15f * wave).coerceIn(0.18f, 1f)
             }
-            val barFraction = if (reduceMotion) {
-                targetFraction
-            } else {
-                val animated by animateFloatAsState(targetValue = targetFraction, label = "wave_$i")
-                animated
-            }
-            Box(
-                modifier = Modifier
-                    .width(6.dp)
-                    .height((40 * barFraction).dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isRecording) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.outlineVariant
-                        },
-                    ),
+            val barHeight = 40.dp.toPx() * fraction
+            drawRoundRect(
+                color = barColor,
+                topLeft = Offset(startX + i * step, (size.height - barHeight) / 2),
+                size = Size(barWidth, barHeight),
+                cornerRadius = CornerRadius(barWidth / 2),
             )
         }
     }
 }
+
+private const val WAVE_BARS = 14
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -458,6 +464,11 @@ fun ExpressiveProgressBar(
     trackColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
 ) {
     val clamped = progress.coerceIn(0f, 1f)
+    val animated = animateFloatAsState(
+        targetValue = clamped,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "progress",
+    )
     if (LocalReduceMotion.current) {
         LinearProgressIndicator(
             progress = { clamped },
@@ -469,7 +480,7 @@ fun ExpressiveProgressBar(
         )
     } else {
         LinearWavyProgressIndicator(
-            progress = { clamped },
+            progress = { animated.value.coerceIn(0f, 1f) },
             modifier = modifier.height(10.dp),
             color = color,
             trackColor = trackColor,
@@ -511,6 +522,7 @@ fun CefrReadinessCard(
                         text = estimate.subLevelCode,
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
+                        modifier = Modifier.semantics { heading() },
                     )
                     Text(
                         text = estimate.currentLabel,

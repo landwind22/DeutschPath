@@ -312,9 +312,9 @@ class DeutschPathFuzzAndPerfTest {
             val rating = ratings[rng.nextInt(ratings.size)]
             card = scheduler.schedule(card, rating, step.toLong())
             assertTrue(card.easeFactor.isFinite() && card.easeFactor >= Sm2Scheduler.MIN_EASE_FACTOR)
-            assertTrue(card.intervalDays >= 1)
+            assertTrue(card.intervalDays >= 0)
             assertTrue(card.repetitions >= 0)
-            assertTrue(card.nextReviewEpochDay > step.toLong())
+            assertTrue(card.nextReviewEpochDay >= step.toLong())
         }
         Log.i("DeutschPathFuzz", "Domain fuzz complete: strings=${adversarialInputs.size} sm2Steps=500")
     }

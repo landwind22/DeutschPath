@@ -3,6 +3,8 @@ package com.deutschpath.app.ui.call
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -62,13 +65,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -76,8 +79,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -92,6 +99,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.app.ui.common.openAppPermissionSettings
 import com.deutschpath.core.domain.call.CallTopic
 import com.deutschpath.core.domain.call.CallTopicCatalog
 import com.deutschpath.core.domain.call.VoiceCallDialogueEngine
@@ -144,6 +152,7 @@ data class VoiceVideoCallUiState(
     val suggestions: List<String> = emptyList(),
     val showHints: Boolean = false,
     val handsFreeEnabled: Boolean = false,
+    val isHandsFreePaused: Boolean = false,
     val isThinking: Boolean = false,
     val isSpeaking: Boolean = false,
     val isCloserReached: Boolean = false,
@@ -192,6 +201,8 @@ class VoiceVideoCallViewModel @Inject constructor(
     private var isPaused = false
     private var hasMicPermission = false
     private var awaitingSttResult = false
+    private var pendingMicStart = false
+    private var relistensLeft = MAX_RELISTENS
     private var activeTtsSessionId: Long = -1L
     private var hasSavedSession = false
     private var sessionPersisted = false
@@ -226,6 +237,7 @@ class VoiceVideoCallViewModel @Inject constructor(
                         activeTtsSessionId = -1L
                         autoListenJob?.cancel()
                         _uiState.update { it.copy(mood = AvatarMood.IDLE, errorMessage = event.message) }
+                        relistenOrPauseHandsFree()
                     }
                 }
             }
@@ -247,9 +259,15 @@ class VoiceVideoCallViewModel @Inject constructor(
                         val transcript = stt.transcript.trim()
                         if (transcript.isNotEmpty()) {
                             submitUserTurn(transcript)
+                        } else {
+                            relistenOrPauseHandsFree()
                         }
                     }
-                    is SttState.Error -> awaitingSttResult = false
+                    is SttState.Error -> {
+                        if (!awaitingSttResult) return@collect
+                        awaitingSttResult = false
+                        relistenOrPauseHandsFree()
+                    }
                     else -> Unit
                 }
             }
@@ -272,7 +290,16 @@ class VoiceVideoCallViewModel @Inject constructor(
 
         startJob?.cancel()
         startJob = viewModelScope.launch {
-            val facts = voiceCallRepository.observeMemoryFacts().first()
+            var memoryError: String? = null
+            val facts: List<LearnerMemoryFact> = try {
+                voiceCallRepository.observeMemoryFacts().first()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w("DeutschPath", "Call memory failed to load", e)
+                memoryError = "Could not load what ${persona.displayName} remembers. Keep talking, or reopen the call to retry."
+                emptyList()
+            }
             if (_uiState.value.showScorecard) return@launch
             memoryFacts = facts
             val topic = CallTopicCatalog.findOrDefault(topicId)
@@ -288,6 +315,7 @@ class VoiceVideoCallViewModel @Inject constructor(
                 usedBlindListening = persona.defaultCaptionMode == CaptionVisibilityMode.BLURRED_GERMAN,
                 storedMemoryCount = facts.size,
                 callStreakDays = _uiState.value.callStreakDays,
+                errorMessage = memoryError,
             )
             if (!isPaused) {
                 startTimer()
@@ -321,8 +349,11 @@ class VoiceVideoCallViewModel @Inject constructor(
     }
 
     fun setHandsFree(enabled: Boolean) {
-        _uiState.update { it.copy(handsFreeEnabled = enabled) }
-        if (!enabled) {
+        relistensLeft = MAX_RELISTENS
+        _uiState.update { it.copy(handsFreeEnabled = enabled, isHandsFreePaused = false) }
+        if (enabled) {
+            maybeTriggerHandsFreeListen()
+        } else {
             autoListenJob?.cancel()
         }
     }
@@ -338,8 +369,20 @@ class VoiceVideoCallViewModel @Inject constructor(
         activeTtsSessionId = ttsEngine.speakTracked(text, speed)
     }
 
+    private fun relistenOrPauseHandsFree() {
+        if (!_uiState.value.handsFreeEnabled) return
+        if (relistensLeft > 0) {
+            relistensLeft -= 1
+            maybeTriggerHandsFreeListen()
+        } else {
+            _uiState.update { it.copy(isHandsFreePaused = true) }
+        }
+    }
+
+    /** Waits for the persona to finish: a line still being spoken triggers this again when it completes. */
     private fun maybeTriggerHandsFreeListen() {
         val state = _uiState.value
+        if (activeTtsSessionId != -1L) return
         if (!state.handsFreeEnabled || isPaused || state.showScorecard || state.isCloserReached || !hasMicPermission) return
         autoListenJob?.cancel()
         autoListenJob = viewModelScope.launch {
@@ -349,31 +392,44 @@ class VoiceVideoCallViewModel @Inject constructor(
                 latest.handsFreeEnabled &&
                 hasMicPermission &&
                 !isPaused &&
+                activeTtsSessionId == -1L &&
                 !latest.showScorecard &&
                 !latest.isCloserReached &&
                 !latest.isThinking &&
                 !latest.isSpeaking &&
                 latest.sttState !is SttState.Listening
             ) {
-                startMic()
+                listen()
             }
         }
     }
 
     fun startMic() {
+        // The permission dialog reports back before the screen resumes.
+        if (isPaused) {
+            pendingMicStart = true
+            return
+        }
+        relistensLeft = MAX_RELISTENS
+        listen()
+    }
+
+    private fun listen() {
         val state = _uiState.value
         if (isPaused || state.showScorecard || state.isCloserReached || state.isThinking || state.sttState is SttState.Listening) return
         autoListenJob?.cancel()
         activeTtsSessionId = -1L
         ttsEngine.stop()
+        _uiState.update { it.copy(isHandsFreePaused = false) }
         awaitingSttResult = true
         sttEngine.startListening()
     }
 
     fun stopMic() {
         autoListenJob?.cancel()
-        awaitingSttResult = false
-        sttEngine.stopListening()
+        // The learner chose to stop, so silence must not open the mic again.
+        relistensLeft = 0
+        sttEngine.finishListening()
     }
 
     fun submitUserTurn(rawText: String, expectedTarget: String? = null) {
@@ -382,13 +438,14 @@ class VoiceVideoCallViewModel @Inject constructor(
         if (text.isEmpty() || state.isThinking || state.showScorecard) return
         autoListenJob?.cancel()
         awaitingSttResult = false
+        relistensLeft = MAX_RELISTENS
         sttEngine.stopListening()
         activeTtsSessionId = -1L
         ttsEngine.stop()
 
         val nextTurnNumber = state.userTurnCount + 1
         val epochDay = LocalDate.now().toEpochDay()
-        _uiState.update { it.copy(isThinking = true, mood = AvatarMood.THINKING, errorMessage = null) }
+        _uiState.update { it.copy(isThinking = true, isHandsFreePaused = false, mood = AvatarMood.THINKING, errorMessage = null) }
 
         turnJob?.cancel()
         turnJob = viewModelScope.launch {
@@ -426,7 +483,7 @@ class VoiceVideoCallViewModel @Inject constructor(
                     null
                 } ?: localResult.partnerTurn
 
-                if (isPaused || _uiState.value.showScorecard) {
+                if (_uiState.value.showScorecard) {
                     _uiState.update { it.copy(isThinking = false, mood = AvatarMood.IDLE) }
                     return@launch
                 }
@@ -446,7 +503,7 @@ class VoiceVideoCallViewModel @Inject constructor(
                         peekedTurnId = null,
                     )
                 }
-                speakPartnerLine(finalPartnerTurn.german, TtsSpeed.NORMAL)
+                if (!isPaused) speakPartnerLine(finalPartnerTurn.german, TtsSpeed.NORMAL)
             } catch (ce: CancellationException) {
                 _uiState.update { it.copy(isThinking = false, mood = AvatarMood.IDLE) }
                 throw ce
@@ -459,6 +516,8 @@ class VoiceVideoCallViewModel @Inject constructor(
     fun finishCall(onExitIfEmpty: () -> Unit) {
         val state = _uiState.value
         pauseAudioAndTimer()
+        turnJob?.cancel()
+        _uiState.update { it.copy(isThinking = false, mood = AvatarMood.IDLE) }
         if (state.userTurnCount == 0 && !state.showScorecard) {
             onExitIfEmpty()
             return
@@ -528,7 +587,15 @@ class VoiceVideoCallViewModel @Inject constructor(
 
     fun deleteFact(factId: String) {
         viewModelScope.launch {
-            voiceCallRepository.deleteMemoryFact(factId)
+            try {
+                voiceCallRepository.deleteMemoryFact(factId)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w("DeutschPath", "Memory fact was not deleted", e)
+                _uiState.update { it.copy(errorMessage = "Could not delete that fact. Please try again.") }
+                return@launch
+            }
             extractedThisCall.entries.removeAll { it.value.id == factId }
             _uiState.update { state ->
                 state.copy(learnedFactsThisCall = state.learnedFactsThisCall.filterNot { it.id == factId })
@@ -568,7 +635,7 @@ class VoiceVideoCallViewModel @Inject constructor(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                _uiState.update { it.copy(errorMessage = e.message ?: "Could not save corrections to SRS.") }
+                _uiState.update { it.copy(errorMessage = e.message ?: "Could not save corrections to review.") }
             } finally {
                 savingCorrections = false
             }
@@ -585,22 +652,29 @@ class VoiceVideoCallViewModel @Inject constructor(
         if (!_uiState.value.showScorecard && _uiState.value.turns.isNotEmpty()) {
             startTimer()
         }
+        if (pendingMicStart) {
+            pendingMicStart = false
+            startMic()
+        } else {
+            maybeTriggerHandsFreeListen()
+        }
     }
 
+    /** A reply that is still being prepared goes on, so a turn is not lost when the learner looks away or rotates. */
     fun pauseAudioAndTimer() {
         isPaused = true
+        pendingMicStart = false
         startJob?.cancel()
         if (_uiState.value.turns.isEmpty()) {
             initializedKey = null
         }
-        turnJob?.cancel()
         timerJob?.cancel()
         autoListenJob?.cancel()
         awaitingSttResult = false
         activeTtsSessionId = -1L
         ttsEngine.stop()
         sttEngine.reset()
-        _uiState.update { it.copy(isThinking = false, mood = if (it.mood == AvatarMood.LISTENING || it.mood == AvatarMood.THINKING) AvatarMood.IDLE else it.mood) }
+        _uiState.update { it.copy(mood = if (it.mood == AvatarMood.LISTENING) AvatarMood.IDLE else it.mood) }
     }
 
     private fun startTimer() {
@@ -613,8 +687,8 @@ class VoiceVideoCallViewModel @Inject constructor(
         }
     }
 
-    override fun onCleared() {
-        pauseAudioAndTimer()
+    private companion object {
+        const val MAX_RELISTENS = 2
     }
 }
 
@@ -651,11 +725,10 @@ fun VoiceVideoCallRoute(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.pauseAudioAndTimer()
-        }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+
+    BackHandler(enabled = !state.showScorecard) { viewModel.finishCall(onExitIfEmpty = onBack) }
 
     if (state.showScorecard) {
         PostCallScorecardScreen(
@@ -754,6 +827,7 @@ fun VoiceVideoCallScreen(
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics { heading() },
                         )
                         Text(
                             "Turn ${state.userTurnCount}/${state.persona.targetTurns} · $formattedTime · ${state.topic.cefrLevel.code}",
@@ -928,6 +1002,18 @@ fun VoiceVideoCallScreen(
                 (sttError?.message ?: micDeniedMessage ?: state.errorMessage)?.let { err ->
                     Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
                 }
+                if (micDeniedMessage != null) {
+                    TextButton(onClick = context::openAppPermissionSettings) { Text("Open settings") }
+                }
+                if (state.handsFreeEnabled && state.isHandsFreePaused) {
+                    Text(
+                        "Hands-Free paused. Tap the mic to carry on.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
 
                 if (state.isCloserReached) {
                     Button(
@@ -957,19 +1043,19 @@ fun VoiceVideoCallScreen(
                             )
                         }
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text("Hands-Free", style = MaterialTheme.typography.labelMedium)
-                            Switch(
-                                checked = state.handsFreeEnabled,
-                                onCheckedChange = { enabled ->
+                            modifier = Modifier
+                                .toggleable(value = state.handsFreeEnabled, role = Role.Switch) { enabled ->
                                     if (enabled && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                                         micLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                     }
                                     onSetHandsFree(enabled)
-                                },
-                            )
+                                }
+                                .defaultMinSize(minHeight = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("Hands-Free", style = MaterialTheme.typography.labelMedium)
+                            Switch(checked = state.handsFreeEnabled, onCheckedChange = null)
                         }
                     }
                 }
@@ -1068,7 +1154,7 @@ fun PostCallScorecardScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Call Recap · ${state.persona.displayName}") },
+                title = { Text("Call Recap · ${state.persona.displayName}", modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(onClick = onDone, modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Done")
@@ -1098,7 +1184,12 @@ fun PostCallScorecardScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(40.dp))
-                        Text("Call Complete!", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            "Call Complete!",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.semantics { heading() },
+                        )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -1200,9 +1291,9 @@ fun PostCallScorecardScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             if (state.correctionsSavedToSrs) {
-                                "Corrections saved to SRS"
+                                "Corrections saved to review"
                             } else {
-                                "Save ${state.correctionsCount} correction(s) to SRS"
+                                "Save ${state.correctionsCount} correction(s) to review"
                             },
                         )
                     }
@@ -1210,7 +1301,12 @@ fun PostCallScorecardScreen(
             }
 
             item {
-                Text("Call Transcript", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "Call Transcript",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() },
+                )
             }
 
             items(state.turns, key = { it.id }) { turn ->

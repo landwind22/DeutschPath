@@ -2,7 +2,7 @@
 
 Offline-first native Android German learning app (Kotlin, Jetpack Compose, Material 3 Expressive, Navigation 3, Room v4, Hilt, WorkManager, TinyASR native JNI + ML Kit GenAI + deterministic offline fallbacks).
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for architecture, Room schema, CEFR A1–C1 curriculum packs, speech pipeline, 6 GB RAM governance, and release notes.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for architecture, Room schema, CEFR A1–C1 curriculum packs, speech pipeline, 6 GB RAM governance, and release notes. Decisions and their reasons are in [docs/adr](docs/adr/README.md).
 
 ## Quick Verification & Build
 
@@ -22,6 +22,15 @@ core/speech/native/build_android_jni.sh --host core/speech/build/host-jni
   -Ddeutschpath.runHostJniTest=true
 ```
 
+CI also runs the journey in `app/src/androidTest` on an API 34 emulator. To run it on a device or emulator of your own:
+
+```bash
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+.github/scripts/run-instrumented-tests.sh
+```
+
+The script installs the app with every runtime permission granted and writes its log and a screenshot to `build/emulator-results/`.
+
 ## Configuration Variables
 
 Never commit passwords, keystores, or `.env` files to the repository.
@@ -36,6 +45,12 @@ A non-blank environment variable always takes precedence over its matching Gradl
 | `DEUTSCHPATH_KEYSTORE_PASSWORD` | `deutschpath.keystorePassword` | Keystore password |
 | `DEUTSCHPATH_KEY_ALIAS` | `deutschpath.keyAlias` | Signing key alias |
 | `DEUTSCHPATH_KEY_PASSWORD` | `deutschpath.keyPassword` | Private key password |
+
+### App Version (`app/build.gradle.kts`)
+
+| Environment variable | Gradle property | Default | Purpose |
+| :--- | :--- | :--- | :--- |
+| `DEUTSCHPATH_VERSION_CODE` | `deutschpath.versionCode` | `1` | Play Store version code. Every upload needs a higher number than the last one |
 
 ### Native Build & Toolchain (`core/speech/native/build_android_jni.sh`, CI)
 
@@ -69,6 +84,7 @@ Build and verify the signed APK and Play App Bundle:
 
 ```bash
 source ~/.config/deutschpath/release-signing.env
+export DEUTSCHPATH_VERSION_CODE=2 # higher than the last upload
 ./gradlew :app:assembleRelease :app:bundleRelease
 apksigner verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
 jarsigner -verify app/build/outputs/bundle/release/app-release.aab

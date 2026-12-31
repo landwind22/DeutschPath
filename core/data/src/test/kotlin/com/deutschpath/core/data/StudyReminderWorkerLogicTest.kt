@@ -74,6 +74,24 @@ class StudyReminderWorkerLogicTest {
     }
 
     @Test
+    fun `a run hours after the chosen time stays quiet but still reschedules`() {
+        var notified = 0
+        var rescheduled = 0
+        executeReminderCycle(
+            preferences = UserPreferences(dailyReminderEnabled = true, dailyXpGoal = 50),
+            todayEpochDay = today,
+            activities = emptyList(),
+            stats = UserStatsEntity(),
+            isTooLate = true,
+            canPostNotifications = { true },
+            postNotification = { _, _ -> notified++ },
+            rescheduleNext = { rescheduled++ },
+        )
+        assertEquals(0, notified)
+        assertEquals(1, rescheduled)
+    }
+
+    @Test
     fun `permission denied skips posting notification but still reschedules`() {
         var notified = 0
         var rescheduled = 0

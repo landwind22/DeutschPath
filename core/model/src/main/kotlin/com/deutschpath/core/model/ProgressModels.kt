@@ -158,6 +158,7 @@ data class UserPreferences(
     val aiEnginePreference: AiEnginePreference = AiEnginePreference.AUTO,
     val sttEnginePreference: SttEnginePreference = SttEnginePreference.AUTO,
     val hapticsEnabled: Boolean = true,
+    val soundEffectsEnabled: Boolean = true,
     val streakFreezeAvailable: Boolean = true,
     val streakFreezeUsedEpochDays: List<Long> = emptyList(),
     val dailyReminderEnabled: Boolean = false,

@@ -10,7 +10,7 @@ val AlpineForest = Color(0xFF1B5E4B)
 val AlpineForestContainer = Color(0xFFCDE9DD)
 val OnAlpineForestContainer = Color(0xFF0A3227)
 
-val OchreAmber = Color(0xFFC67D19)
+val OchreAmber = Color(0xFF8A5207)
 val OchreAmberContainer = Color(0xFFFDE4BD)
 val OnOchreAmberContainer = Color(0xFF3E2400)
 

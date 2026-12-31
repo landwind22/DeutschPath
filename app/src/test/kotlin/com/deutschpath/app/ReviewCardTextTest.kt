@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class ReviewCardTextTest {
     private val db: DeutschPathDatabase = DataProvidesModule.createDatabase(ApplicationProvider.getApplicationContext(), "card_text_test.db")
-    private val cards = SrsRepositoryImpl(db.srsDao())
+    private val cards = SrsRepositoryImpl(db, db.srsDao(), db.vocabDao())
 
     @After
     fun closeDatabase() {

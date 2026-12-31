@@ -1,11 +1,16 @@
 package com.deutschpath.core.data
 
+import com.deutschpath.core.data.di.DataProvidesModule
 import com.deutschpath.core.data.packs.ContentPackIngestor
 import com.deutschpath.core.data.packs.DatabaseSeeder
 import com.deutschpath.core.data.packs.PackUpgrade
 import com.deutschpath.core.data.packs.packUpgrade
 import com.deutschpath.core.data.repository.BackupSanitizer
+import com.deutschpath.core.data.repository.speakingAttemptXp
 import com.deutschpath.core.domain.srs.Sm2Scheduler
+import com.deutschpath.core.model.AchievementId
+import com.deutschpath.core.model.BackupPreview
+import com.deutschpath.core.model.CompletionRecord
 import com.deutschpath.core.model.ContentPackPayload
 import com.deutschpath.core.model.DailyActivity
 import com.deutschpath.core.model.DeutschPathBackup
@@ -13,11 +18,14 @@ import com.deutschpath.core.model.Exercise
 import com.deutschpath.core.model.GrammaticalGender
 import com.deutschpath.core.model.PackInstallState
 import com.deutschpath.core.model.SrsCard
+import com.deutschpath.core.model.ThemeMode
 import com.deutschpath.core.model.UserPreferences
 import java.io.File
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -161,6 +169,118 @@ class ContentPackAndBackupTest {
         assertEquals(PackUpgrade.NONE, upgrade(PackInstallState.FAILED, catalog.version, hasContent = false))
         assertEquals(PackUpgrade.NONE, upgrade(PackInstallState.INSTALLED, catalog.version, hasContent = true))
     }
+
+    @Test
+    fun `a speaking attempt that is only noise earns no XP`() {
+        assertEquals(listOf(0, 0, 3, 3, 8, 8), listOf(0, 19, 20, 69, 70, 100).map { speakingAttemptXp(it) })
+    }
+
+    @Test
+    fun `backup keeps completion counts and dates and drops records of unknown ids`() {
+        val backup = emptyBackup().copy(
+            completedLessonIds = listOf("u1_l1"),
+            completedStoryIds = listOf("story_u1"),
+            lessonCompletions = listOf(
+                CompletionRecord("u1_l1", completedCount = 4, lastCompletedEpochDay = 20_800L),
+                CompletionRecord("not_completed", completedCount = 9, lastCompletedEpochDay = 20_800L),
+            ),
+            storyCompletions = listOf(CompletionRecord("story_u1", completedCount = -2, lastCompletedEpochDay = -7L)),
+        )
+
+        val restored = BackupSanitizer.sanitize(json.encodeToString(backup), json, emptySet())
+
+        assertEquals(listOf(CompletionRecord("u1_l1", 4, 20_800L)), restored.lessonCompletions)
+        assertEquals(listOf(CompletionRecord("story_u1", 1, 0L)), restored.storyCompletions)
+        assertEquals(emptyList<CompletionRecord>(), restored.videoCompletions)
+    }
+
+    @Test
+    fun `backup from a newer version loses only the values this version does not know`() {
+        val raw = """
+            {
+              "exportedAtEpochMs": 1,
+              "completedLessonIds": ["u1_l1"],
+              "lessonBestScores": {"u1_l1": 90},
+              "dailyActivities": [],
+              "srsCards": [],
+              "unlockedAchievements": [
+                {"id": "FIRST_LESSON", "unlockedAtEpochDay": 5},
+                {"id": "WALKED_ON_THE_MOON", "unlockedAtEpochDay": 6}
+              ],
+              "installedPackIds": [],
+              "preferences": {"themeMode": "NEON", "dailyXpGoal": 80},
+              "callSessions": [
+                {"id": "c1", "persona": "ROBOT", "topicId": "t", "cefrLevel": "A1", "epochDay": 1, "durationSeconds": 1,
+                 "userTurns": 1, "averagePronunciation": 1, "correctionsCount": 0, "usedBlindListening": false, "xpEarned": 1, "summary": ""}
+              ]
+            }
+        """.trimIndent()
+
+        val restored = BackupSanitizer.sanitize(raw, DataProvidesModule.provideJson(), emptySet())
+
+        assertEquals(listOf("u1_l1"), restored.completedLessonIds)
+        assertEquals(listOf(AchievementId.FIRST_LESSON), restored.unlockedAchievements.map { it.id })
+        assertEquals(ThemeMode.SYSTEM, restored.preferences.themeMode)
+        assertEquals(80, restored.preferences.dailyXpGoal)
+        assertTrue(restored.callSessions.isEmpty())
+    }
+
+    @Test
+    fun `a file that is not a backup is rejected as unreadable`() {
+        listOf("", "null", "[]", "42", "{", "{}").forEach { raw ->
+            val error = runCatching { BackupSanitizer.sanitize(raw, DataProvidesModule.provideJson(), emptySet()) }.exceptionOrNull()
+            assertTrue("Expected a SerializationException for '$raw', got $error", error is SerializationException)
+        }
+    }
+
+    @Test
+    fun `a file nested absurdly deep is rejected as unreadable`() {
+        val deep = "[".repeat(100_000) + "]".repeat(100_000)
+        listOf(deep, """{"completedLessonIds":$deep}""", """{"srsCards":[{"id":$deep}]}""", """{"newField":$deep}""").forEach { file ->
+            assertThrows(SerializationException::class.java) { BackupSanitizer.sanitize(file, json, emptySet()) }
+        }
+    }
+
+    @Test
+    fun `brackets inside a text do not count as nesting`() {
+        val name = "[{".repeat(100) + "\\\"" + "[{".repeat(100)
+        val backup = """{"schemaVersion":3,"exportedAtEpochMs":1,"completedLessonIds":["$name"],"lessonBestScores":{},"dailyActivities":[],"srsCards":[],"unlockedAchievements":[],"installedPackIds":[],"preferences":{}}"""
+        assertEquals(1, BackupSanitizer.sanitize(backup, json, emptySet()).completedLessonIds.size)
+    }
+
+    @Test
+    fun `preview tells what a backup holds`() {
+        val backup = emptyBackup().copy(
+            exportedAtEpochMs = 1_767_000_000_000L,
+            completedLessonIds = listOf("u1_l1", "u1_l2"),
+            dailyActivities = listOf(10L, 11L, 12L, 20L).map { DailyActivity(it, xpEarned = 30, lessonsCompleted = 1, reviewsCompleted = 0) } +
+                DailyActivity(13L, xpEarned = 0, lessonsCompleted = 0, reviewsCompleted = 0),
+            srsCards = listOf(SrsCard("c1", "v1", "u1", "der Test", "test", "[tɛst]", GrammaticalGender.DER, "")),
+        )
+
+        assertEquals(
+            BackupPreview(
+                totalXp = 120,
+                lessonsCompleted = 2,
+                longestStreakDays = 3,
+                srsCardCount = 1,
+                exportedAtEpochMs = 1_767_000_000_000L,
+            ),
+            BackupSanitizer.preview(backup),
+        )
+        assertEquals(BackupPreview(0, 0, 0, 0, exportedAtEpochMs = null), BackupSanitizer.preview(emptyBackup()))
+    }
+
+    private fun emptyBackup() = DeutschPathBackup(
+        exportedAtEpochMs = 0L,
+        completedLessonIds = emptyList(),
+        lessonBestScores = emptyMap(),
+        dailyActivities = emptyList(),
+        srsCards = emptyList(),
+        unlockedAchievements = emptyList(),
+        installedPackIds = emptyList(),
+        preferences = UserPreferences(),
+    )
 
     @Test
     fun `backup v1 JSON imports cleanly into schema v2 with defaults`() {

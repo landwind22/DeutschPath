@@ -1,5 +1,6 @@
 package com.deutschpath.app.ui.review
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,56 +49,94 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.app.ui.common.ErrorBar
+import com.deutschpath.app.ui.common.STORAGE_HINT
+import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
 import com.deutschpath.core.domain.repository.SrsRepository
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import com.deutschpath.core.domain.repository.currentOrDefault
+import com.deutschpath.core.domain.search.searchVocab
 import com.deutschpath.core.domain.srs.Sm2Scheduler
 import com.deutschpath.core.domain.usecase.GetDueReviewCardsUseCase
 import com.deutschpath.core.domain.usecase.GetReviewAdviceUseCase
-import com.deutschpath.core.domain.usecase.SearchDictionaryUseCase
 import com.deutschpath.core.domain.usecase.SubmitSrsReviewUseCase
 import com.deutschpath.core.model.GrammaticalGender
 import com.deutschpath.core.model.ReviewRating
 import com.deutschpath.core.model.SrsCard
 import com.deutschpath.core.model.VocabEntry
+import com.deutschpath.core.ui.components.ExpressiveLoadingSpinner
+import com.deutschpath.core.ui.components.ExpressiveProgressBar
 import com.deutschpath.core.ui.components.GenderPill
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class ReviewUiState(
+    val isLoading: Boolean = false,
     val dueCards: List<SrsCard> = emptyList(),
+    val reviewedCardIds: Set<String> = emptySet(),
     val advice: String = "",
     val dictionary: List<VocabEntry> = emptyList(),
     val srsVocabIds: Set<String> = emptySet(),
-    val query: String = "",
+    val srsHeadwords: Set<String> = emptySet(),
     val genderFilter: GrammaticalGender? = null,
     val hapticsEnabled: Boolean = true,
-)
+    val saveError: String? = null,
+) {
+    /** A rated card stays in [dueCards] until the database catches up, so it must not count twice. */
+    val sessionCardCount: Int get() = (reviewedCardIds + dueCards.map { it.id }).size
+}
 
-@OptIn(ExperimentalCoroutinesApi::class)
+/** Today's ratings. "Again" keeps a card due, so it is not done yet and comes back after the cards not seen so far. */
+private data class ReviewSession(
+    val doneIds: Set<String> = emptySet(),
+    val repeatIds: List<String> = emptyList(),
+) {
+    fun rated(cardId: String, rating: ReviewRating): ReviewSession =
+        if (rating == ReviewRating.AGAIN) {
+            ReviewSession(doneIds - cardId, repeatIds - cardId + cardId)
+        } else {
+            ReviewSession(doneIds + cardId, repeatIds - cardId)
+        }
+
+    fun inOrder(due: List<SrsCard>): List<SrsCard> = due.sortedBy { repeatIds.indexOf(it.id) }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
 class ReviewViewModel @Inject constructor(
     getDueReviewCards: GetDueReviewCardsUseCase,
     private val submitSrsReview: SubmitSrsReviewUseCase,
-    private val searchDictionary: SearchDictionaryUseCase,
+    curriculumRepository: CurriculumRepository,
     private val srsRepository: SrsRepository,
     private val preferencesRepository: UserPreferencesRepository,
     private val getReviewAdvice: GetReviewAdviceUseCase,
@@ -107,33 +146,43 @@ class ReviewViewModel @Inject constructor(
     private val queryFlow = MutableStateFlow("")
     private val genderFlow = MutableStateFlow<GrammaticalGender?>(null)
     private val todayFlow = MutableStateFlow(LocalDate.now().toEpochDay())
+    private val sessionFlow = MutableStateFlow(ReviewSession())
+    private val saveErrorFlow = MutableStateFlow<String?>(null)
     private val scheduler = Sm2Scheduler()
     private var ratingInFlight = false
 
     private val dueCardsFlow = todayFlow.flatMapLatest { day -> getDueReviewCards(day) }
-    private val filteredDict = combine(queryFlow, genderFlow) { q, g -> q to g }
-        .flatMapLatest { (q, g) -> searchDictionary(q, g) }
+    private val dictionaryFlow = combine(
+        curriculumRepository.observeAllVocab(),
+        queryFlow.debounce { if (it.isBlank()) 0L else SEARCH_DEBOUNCE_MILLIS },
+        genderFlow,
+    ) { entries, query, gender -> searchVocab(entries, query, gender) }
+        .flowOn(Dispatchers.Default)
 
     val uiState: StateFlow<ReviewUiState> = combine(
         dueCardsFlow,
-        filteredDict,
+        dictionaryFlow,
         srsRepository.observeAllCards(),
-        combine(queryFlow, genderFlow) { q, g -> q to g },
+        combine(genderFlow, sessionFlow, saveErrorFlow, ::Triple),
         preferencesRepository.observePreferences(),
-    ) { due, dict, allCards, filter, prefs ->
+    ) { due, dict, allCards, (gender, session, saveError), prefs ->
         ReviewUiState(
-            dueCards = due,
+            dueCards = session.inOrder(due),
+            reviewedCardIds = session.doneIds,
             advice = getReviewAdvice(due),
             dictionary = dict,
             srsVocabIds = allCards.map { it.vocabId }.toSet(),
-            query = filter.first,
-            genderFilter = filter.second,
+            srsHeadwords = allCards.map { it.frontGerman }.toSet(),
+            genderFilter = gender,
             hapticsEnabled = prefs.hapticsEnabled,
+            saveError = saveError,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReviewUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReviewUiState(isLoading = true))
 
     fun refreshDate() {
-        todayFlow.value = LocalDate.now().toEpochDay()
+        val today = LocalDate.now().toEpochDay()
+        if (today != todayFlow.value) sessionFlow.value = ReviewSession()
+        todayFlow.value = today
     }
 
     fun updateQuery(q: String) {
@@ -151,12 +200,18 @@ class ReviewViewModel @Inject constructor(
         if (ratingInFlight) return
         ratingInFlight = true
         viewModelScope.launch {
+            refreshDate()
+            val before = sessionFlow.value
             try {
-                val day = LocalDate.now().toEpochDay()
-                todayFlow.value = day
-                submitSrsReview(card, rating, day)
+                sessionFlow.value = before.rated(card.id, rating)
+                submitSrsReview(card, rating, todayFlow.value)
+                saveErrorFlow.value = null
             } catch (ce: CancellationException) {
                 throw ce
+            } catch (e: Exception) {
+                Log.e("DeutschPath", "Saving a review failed", e)
+                sessionFlow.value = before
+                saveErrorFlow.value = "This rating was not saved. $STORAGE_HINT"
             } finally {
                 ratingInFlight = false
             }
@@ -165,9 +220,16 @@ class ReviewViewModel @Inject constructor(
 
     fun addToSrs(entry: VocabEntry) {
         viewModelScope.launch {
-            val day = LocalDate.now().toEpochDay()
-            todayFlow.value = day
-            srsRepository.upsertCardsForVocab(listOf(entry), day)
+            refreshDate()
+            try {
+                srsRepository.upsertCardsForVocab(listOf(entry), todayFlow.value)
+                saveErrorFlow.value = null
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.e("DeutschPath", "Adding a word to the review deck failed", e)
+                saveErrorFlow.value = "This word was not added. $STORAGE_HINT"
+            }
         }
     }
 
@@ -176,13 +238,22 @@ class ReviewViewModel @Inject constructor(
             ttsEngine.speak(text, preferencesRepository.currentOrDefault().defaultTtsSpeed)
         }
     }
+
+    fun stopAudio() {
+        ttsEngine.stop()
+    }
+
+    private companion object {
+        const val SEARCH_DEBOUNCE_MILLIS = 150L
+    }
 }
 
 @Composable
 fun ReviewRoute(
     viewModel: ReviewViewModel = hiltViewModel(),
 ) {
-    LaunchedEffect(Unit) { viewModel.refreshDate() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refreshDate() }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.stopAudio() }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     ReviewScreen(
@@ -210,6 +281,9 @@ internal fun ReviewScreen(
     var activeTab by rememberSaveable { mutableIntStateOf(0) }
     var revealedCardId by rememberSaveable { mutableStateOf<String?>(null) }
     var englishFirst by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(query) { onUpdateQuery(query) }
 
     BoxWithConstraints(
         modifier = modifier
@@ -227,6 +301,7 @@ internal fun ReviewScreen(
             Text(
                 text = "Review & Dictionary",
                 style = MaterialTheme.typography.headlineMedium,
+                modifier = Modifier.semantics { heading() },
             )
 
             if (isWide) {
@@ -256,7 +331,8 @@ internal fun ReviewScreen(
                     DictionaryPane(
                         state = state,
                         showPaneHeader = true,
-                        onUpdateQuery = onUpdateQuery,
+                        query = query,
+                        onQueryChange = { query = it },
                         onUpdateGenderFilter = onUpdateGenderFilter,
                         onAddToSrs = onAddToSrs,
                         onSpeak = onSpeak,
@@ -271,7 +347,7 @@ internal fun ReviewScreen(
                         selected = activeTab == 0,
                         onClick = { activeTab = 0 },
                         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        label = { Text("SRS (${state.dueCards.size})") },
+                        label = { Text("Review (${state.dueCards.size})") },
                     )
                     SegmentedButton(
                         selected = activeTab == 1,
@@ -303,7 +379,8 @@ internal fun ReviewScreen(
                     DictionaryPane(
                         state = state,
                         showPaneHeader = false,
-                        onUpdateQuery = onUpdateQuery,
+                        query = query,
+                        onQueryChange = { query = it },
                         onUpdateGenderFilter = onUpdateGenderFilter,
                         onAddToSrs = onAddToSrs,
                         onSpeak = onSpeak,
@@ -313,6 +390,7 @@ internal fun ReviewScreen(
                     )
                 }
             }
+            state.saveError?.let { ErrorBar(it) }
         }
     }
 }
@@ -333,6 +411,7 @@ private fun SrsDeckPane(
     val haptics = LocalHapticFeedback.current
     val scrollState = rememberScrollState()
     val card = state.dueCards.firstOrNull()
+    val hasCards = card != null || state.srsVocabIds.isNotEmpty()
 
     LaunchedEffect(card?.id) {
         scrollState.scrollTo(0)
@@ -347,47 +426,36 @@ private fun SrsDeckPane(
     ) {
         if (showPaneHeader) {
             Text(
-                text = "SRS Review (${state.dueCards.size})",
+                text = "Review Cards (${state.dueCards.size})",
                 style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.semantics { heading() },
             )
         }
 
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Row(
-                modifier = Modifier.padding(12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        if (hasCards) {
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.Rounded.TipsAndUpdates, contentDescription = null)
-                Text(state.advice, style = MaterialTheme.typography.bodySmall)
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.TipsAndUpdates, contentDescription = null)
+                    Text(state.advice, style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
 
+        if (state.sessionCardCount > 0) {
+            SessionProgress(reviewed = state.reviewedCardIds.size, total = state.sessionCardCount)
+        }
+
         if (card == null) {
-            Surface(
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(28.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text("All caught up for today!", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Complete a lesson or add words from the Offline Dictionary to grow your SM-2 deck.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            NoCardDue(state = state, hasCards = hasCards)
         } else {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
@@ -480,7 +548,7 @@ private fun SrsDeckPane(
             if (!isRevealed) {
                 Button(
                     onClick = {
-                        if (state.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (state.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         onToggleReveal(card.id)
                     },
                     modifier = Modifier
@@ -501,7 +569,9 @@ private fun SrsDeckPane(
                                 OutlinedButton(
                                     onClick = {
                                         if (state.hapticsEnabled) {
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            haptics.performHapticFeedback(
+                                                if (rating == ReviewRating.AGAIN) HapticFeedbackType.Reject else HapticFeedbackType.Confirm,
+                                            )
                                         }
                                         onRateCard(card, rating)
                                     },
@@ -512,7 +582,7 @@ private fun SrsDeckPane(
                                 ) {
                                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                         Text(rating.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                                        Text("${days}d", style = MaterialTheme.typography.labelSmall)
+                                        Text(if (days == 0) "today" else "${days}d", style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                             }
@@ -525,10 +595,71 @@ private fun SrsDeckPane(
 }
 
 @Composable
+private fun SessionProgress(reviewed: Int, total: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        ExpressiveProgressBar(progress = reviewed.toFloat() / total, modifier = Modifier.weight(1f))
+        Text(
+            "$reviewed / $total reviewed",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+}
+
+@Composable
+private fun NoCardDue(state: ReviewUiState, hasCards: Boolean) {
+    val reviewed = state.reviewedCardIds.size
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(28.dp)
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (state.isLoading) {
+                ExpressiveLoadingSpinner()
+                Text("Loading your cards...", style = MaterialTheme.typography.titleMedium)
+            } else {
+                Icon(
+                    if (hasCards) Icons.Rounded.CheckCircle else Icons.Rounded.Add,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    if (hasCards) "All caught up for today!" else "No review cards yet",
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    when {
+                        !hasCards -> "Finish a lesson to add your first cards. You can also add words from the dictionary."
+                        reviewed > 0 -> "You reviewed $reviewed ${if (reviewed == 1) "card" else "cards"}. The next ones appear here when they are due."
+                        else -> "Complete a lesson or add words from the Offline Dictionary to grow your SM-2 deck."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun DictionaryPane(
     state: ReviewUiState,
     showPaneHeader: Boolean,
-    onUpdateQuery: (String) -> Unit,
+    query: String,
+    onQueryChange: (String) -> Unit,
     onUpdateGenderFilter: (GrammaticalGender?) -> Unit,
     onAddToSrs: (VocabEntry) -> Unit,
     onSpeak: (String) -> Unit,
@@ -542,11 +673,12 @@ private fun DictionaryPane(
             Text(
                 text = "Offline Dictionary (${state.dictionary.size})",
                 style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.semantics { heading() },
             )
         }
         OutlinedTextField(
-            value = state.query,
-            onValueChange = onUpdateQuery,
+            value = query,
+            onValueChange = onQueryChange,
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
             label = { Text("Search German, English, or IPA") },
             singleLine = true,
@@ -577,7 +709,7 @@ private fun DictionaryPane(
                 }
             }
             items(state.dictionary, key = { it.id }) { word ->
-                val inDeck = word.id in state.srsVocabIds
+                val inDeck = word.id in state.srsVocabIds || word.displayGerman in state.srsHeadwords
                 Surface(
                     shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -604,7 +736,7 @@ private fun DictionaryPane(
                         if (inDeck) {
                             Icon(
                                 Icons.Rounded.CheckCircle,
-                                contentDescription = "In SRS deck",
+                                contentDescription = "In review deck",
                                 tint = MaterialTheme.colorScheme.primary,
                             )
                         } else {
@@ -612,7 +744,7 @@ private fun DictionaryPane(
                                 onClick = { onAddToSrs(word) },
                                 modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
-                                Icon(Icons.Rounded.Add, contentDescription = "Add ${word.german} to SRS deck")
+                                Icon(Icons.Rounded.Add, contentDescription = "Add ${word.german} to review deck")
                             }
                         }
                     }

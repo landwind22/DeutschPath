@@ -1,8 +1,10 @@
 package com.deutschpath.app.navigation
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -11,6 +13,7 @@ import androidx.compose.material.icons.rounded.Route
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
@@ -20,8 +23,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
@@ -79,50 +85,41 @@ fun DeutschPathApp() {
             }
         },
     ) {
-        NavDisplay(
+        DeutschPathNavDisplay(
             backStack = backStack,
-            onBack = {
-                if (backStack.size > 1) {
-                    backStack.removeLastOrNull()
-                }
-            },
-            entryDecorators = listOf(
-                rememberSaveableStateHolderNavEntryDecorator(),
-                rememberViewModelStoreNavEntryDecorator(),
-            ),
             entryProvider = entryProvider {
-                entry<AppRoute.Path> {
+                entry<AppRoute.Path> { key ->
                     TopLevelDestination {
                         PathRoute(
                             onStartLesson = { unitId, lessonId ->
-                                backStack.add(AppRoute.LessonPlayer(unitId, lessonId))
+                                pushFrom(backStack, key, AppRoute.LessonPlayer(unitId, lessonId))
                             },
                             onOpenGuidebook = { unitId ->
-                                backStack.add(AppRoute.UnitGuidebook(unitId))
+                                pushFrom(backStack, key, AppRoute.UnitGuidebook(unitId))
                             },
                             onOpenStory = { storyId ->
-                                backStack.add(AppRoute.StoryReader(storyId))
+                                pushFrom(backStack, key, AppRoute.StoryReader(storyId))
                             },
                             onOpenRoleplay = { scenarioId ->
-                                backStack.add(AppRoute.RoleplaySession(scenarioId))
+                                pushFrom(backStack, key, AppRoute.RoleplaySession(scenarioId))
                             },
                             onOpenRadio = { episodeId ->
-                                backStack.add(AppRoute.RadioEpisode(episodeId))
+                                pushFrom(backStack, key, AppRoute.RadioEpisode(episodeId))
                             },
                             onOpenVideo = { videoId ->
-                                backStack.add(AppRoute.VideoLesson(videoId))
+                                pushFrom(backStack, key, AppRoute.VideoLesson(videoId))
                             },
                             onOpenAlphabetLab = {
-                                backStack.add(AppRoute.AlphabetLab)
+                                pushFrom(backStack, key, AppRoute.AlphabetLab)
                             },
                             onOpenMasteryLab = {
-                                backStack.add(AppRoute.MasteryLab)
+                                pushFrom(backStack, key, AppRoute.MasteryLab)
                             },
                             onStartCall = { personaName, topicId ->
-                                backStack.add(AppRoute.VoiceVideoCall(personaName, topicId))
+                                pushFrom(backStack, key, AppRoute.VoiceVideoCall(personaName, topicId))
                             },
                             onOpenProfile = {
-                                navigateTopLevel(backStack, AppRoute.Profile)
+                                pushFrom(backStack, key, AppRoute.Profile)
                             },
                         )
                     }
@@ -130,32 +127,32 @@ fun DeutschPathApp() {
                 entry<AppRoute.Review> {
                     TopLevelDestination { ReviewRoute() }
                 }
-                entry<AppRoute.Practice> {
+                entry<AppRoute.Practice> { key ->
                     TopLevelDestination {
                         PracticeRoute(
                             onOpenStory = { storyId ->
-                                backStack.add(AppRoute.StoryReader(storyId))
+                                pushFrom(backStack, key, AppRoute.StoryReader(storyId))
                             },
                             onOpenRoleplay = { scenarioId ->
-                                backStack.add(AppRoute.RoleplaySession(scenarioId))
+                                pushFrom(backStack, key, AppRoute.RoleplaySession(scenarioId))
                             },
                             onOpenVideo = { videoId ->
-                                backStack.add(AppRoute.VideoLesson(videoId))
+                                pushFrom(backStack, key, AppRoute.VideoLesson(videoId))
                             },
                             onOpenRadio = { episodeId ->
-                                backStack.add(AppRoute.RadioEpisode(episodeId))
+                                pushFrom(backStack, key, AppRoute.RadioEpisode(episodeId))
                             },
                             onOpenMatchBlitz = { unitId ->
-                                backStack.add(AppRoute.MatchBlitz(unitId))
+                                pushFrom(backStack, key, AppRoute.MatchBlitz(unitId))
                             },
                             onOpenAlphabetLab = {
-                                backStack.add(AppRoute.AlphabetLab)
+                                pushFrom(backStack, key, AppRoute.AlphabetLab)
                             },
                             onOpenMasteryLab = {
-                                backStack.add(AppRoute.MasteryLab)
+                                pushFrom(backStack, key, AppRoute.MasteryLab)
                             },
                             onStartCall = { personaName, topicId ->
-                                backStack.add(AppRoute.VoiceVideoCall(personaName, topicId))
+                                pushFrom(backStack, key, AppRoute.VoiceVideoCall(personaName, topicId))
                             },
                         )
                     }
@@ -187,7 +184,7 @@ fun DeutschPathApp() {
                         scenarioId = key.scenarioId,
                         onBack = { popIfTop(backStack, key) },
                         onStartVideoCall = { persona ->
-                            backStack.add(AppRoute.VoiceVideoCall(persona, null))
+                            pushFrom(backStack, key, AppRoute.VoiceVideoCall(persona, null))
                         },
                     )
                 }
@@ -231,9 +228,51 @@ fun DeutschPathApp() {
     }
 }
 
+/**
+ * Shows [backStack] while the tabs that are not on it stay decorated. An entry that leaves the decorated list counts as
+ * popped and loses its saved state and ViewModels, so this is what lets a tab keep its search, filters and scroll.
+ */
 @Composable
-private fun TopLevelDestination(content: @Composable () -> Unit) {
-    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+internal fun DeutschPathNavDisplay(
+    backStack: NavBackStack<NavKey>,
+    entryProvider: (NavKey) -> NavEntry<NavKey>,
+) {
+    val parkedTabs = TopLevelTab.entries.map { it.route }.filterNot { it in backStack }
+    val entries = rememberDecoratedNavEntries(
+        backStack = backStack + parkedTabs,
+        entryDecorators = listOf(
+            rememberSaveableStateHolderNavEntryDecorator(),
+            rememberViewModelStoreNavEntryDecorator(),
+        ),
+        entryProvider = entryProvider,
+    )
+    NavDisplay(
+        entries = entries.take(backStack.size),
+        onBack = {
+            if (backStack.size > 1) {
+                backStack.removeLastOrNull()
+            }
+        },
+    )
+}
+
+private val BottomBarTypes = setOf(
+    NavigationSuiteType.ShortNavigationBarCompact,
+    NavigationSuiteType.ShortNavigationBarMedium,
+    NavigationSuiteType.NavigationBar,
+)
+
+/** A tab page. The bar or rail beside it already keeps clear of the system bars on its own side. */
+@Composable
+internal fun TopLevelDestination(content: @Composable () -> Unit) {
+    val besideBottomBar =
+        NavigationSuiteScaffoldDefaults.navigationSuiteType(currentWindowAdaptiveInfoV2()) in BottomBarTypes
+    val freeSides = WindowInsetsSides.Top + WindowInsetsSides.End +
+        if (besideBottomBar) WindowInsetsSides.Start else WindowInsetsSides.Bottom
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.only(freeSides),
+    ) { innerPadding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -245,11 +284,18 @@ private fun TopLevelDestination(content: @Composable () -> Unit) {
     }
 }
 
-private fun navigateTopLevel(backStack: MutableList<NavKey>, target: AppRoute) {
+internal fun navigateTopLevel(backStack: MutableList<NavKey>, target: AppRoute) {
     if (backStack.lastOrNull() == target) return
     backStack.clear()
     backStack.add(AppRoute.Path)
     if (target != AppRoute.Path) {
+        backStack.add(target)
+    }
+}
+
+/** Opens [target] only while [source] is on top, so a double tap cannot open a screen twice. */
+internal fun pushFrom(backStack: MutableList<NavKey>, source: AppRoute, target: AppRoute) {
+    if (backStack.lastOrNull() == source) {
         backStack.add(target)
     }
 }

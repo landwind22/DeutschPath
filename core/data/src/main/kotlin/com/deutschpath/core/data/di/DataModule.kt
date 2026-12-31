@@ -2,7 +2,9 @@ package com.deutschpath.core.data.di
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStore
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -42,7 +44,6 @@ import com.deutschpath.core.domain.usecase.GetDueReviewCardsUseCase
 import com.deutschpath.core.domain.usecase.GetReviewAdviceUseCase
 import com.deutschpath.core.domain.usecase.GetRoadmapUseCase
 import com.deutschpath.core.domain.usecase.ImportBackupUseCase
-import com.deutschpath.core.domain.usecase.SearchDictionaryUseCase
 import com.deutschpath.core.domain.usecase.SubmitSrsReviewUseCase
 import dagger.Binds
 import dagger.Module
@@ -51,10 +52,13 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.json.Json
 
 private val Context.deutschPathDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "deutschpath_preferences",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
 )
 
 @Module
@@ -96,7 +100,12 @@ object DataProvidesModule {
         ignoreUnknownKeys = true
         encodeDefaults = true
         prettyPrint = true
+        coerceInputValues = true
     }
+
+    @Provides
+    @DefaultDispatcher
+    fun provideDefaultDispatcher(): CoroutineDispatcher = Dispatchers.Default
 
     fun createDatabase(context: Context, name: String = "deutschpath.db"): DeutschPathDatabase =
         Room.databaseBuilder(
@@ -176,9 +185,6 @@ object DataProvidesModule {
     fun provideEvaluateSpeechAttemptUseCase(
         progressRepo: ProgressRepository,
     ) = EvaluateSpeechAttemptUseCase(progressRepository = progressRepo)
-
-    @Provides
-    fun provideSearchDictionaryUseCase(repo: CurriculumRepository) = SearchDictionaryUseCase(repo)
 
     @Provides
     fun provideComputeCefrEstimateUseCase() = ComputeCefrEstimateUseCase()

@@ -2,10 +2,18 @@ package com.deutschpath.app.ui.roleplay
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,6 +32,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -32,6 +41,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Translate
@@ -47,6 +57,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -59,8 +70,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -71,7 +91,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.app.ui.common.germanKeyboardOptions
+import com.deutschpath.app.ui.common.insertAtCursor
+import com.deutschpath.app.ui.common.openAppPermissionSettings
 import com.deutschpath.core.domain.repository.LocalAiTutorEngine
+import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.SpeechRecognizerEngine
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
 import com.deutschpath.core.model.RoleplayMessage
@@ -80,7 +104,9 @@ import com.deutschpath.core.model.SttState
 import com.deutschpath.core.model.TtsSpeed
 import com.deutschpath.core.ui.components.GermanUmlautToolbar
 import com.deutschpath.core.ui.components.LiveWaveformMeter
+import com.deutschpath.core.ui.theme.LocalReduceMotion
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -90,12 +116,19 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+data class RoleplaySummary(
+    val learnerTurns: Int,
+    val grammarTips: Int,
+    val xpEarned: Int,
+)
+
 data class RoleplayUiState(
     val scenario: RoleplayScenario? = null,
     val isFreeTutor: Boolean = false,
     val messages: List<RoleplayMessage> = emptyList(),
     val activeBackend: String = "Offline German Tutor",
     val isThinking: Boolean = false,
+    val summary: RoleplaySummary? = null,
 )
 
 @HiltViewModel
@@ -103,6 +136,7 @@ class RoleplayViewModel @Inject constructor(
     private val aiTutorEngine: LocalAiTutorEngine,
     private val ttsEngine: SpeechSynthesizerEngine,
     private val sttEngine: SpeechRecognizerEngine,
+    private val progressRepository: ProgressRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RoleplayUiState())
@@ -115,6 +149,7 @@ class RoleplayViewModel @Inject constructor(
 
     private val messageSeq = AtomicLong(0L)
     private var awaitingSttResult = false
+    private var practiceRewarded = false
 
     init {
         viewModelScope.launch {
@@ -181,12 +216,13 @@ class RoleplayViewModel @Inject constructor(
     fun sendMessage(rawText: String) {
         val text = rawText.trim()
         if (text.isEmpty() || _uiState.value.isThinking) return
+        dropOpenMic()
         val userMsg = RoleplayMessage(
             id = "user_${messageSeq.incrementAndGet()}",
             isUser = true,
             text = text,
         )
-        _uiState.update { it.copy(messages = it.messages + userMsg, isThinking = true) }
+        _uiState.update { it.copy(messages = it.messages + userMsg, isThinking = true, summary = null) }
 
         viewModelScope.launch {
             try {
@@ -225,10 +261,37 @@ class RoleplayViewModel @Inject constructor(
             } finally {
                 _uiState.update { it.copy(isThinking = false) }
             }
+            rewardFinishedPractice()
+        }
+    }
+
+    private suspend fun rewardFinishedPractice() {
+        val messages = _uiState.value.messages
+        val learnerTurns = messages.count { it.isUser }
+        if (practiceRewarded || learnerTurns < TURNS_TO_FINISH) return
+        practiceRewarded = true
+        try {
+            progressRepository.recordPractice(xpEarned = PRACTICE_XP, epochDay = LocalDate.now().toEpochDay())
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            Log.w("DeutschPath", "Roleplay practice was not saved, the next reply retries", e)
+            practiceRewarded = false
+            return
+        }
+        _uiState.update {
+            it.copy(
+                summary = RoleplaySummary(
+                    learnerTurns = learnerTurns,
+                    grammarTips = messages.count { msg -> msg.correction?.issues?.isNotEmpty() == true },
+                    xpEarned = PRACTICE_XP,
+                ),
+            )
         }
     }
 
     fun speak(text: String) {
+        dropOpenMic()
         ttsEngine.speak(text, TtsSpeed.NORMAL)
     }
 
@@ -238,14 +301,26 @@ class RoleplayViewModel @Inject constructor(
         sttEngine.startListening()
     }
 
+    /** An open mic would hear the app's own voice and send it as the learner's words. */
+    private fun dropOpenMic() {
+        if (!awaitingSttResult) return
+        awaitingSttResult = false
+        sttEngine.reset()
+    }
+
+    fun stopMic() {
+        sttEngine.finishListening()
+    }
+
     fun stopAudio() {
         awaitingSttResult = false
         ttsEngine.stop()
         sttEngine.reset()
     }
 
-    override fun onCleared() {
-        stopAudio()
+    private companion object {
+        const val TURNS_TO_FINISH = 5
+        const val PRACTICE_XP = 15
     }
 }
 
@@ -264,15 +339,12 @@ fun RoleplaySessionRoute(
             if (event == Lifecycle.Event.ON_PAUSE) viewModel.stopAudio()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.stopAudio()
-        }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val dictated by viewModel.transcriptInput.collectAsStateWithLifecycle()
     val sttState by viewModel.sttState.collectAsStateWithLifecycle()
-    var input by rememberSaveable { mutableStateOf("") }
+    var input by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     var isVoiceCallMode by rememberSaveable(scenarioId) { mutableStateOf(false) }
     var showCallTranslation by rememberSaveable(scenarioId) { mutableStateOf(true) }
     var lastSpokenReplyId by rememberSaveable(scenarioId) { mutableStateOf<String?>(null) }
@@ -294,8 +366,15 @@ fun RoleplaySessionRoute(
             viewModel.sendMessage(raw)
         }
     }
+    val canSend = input.text.isNotBlank() && !state.isThinking
+    val sendTyped = {
+        if (canSend) {
+            sendUserMessage(input.text)
+            input = TextFieldValue()
+        }
+    }
 
-    LaunchedEffect(lastMessage?.id, isVoiceCallMode) {
+    LaunchedEffect(lastMessage?.id, state.summary, isVoiceCallMode) {
         if (lastMessage != null) {
             if (isVoiceCallMode && !lastMessage.isUser && lastMessage.id != lastSpokenReplyId) {
                 lastSpokenReplyId = lastMessage.id
@@ -310,13 +389,14 @@ fun RoleplaySessionRoute(
         }
     }
 
-    LaunchedEffect(dictated, isVoiceCallMode) {
-        if (dictated.isNotBlank()) {
+    LaunchedEffect(dictated, isVoiceCallMode, state.isThinking) {
+        val mustWait = isVoiceCallMode && state.isThinking
+        if (dictated.isNotBlank() && !mustWait) {
             val text = viewModel.consumeTranscript()
             if (isVoiceCallMode) {
                 sendUserMessage(text)
             } else {
-                input = text
+                input = TextFieldValue(text, TextRange(text.length))
             }
         }
     }
@@ -334,7 +414,7 @@ fun RoleplaySessionRoute(
 
     val triggerMic = {
         if (sttState is SttState.Listening) {
-            viewModel.stopAudio()
+            viewModel.stopMic()
         } else {
             val granted = ContextCompat.checkSelfPermission(
                 context,
@@ -357,6 +437,7 @@ fun RoleplaySessionRoute(
                         Text(
                             if (state.isFreeTutor) "Sentence Grammar Tutor" else state.scenario?.titleGerman ?: "Roleplay",
                             style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.semantics { heading() },
                         )
                         Text(
                             state.activeBackend,
@@ -499,6 +580,8 @@ fun RoleplaySessionRoute(
                         }
                     }
 
+                    state.summary?.let { RoleplaySummaryCard(it, onFinish = onBack) }
+
                     LiveWaveformMeter(rmsLevel = rms, isRecording = isListening)
 
                     if (currentStt is SttState.Error) {
@@ -511,6 +594,7 @@ fun RoleplaySessionRoute(
                     }
                     micDeniedMessage?.let { msg ->
                         Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                        TextButton(onClick = context::openAppPermissionSettings) { Text("Open settings") }
                     }
 
                     FilledTonalIconButton(
@@ -648,6 +732,12 @@ fun RoleplaySessionRoute(
                         }
                     }
                 }
+                if (state.isThinking) {
+                    item(key = "typing") { TypingBubble() }
+                }
+                state.summary?.let { summary ->
+                    item(key = "summary") { RoleplaySummaryCard(summary, onFinish = onBack) }
+                }
                 item(key = "chat_bottom_anchor") {
                     Spacer(Modifier.height(1.dp))
                 }
@@ -685,10 +775,16 @@ fun RoleplaySessionRoute(
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
                 )
+                TextButton(
+                    onClick = context::openAppPermissionSettings,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                ) {
+                    Text("Open settings")
+                }
             }
 
             GermanUmlautToolbar(
-                onInsertChar = { input += it },
+                onInsertChar = { input = input.insertAtCursor(it) },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
 
@@ -713,18 +809,103 @@ fun RoleplaySessionRoute(
                     onValueChange = { input = it },
                     placeholder = { Text("Write in German...") },
                     singleLine = true,
+                    keyboardOptions = germanKeyboardOptions(ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { sendTyped() }),
                     modifier = Modifier.weight(1f),
                 )
                 IconButton(
-                    onClick = {
-                        sendUserMessage(input)
-                        input = ""
-                    },
-                    enabled = input.isNotBlank() && !state.isThinking,
+                    onClick = sendTyped,
+                    enabled = canSend,
                     modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send")
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TypingBubble() {
+    val reduceMotion = LocalReduceMotion.current
+    val phase = rememberInfiniteTransition(label = "typing").animateFloat(
+        initialValue = 0f,
+        targetValue = 3f,
+        animationSpec = infiniteRepeatable(tween(durationMillis = 900, easing = LinearEasing)),
+        label = "typingDots",
+    )
+    val dotColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.semantics {
+            contentDescription = "Partner is typing"
+            liveRegion = LiveRegionMode.Polite
+        },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            repeat(3) { index ->
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .graphicsLayer { alpha = if (reduceMotion || phase.value.toInt() == index) 1f else 0.35f }
+                        .background(dotColor, CircleShape),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoleplaySummaryCard(summary: RoleplaySummary, onFinish: () -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(Icons.Rounded.EmojiEvents, contentDescription = null, modifier = Modifier.size(32.dp))
+            Text(
+                "Gut gemacht! +${summary.xpEarned} XP",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                "You sent ${summary.learnerTurns} messages in German.",
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+            )
+            if (summary.grammarTips > 0) {
+                Text(
+                    "Grammar tips to look back on in the chat: ${summary.grammarTips}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            Text(
+                "Finish here, or just keep talking.",
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+            )
+            Button(
+                onClick = onFinish,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text("Finish")
             }
         }
     }

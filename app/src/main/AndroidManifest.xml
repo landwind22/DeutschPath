@@ -5,6 +5,12 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- ML Kit merges these for its usage reporting. Everything here runs on the device, so nothing may leave it.
+         The discovery service has to go too: with it, the uploader would crash without the permission. -->
+    <uses-permission
+        android:name="android.permission.INTERNET"
+        tools:node="remove" />
+
     <uses-feature
         android:name="android.hardware.microphone"
         android:required="false" />
@@ -43,6 +49,11 @@
                 android:value="androidx.startup"
                 tools:node="remove" />
         </provider>
+
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:ignore="MissingClass"
+            tools:node="remove" />
 
         <activity
             android:name=".MainActivity"

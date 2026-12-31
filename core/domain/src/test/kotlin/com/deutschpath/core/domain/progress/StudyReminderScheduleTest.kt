@@ -75,6 +75,22 @@ class StudyReminderScheduleTest {
     }
 
     @Test
+    fun `a reminder is too late from three hours after its time until shortly before the next one`() {
+        fun isTooLate(hour: Int, minute: Int, targetHour: Int) = StudyReminderSchedule.isTooLateToNotify(
+            now = ZonedDateTime.of(2026, 12, 30, hour, minute, 0, 0, utc),
+            targetHour = targetHour,
+        )
+
+        assertFalse("A run may start a moment early", isTooLate(hour = 18, minute = 59, targetHour = 19))
+        assertFalse(isTooLate(hour = 19, minute = 0, targetHour = 19))
+        assertFalse(isTooLate(hour = 22, minute = 0, targetHour = 19))
+        assertTrue(isTooLate(hour = 22, minute = 1, targetHour = 19))
+        assertTrue("Held back over night", isTooLate(hour = 3, minute = 0, targetHour = 19))
+        assertFalse("Just after midnight", isTooLate(hour = 0, minute = 30, targetHour = 23))
+        assertFalse("A moment before midnight", isTooLate(hour = 23, minute = 59, targetHour = 0))
+    }
+
+    @Test
     fun `evaluateNotification covers all five decision branches`() {
         assertFalse(
             StudyReminderSchedule.evaluateNotification(50, 50, 5, false).shouldNotify,

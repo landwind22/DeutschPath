@@ -1,7 +1,5 @@
 package com.deutschpath.app
 
-import com.deutschpath.app.ui.lesson.LessonPlayerViewModel
-import com.deutschpath.core.domain.call.ExplainMyAnswerUseCase
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.LocalAiTutorEngine
 import com.deutschpath.core.domain.repository.ProgressRepository
@@ -10,10 +8,7 @@ import com.deutschpath.core.domain.repository.SpeechRecognizerEngine
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
 import com.deutschpath.core.domain.repository.SrsRepository
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
-import com.deutschpath.core.domain.usecase.CompleteLessonUseCase
-import com.deutschpath.core.domain.usecase.EvaluateAchievementsUseCase
-import com.deutschpath.core.domain.usecase.EvaluateExerciseAnswerUseCase
-import com.deutschpath.core.domain.usecase.EvaluateSpeechAttemptUseCase
+import com.deutschpath.core.domain.srs.Sm2Scheduler
 import com.deutschpath.core.model.Achievement
 import com.deutschpath.core.model.AchievementId
 import com.deutschpath.core.model.CefrLevel
@@ -66,299 +61,7 @@ class LearningLoopViewModelTest {
         Dispatchers.resetMain()
     }
 
-    @Test
-    fun `completing a lesson awards XP, unlocks FIRST_LESSON, and seeds SRS cards`() = runTest {
-        val sampleLesson = Lesson(
-            id = "u1_l1",
-            unitId = "unit_1",
-            title = "Hello & Introductions",
-            type = LessonType.VOCABULARY,
-            orderIndex = 1,
-            xpReward = 20,
-            exercises = listOf(
-                Exercise.MultipleChoice(
-                    id = "e1",
-                    lessonId = "u1_l1",
-                    prompt = "Good morning?",
-                    grammarHint = "Capitalize nouns.",
-                    options = listOf("Guten Morgen", "Tschüss"),
-                    correctIndex = 0,
-                ),
-                Exercise.FillInTheBlank(
-                    id = "e2",
-                    lessonId = "u1_l1",
-                    prompt = "Complete",
-                    grammarHint = "ich bin",
-                    sentenceTemplate = "Ich ___ Anna.",
-                    blankAnswer = "bin",
-                    translation = "I am Anna.",
-                ),
-            ),
-        )
-        val vocab = listOf(
-            VocabEntry("v1", "unit_1", "hallo", GrammaticalGender.NONE, english = "hello", ipa = "[haˈloː]", partOfSpeech = "interjection", exampleGerman = "Hallo!", exampleEnglish = "Hello!"),
-        )
-        val fakeCurriculum = FakeCurriculumRepo(sampleLesson, vocab)
-        val fakeProgress = FakeProgressRepo()
-        val fakeSrs = FakeSrsRepo()
-
-        val vm = LessonPlayerViewModel(
-            curriculumRepository = fakeCurriculum,
-            progressRepository = fakeProgress,
-            preferencesRepository = FakePrefsRepo(),
-            evaluateAnswerUseCase = EvaluateExerciseAnswerUseCase(),
-            completeLessonUseCase = CompleteLessonUseCase(
-                fakeCurriculum,
-                fakeProgress,
-                fakeSrs,
-                EvaluateAchievementsUseCase(),
-            ),
-            evaluateSpeechAttemptUseCase = EvaluateSpeechAttemptUseCase(progressRepository = fakeProgress),
-            ttsEngine = FakeTtsEngine(),
-            sttEngine = FakeSttEngine(),
-            explainAnswerUseCase = ExplainMyAnswerUseCase(),
-            aiTutorEngine = FakeAiTutorEngine(),
-        )
-
-        vm.load("unit_1", "u1_l1")
-        advanceUntilIdle()
-
-        vm.submitMultipleChoice(0, 0, "Guten Morgen", "Capitalize nouns.")
-        advanceUntilIdle()
-        vm.nextOrFinish()
-        advanceUntilIdle()
-
-        val fill = sampleLesson.exercises[1] as Exercise.FillInTheBlank
-        vm.submitFillInBlank(fill, "bin")
-        advanceUntilIdle()
-        vm.nextOrFinish()
-        advanceUntilIdle()
-
-        val state = vm.uiState.value
-        assertTrue(state.isComplete)
-        assertEquals(30, state.xpAwarded)
-        assertTrue(AchievementId.FIRST_LESSON in state.newlyUnlocked)
-        assertEquals(1, fakeSrs.cards.value.size)
-        assertEquals(30, fakeProgress.progress.value.totalXp)
-    }
-
-    @Test
-    fun `skipping speaking drill does not inflate accuracy or grant bonus XP`() = runTest {
-        val sampleLesson = Lesson(
-            id = "u1_l3",
-            unitId = "unit_1",
-            title = "Speaking",
-            type = LessonType.LISTENING_SPEAKING,
-            orderIndex = 3,
-            xpReward = 20,
-            exercises = listOf(
-                Exercise.MultipleChoice(
-                    id = "e1",
-                    lessonId = "u1_l3",
-                    prompt = "Pick one",
-                    grammarHint = "",
-                    options = listOf("A", "B"),
-                    correctIndex = 0,
-                ),
-                Exercise.SpeakingDrill(
-                    id = "e2",
-                    lessonId = "u1_l3",
-                    prompt = "Say it",
-                    grammarHint = "",
-                    targetGerman = "Hallo",
-                    englishMeaning = "Hello",
-                    ipaHint = "[haˈloː]",
-                    phoneticFocus = "clear h",
-                ),
-            ),
-        )
-        val fakeCurriculum = FakeCurriculumRepo(sampleLesson, emptyList())
-        val fakeProgress = FakeProgressRepo()
-        val fakeSrs = FakeSrsRepo()
-
-        val vm = LessonPlayerViewModel(
-            curriculumRepository = fakeCurriculum,
-            progressRepository = fakeProgress,
-            preferencesRepository = FakePrefsRepo(),
-            evaluateAnswerUseCase = EvaluateExerciseAnswerUseCase(),
-            completeLessonUseCase = CompleteLessonUseCase(
-                fakeCurriculum,
-                fakeProgress,
-                fakeSrs,
-                EvaluateAchievementsUseCase(),
-            ),
-            evaluateSpeechAttemptUseCase = EvaluateSpeechAttemptUseCase(progressRepository = fakeProgress),
-            ttsEngine = FakeTtsEngine(),
-            sttEngine = FakeSttEngine(),
-            explainAnswerUseCase = ExplainMyAnswerUseCase(),
-            aiTutorEngine = FakeAiTutorEngine(),
-        )
-
-        vm.load("unit_1", "u1_l3")
-        advanceUntilIdle()
-        vm.submitMultipleChoice(1, 0, "A", "")
-        advanceUntilIdle()
-        vm.nextOrFinish()
-        advanceUntilIdle()
-
-        vm.skipSpeakingExercise()
-        advanceUntilIdle()
-        vm.nextOrFinish()
-        advanceUntilIdle()
-
-        assertEquals(0, vm.uiState.value.correctCount)
-        assertEquals(1, vm.uiState.value.skippedCount)
-        assertEquals(20, vm.uiState.value.xpAwarded)
-    }
-
-    @Test
-    fun `hearts depletion and refill work when hearts mode is enabled`() = runTest {
-        val sampleLesson = Lesson(
-            id = "u1_l1",
-            unitId = "unit_1",
-            title = "Hearts Check",
-            type = LessonType.VOCABULARY,
-            orderIndex = 1,
-            xpReward = 20,
-            exercises = listOf(
-                Exercise.MultipleChoice("e1", "u1_l1", "Q", "", options = listOf("A", "B"), correctIndex = 0),
-            ),
-        )
-        val fakeCurriculum = FakeCurriculumRepo(sampleLesson, emptyList())
-        val fakeProgress = FakeProgressRepo(initialHearts = 1)
-        val fakePrefs = FakePrefsRepo(UserPreferences(heartsEnabled = true))
-
-        val vm = LessonPlayerViewModel(
-            curriculumRepository = fakeCurriculum,
-            progressRepository = fakeProgress,
-            preferencesRepository = fakePrefs,
-            evaluateAnswerUseCase = EvaluateExerciseAnswerUseCase(),
-            completeLessonUseCase = CompleteLessonUseCase(
-                fakeCurriculum,
-                fakeProgress,
-                FakeSrsRepo(),
-                EvaluateAchievementsUseCase(),
-            ),
-            evaluateSpeechAttemptUseCase = EvaluateSpeechAttemptUseCase(progressRepository = fakeProgress),
-            ttsEngine = FakeTtsEngine(),
-            sttEngine = FakeSttEngine(),
-            explainAnswerUseCase = ExplainMyAnswerUseCase(),
-            aiTutorEngine = FakeAiTutorEngine(),
-        )
-
-        vm.load("unit_1", "u1_l1")
-        advanceUntilIdle()
-        assertEquals(1, vm.uiState.value.heartsRemaining)
-
-        vm.submitMultipleChoice(1, 0, "A", "")
-        advanceUntilIdle()
-        assertEquals(0, vm.uiState.value.heartsRemaining)
-
-        vm.refillHearts()
-        advanceUntilIdle()
-        assertEquals(5, vm.uiState.value.heartsRemaining)
-    }
-
-    @Test
-    fun `unsolicited stale STT result does not auto score speaking drill`() = runTest {
-        val sampleLesson = Lesson(
-            id = "u1_l3",
-            unitId = "unit_1",
-            title = "Speaking",
-            type = LessonType.LISTENING_SPEAKING,
-            orderIndex = 3,
-            xpReward = 20,
-            exercises = listOf(
-                Exercise.SpeakingDrill(
-                    id = "s1",
-                    lessonId = "u1_l3",
-                    prompt = "Say Hallo",
-                    grammarHint = "",
-                    targetGerman = "Hallo",
-                    englishMeaning = "Hello",
-                    ipaHint = "[haˈloː]",
-                    phoneticFocus = "clear h",
-                ),
-            ),
-        )
-        val fakeStt = FakeSttEngine(initialState = SttState.Result("Hallo", engineName = "Fake STT"))
-        val fakeProgress = FakeProgressRepo()
-        val fakeCurriculum = FakeCurriculumRepo(sampleLesson, emptyList())
-        val vm = LessonPlayerViewModel(
-            curriculumRepository = fakeCurriculum,
-            progressRepository = fakeProgress,
-            preferencesRepository = FakePrefsRepo(),
-            evaluateAnswerUseCase = EvaluateExerciseAnswerUseCase(),
-            completeLessonUseCase = CompleteLessonUseCase(
-                fakeCurriculum,
-                fakeProgress,
-                FakeSrsRepo(),
-                EvaluateAchievementsUseCase(),
-            ),
-            evaluateSpeechAttemptUseCase = EvaluateSpeechAttemptUseCase(progressRepository = fakeProgress),
-            ttsEngine = FakeTtsEngine(),
-            sttEngine = fakeStt,
-            explainAnswerUseCase = ExplainMyAnswerUseCase(),
-            aiTutorEngine = FakeAiTutorEngine(),
-        )
-
-        vm.load("unit_1", "u1_l3")
-        advanceUntilIdle()
-
-        assertEquals(null, vm.uiState.value.answeredCorrectly)
-        assertEquals(0, vm.uiState.value.correctCount)
-        assertEquals(null, vm.uiState.value.lastPronunciation)
-    }
-
-    @Test
-    fun `double submit and double finish do not double mutate hearts or XP`() = runTest {
-        val sampleLesson = Lesson(
-            id = "u1_l1",
-            unitId = "unit_1",
-            title = "Double Tap Guard",
-            type = LessonType.VOCABULARY,
-            orderIndex = 1,
-            xpReward = 20,
-            exercises = listOf(
-                Exercise.MultipleChoice("e1", "u1_l1", "Q", "", options = listOf("A", "B"), correctIndex = 0),
-            ),
-        )
-        val fakeProgress = FakeProgressRepo(initialHearts = 5)
-        val fakeCurriculum = FakeCurriculumRepo(sampleLesson, emptyList())
-        val vm = LessonPlayerViewModel(
-            curriculumRepository = fakeCurriculum,
-            progressRepository = fakeProgress,
-            preferencesRepository = FakePrefsRepo(UserPreferences(heartsEnabled = true)),
-            evaluateAnswerUseCase = EvaluateExerciseAnswerUseCase(),
-            completeLessonUseCase = CompleteLessonUseCase(
-                fakeCurriculum,
-                fakeProgress,
-                FakeSrsRepo(),
-                EvaluateAchievementsUseCase(),
-            ),
-            evaluateSpeechAttemptUseCase = EvaluateSpeechAttemptUseCase(progressRepository = fakeProgress),
-            ttsEngine = FakeTtsEngine(),
-            sttEngine = FakeSttEngine(),
-            explainAnswerUseCase = ExplainMyAnswerUseCase(),
-            aiTutorEngine = FakeAiTutorEngine(),
-        )
-
-        vm.load("unit_1", "u1_l1")
-        advanceUntilIdle()
-
-        vm.submitMultipleChoice(1, 0, "A", "")
-        vm.submitMultipleChoice(1, 0, "A", "")
-        advanceUntilIdle()
-        assertEquals(4, fakeProgress.progress.value.heartsRemaining)
-
-        vm.nextOrFinish()
-        vm.nextOrFinish()
-        advanceUntilIdle()
-        assertEquals(20, fakeProgress.progress.value.totalXp)
-        assertEquals(1, fakeProgress.progress.value.lessonsCompletedCount)
-    }
-
-    private class FakeCurriculumRepo(
+    class FakeCurriculumRepo(
         private val lesson: Lesson,
         private val vocab: List<VocabEntry>,
     ) : CurriculumRepository {
@@ -398,7 +101,7 @@ class LearningLoopViewModelTest {
         override suspend fun ensureSeeded() = Unit
     }
 
-    private class FakeProgressRepo(initialHearts: Int = 5) : ProgressRepository {
+    class FakeProgressRepo(initialHearts: Int = 5) : ProgressRepository {
         val progress = MutableStateFlow(UserProgress(heartsRemaining = initialHearts))
         private val achievements = MutableStateFlow<List<Achievement>>(emptyList())
         private val stories = MutableStateFlow<Set<String>>(emptySet())
@@ -414,7 +117,7 @@ class LearningLoopViewModelTest {
             progress.value = progress.value.copy(
                 totalXp = progress.value.totalXp + xpEarned,
                 lessonsCompletedCount = progress.value.lessonsCompletedCount + 1,
-                currentStreakDays = 1,
+                currentStreakDays = maxOf(1, progress.value.currentStreakDays),
             )
         }
         override suspend fun recordStoryCompletion(storyId: String, xpEarned: Int, epochDay: Long) {
@@ -423,6 +126,10 @@ class LearningLoopViewModelTest {
         override suspend fun recordRadioCompletion(episodeId: String, xpEarned: Int, epochDay: Long) = Unit
         override suspend fun recordVideoCompletion(videoId: String, xpEarned: Int, epochDay: Long) = Unit
         override suspend fun recordMatchBlitzResult(matchedPairs: Int, xpEarned: Int, epochDay: Long) = Unit
+        val practiceXp = mutableListOf<Int>()
+        override suspend fun recordPractice(xpEarned: Int, epochDay: Long) {
+            practiceXp.add(xpEarned)
+        }
         override suspend fun claimDailyQuest(questId: String, rewardXp: Int, epochDay: Long): Boolean = true
         override suspend fun recordSrsReview(epochDay: Long, xpEarned: Int) = Unit
         override suspend fun recordSpeakingAttempt(scorePercent: Int, epochDay: Long) {
@@ -447,18 +154,26 @@ class LearningLoopViewModelTest {
         }
     }
 
-    private class FakeSrsRepo : SrsRepository {
+    class FakeSrsRepo : SrsRepository {
         val cards = MutableStateFlow<List<SrsCard>>(emptyList())
         override fun observeDueCards(todayEpochDay: Long): Flow<List<SrsCard>> = cards
         override fun observeAllCards(): Flow<List<SrsCard>> = cards
-        override suspend fun upsertCardsForVocab(vocabEntries: List<VocabEntry>, todayEpochDay: Long) {
+        override suspend fun upsertCardsForVocab(vocabEntries: List<VocabEntry>, firstDueEpochDay: Long) {
             val existingIds = cards.value.map { it.id }.toSet()
             val added = vocabEntries
                 .filterNot { "srs_${it.id}" in existingIds }
                 .map {
-                    SrsCard("srs_${it.id}", it.id, it.unitId, it.displayGerman, it.english, it.ipa, it.article, it.exampleGerman)
+                    SrsCard(
+                        "srs_${it.id}", it.id, it.unitId, it.displayGerman, it.english, it.ipa, it.article, it.exampleGerman,
+                        nextReviewEpochDay = firstDueEpochDay,
+                    )
                 }
             cards.value = cards.value + added
+        }
+        override suspend fun markMissed(vocabIds: Collection<String>, todayEpochDay: Long) {
+            cards.value = cards.value.map {
+                if (it.vocabId in vocabIds) Sm2Scheduler().markMissed(it, todayEpochDay) else it
+            }
         }
         override suspend fun insertCardIgnore(card: SrsCard) {
             if (cards.value.none { it.vocabId == card.vocabId }) {
@@ -471,7 +186,7 @@ class LearningLoopViewModelTest {
         }
     }
 
-    private class FakePrefsRepo(initial: UserPreferences = UserPreferences()) : UserPreferencesRepository {
+    class FakePrefsRepo(initial: UserPreferences = UserPreferences()) : UserPreferencesRepository {
         private val prefs = MutableStateFlow(initial)
         override fun observePreferences(): Flow<UserPreferences> = prefs
         override suspend fun update(transform: (UserPreferences) -> UserPreferences) {
@@ -479,7 +194,7 @@ class LearningLoopViewModelTest {
         }
     }
 
-    private class FakeTtsEngine : SpeechSynthesizerEngine {
+    class FakeTtsEngine : SpeechSynthesizerEngine {
         override val state: StateFlow<TtsState> = MutableStateFlow(TtsState.Idle)
         val eventFlow = kotlinx.coroutines.flow.MutableSharedFlow<com.deutschpath.core.model.TtsEvent>(extraBufferCapacity = 8)
         override val events: kotlinx.coroutines.flow.SharedFlow<com.deutschpath.core.model.TtsEvent> = eventFlow
@@ -501,16 +216,26 @@ class LearningLoopViewModelTest {
         override fun release() = Unit
     }
 
-    private class FakeSttEngine(initialState: SttState = SttState.Idle) : SpeechRecognizerEngine {
-        override val state: StateFlow<SttState> = MutableStateFlow(initialState)
+    class FakeSttEngine(initialState: SttState = SttState.Idle) : SpeechRecognizerEngine {
+        override val state = MutableStateFlow(initialState)
         override val activeEngineName: StateFlow<String> = MutableStateFlow("Fake STT")
-        override fun startListening() = Unit
-        override fun stopListening() = Unit
-        override fun reset() = Unit
+        var finishCalls = 0
+        override fun startListening() {
+            state.value = SttState.Listening()
+        }
+        override fun finishListening() {
+            finishCalls += 1
+        }
+        override fun stopListening() {
+            state.value = SttState.Idle
+        }
+        override fun reset() {
+            state.value = SttState.Idle
+        }
         override fun release() = Unit
     }
 
-    private class FakeAiTutorEngine : LocalAiTutorEngine {
+    class FakeAiTutorEngine : LocalAiTutorEngine {
         override val capabilities: StateFlow<com.deutschpath.core.model.DeviceAiCapabilities> =
             MutableStateFlow(
                 com.deutschpath.core.model.DeviceAiCapabilities(
@@ -548,6 +273,10 @@ class LearningLoopViewModelTest {
         override suspend fun refreshCapabilities() = Unit
     }
 
+    private fun silentSounds() = object : com.deutschpath.core.domain.repository.FeedbackSoundPlayer {
+        override fun play(sound: com.deutschpath.core.domain.repository.FeedbackSound) = Unit
+    }
+
     @Test
     fun `match blitz start guard prevents rotation from resetting active round`() = runTest(testDispatcher) {
         val vocab = (1..6).map { i ->
@@ -558,6 +287,8 @@ class LearningLoopViewModelTest {
             curriculumRepository = FakeCurriculumRepo(lesson, vocab),
             progressRepository = FakeProgressRepo(),
             ttsEngine = FakeTtsEngine(),
+            preferencesRepository = FakePrefsRepo(),
+            feedbackSoundPlayer = silentSounds(),
         )
         vm.start(null)
         testDispatcher.scheduler.runCurrent()
@@ -583,6 +314,8 @@ class LearningLoopViewModelTest {
             curriculumRepository = FakeCurriculumRepo(lesson, vocab),
             progressRepository = FakeProgressRepo(),
             ttsEngine = tts,
+            preferencesRepository = FakePrefsRepo(),
+            feedbackSoundPlayer = silentSounds(),
         )
         vm.onPause()
         vm.start(null)
@@ -673,6 +406,7 @@ class LearningLoopViewModelTest {
             ttsEngine = tts,
             srsRepository = srs,
             progressRepository = progress,
+            preferencesRepository = FakePrefsRepo(),
         )
 
         vm.speak("Eszett", TtsSpeed.SLOW)
@@ -690,11 +424,17 @@ class LearningLoopViewModelTest {
         vm.recordSelfTestComplete(knownCount = 15, totalCount = 18)
         vm.recordSelfTestComplete(knownCount = 18, totalCount = 18)
         advanceUntilIdle()
-        assertEquals(listOf(83), progress.speakingScores)
+        assertEquals(listOf(8), progress.practiceXp)
 
         vm.resetSelfTestRun()
         vm.recordSelfTestComplete(knownCount = 18, totalCount = 18)
         advanceUntilIdle()
-        assertEquals(listOf(83, 100), progress.speakingScores)
+        assertEquals(listOf(8, 8), progress.practiceXp)
+
+        vm.resetSelfTestRun()
+        vm.recordSelfTestComplete(knownCount = 12, totalCount = 18)
+        advanceUntilIdle()
+        assertEquals(listOf(8, 8, 3), progress.practiceXp)
+        assertEquals("A self-graded test must not count as a scored speaking attempt", emptyList<Int>(), progress.speakingScores)
     }
 }

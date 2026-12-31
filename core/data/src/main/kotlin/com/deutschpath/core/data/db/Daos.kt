@@ -174,6 +174,9 @@ interface VocabDao {
     @Query("SELECT * FROM vocabulary ORDER BY german COLLATE NOCASE ASC")
     fun observeAll(): Flow<List<VocabEntity>>
 
+    @Query("SELECT * FROM vocabulary WHERE id IN (:ids)")
+    suspend fun getByIds(ids: List<String>): List<VocabEntity>
+
     @Query("SELECT COUNT(*) FROM vocabulary")
     fun observeCount(): Flow<Int>
 }
@@ -191,7 +194,13 @@ data class SrsCardSchedule(
 
 @Dao
 interface SrsDao {
-    @Query("SELECT * FROM srs_cards WHERE nextReviewEpochDay <= :todayEpochDay ORDER BY nextReviewEpochDay ASC, lapses DESC")
+    /** Cards to relearn come last, so a card rated "Again" does not come straight back while others are waiting. */
+    @Query(
+        """
+        SELECT * FROM srs_cards WHERE nextReviewEpochDay <= :todayEpochDay
+        ORDER BY (intervalDays = 0 AND totalReviews > 0) ASC, nextReviewEpochDay ASC, lapses DESC
+        """,
+    )
     fun observeDueCards(todayEpochDay: Long): Flow<List<SrsCardEntity>>
 
     @Query("SELECT * FROM srs_cards ORDER BY nextReviewEpochDay ASC")
@@ -199,6 +208,12 @@ interface SrsDao {
 
     @Query("SELECT * FROM srs_cards")
     suspend fun getAllCardsOnce(): List<SrsCardEntity>
+
+    @Query("SELECT COUNT(*) FROM srs_cards")
+    suspend fun countCards(): Int
+
+    @Query("SELECT COUNT(*) FROM srs_cards WHERE intervalDays >= :minIntervalDays")
+    fun observeCountWithInterval(minIntervalDays: Int): Flow<Int>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIgnoreAll(cards: List<SrsCardEntity>)
@@ -388,8 +403,24 @@ interface PackDao {
     suspend fun updatePackMetadata(packId: String, title: String, description: String, version: Int, sizeKb: Int)
 }
 
+/** The calls of one day. */
+data class CallDayTotals(
+    val epochDay: Long,
+    val callCount: Int,
+    val blindCallCount: Int,
+    val durationSeconds: Long,
+)
+
 @Dao
 interface CallMemoryDao {
+    @Query(
+        """
+        SELECT epochDay, COUNT(*) AS callCount, SUM(usedBlindListening) AS blindCallCount, SUM(durationSeconds) AS durationSeconds
+        FROM call_sessions GROUP BY epochDay
+        """,
+    )
+    fun observeCallDayTotals(): Flow<List<CallDayTotals>>
+
     @Query("SELECT * FROM call_sessions ORDER BY epochDay DESC, id DESC")
     fun observeCallSessions(): Flow<List<CallSessionEntity>>
 

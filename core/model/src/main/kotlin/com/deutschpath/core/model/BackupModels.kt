@@ -2,6 +2,14 @@ package com.deutschpath.core.model
 
 import kotlinx.serialization.Serializable
 
+/** How often and when something was last completed. Backups from older app versions list only the ids. */
+@Serializable
+data class CompletionRecord(
+    val id: String,
+    val completedCount: Int = 1,
+    val lastCompletedEpochDay: Long = 0L,
+)
+
 @Serializable
 data class DeutschPathBackup(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
@@ -23,8 +31,21 @@ data class DeutschPathBackup(
     val heartsRemaining: Int = 5,
     val callSessions: List<CallSessionRecord> = emptyList(),
     val learnerMemoryFacts: List<LearnerMemoryFact> = emptyList(),
+    val lessonCompletions: List<CompletionRecord> = emptyList(),
+    val storyCompletions: List<CompletionRecord> = emptyList(),
+    val radioCompletions: List<CompletionRecord> = emptyList(),
+    val videoCompletions: List<CompletionRecord> = emptyList(),
 ) {
     companion object {
         const val CURRENT_SCHEMA_VERSION = 3
     }
 }
+
+/** What a backup file holds, so the learner can check it before it replaces their progress. */
+data class BackupPreview(
+    val totalXp: Int,
+    val lessonsCompleted: Int,
+    val longestStreakDays: Int,
+    val srsCardCount: Int,
+    val exportedAtEpochMs: Long?,
+)
