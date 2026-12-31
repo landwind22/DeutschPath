@@ -684,7 +684,7 @@ class ProfileViewModel @Inject constructor(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                reportFailure("The backup was not saved. Do not rely on that file. $STORAGE_HINT", e)
+                reportFailure("The backup could not be confirmed. Do not rely on that file. $STORAGE_HINT", e)
             }
         }
     }

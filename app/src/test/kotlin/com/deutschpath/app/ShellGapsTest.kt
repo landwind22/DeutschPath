@@ -321,7 +321,7 @@ class ShellGapsTest {
 
         composeRule.onNodeWithText("Export JSON").performClick()
 
-        waitFor(hasText("The backup was not saved.", substring = true))
+        waitFor(hasText("The backup could not be confirmed.", substring = true))
         composeRule.onNodeWithText("ENOSPC", substring = true).assertDoesNotExist()
     }
 
@@ -335,7 +335,7 @@ class ShellGapsTest {
 
         composeRule.onNodeWithText("Export JSON").performClick()
 
-        waitFor(hasText("The backup was not saved.", substring = true))
+        waitFor(hasText("The backup could not be confirmed.", substring = true))
         composeRule.onNodeWithText("Exported DeutschPath backup", substring = true).assertDoesNotExist()
     }
 

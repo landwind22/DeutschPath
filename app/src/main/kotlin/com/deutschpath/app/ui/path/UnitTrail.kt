@@ -89,9 +89,9 @@ internal enum class StepState(val label: String) {
     LOCKED("Locked"),
 }
 
-/** The one lock rule for a unit's content. Guidebooks do not use it: they are reference material, open to everyone. */
 internal fun LearningUnit.roleplayState(): StepState = if (isUnlocked) StepState.OPEN else StepState.LOCKED
 
+/** The one lock rule for a unit's content. Guidebooks do not use it: they are reference material, open to everyone. */
 internal fun LearningUnit.stepState(isCompleted: Boolean, isCurrent: Boolean = false): StepState = when {
     isCompleted -> StepState.COMPLETED
     !isUnlocked -> StepState.LOCKED
