@@ -9,6 +9,7 @@ import com.deutschpath.app.LearningLoopViewModelTest.FakeSrsRepo
 import com.deutschpath.app.LearningLoopViewModelTest.FakeSttEngine
 import com.deutschpath.app.LearningLoopViewModelTest.FakeTtsEngine
 import com.deutschpath.app.ui.lesson.LessonAnswer
+import com.deutschpath.app.ui.lesson.LessonFeedback
 import com.deutschpath.app.ui.lesson.LessonPlayerViewModel
 import com.deutschpath.app.ui.lesson.LessonProblem
 import com.deutschpath.core.domain.call.ExplainMyAnswerUseCase
@@ -36,8 +37,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -229,6 +232,63 @@ class LessonPlayerViewModelTest {
         assertEquals(StepOutcome.CORRECT, vm.uiState.value.feedback!!.outcome)
     }
 
+    private fun TestScope.scoringATake(): LessonPlayerViewModel {
+        val vm = loaded(viewModel(drill))
+        vm.startListening()
+        runCurrent()
+        assertFalse(vm.uiState.value.isScoring)
+        vm.finishListening()
+        assertTrue("the tap is answered at once", vm.uiState.value.isScoring)
+        runCurrent()
+        assertTrue(vm.uiState.value.isScoring)
+        return vm
+    }
+
+    @Test
+    fun `scoring lasts until the take has a result`() = runTest {
+        val vm = scoringATake()
+        stt.state.value = SttState.Listening(partialText = "Zei")
+        runCurrent()
+        assertTrue("words still coming in are not a result", vm.uiState.value.isScoring)
+        stt.state.value = SttState.Result("Zeitung", engineName = "Fake STT")
+        runCurrent()
+        assertFalse(vm.uiState.value.isScoring)
+        assertNotNull(vm.uiState.value.lastPronunciation)
+    }
+
+    @Test
+    fun `scoring never outlives an error, leaving, skipping or listening to the example`() = runTest {
+        val endings = mapOf<String, (LessonPlayerViewModel) -> Unit>(
+            "error" to { stt.state.value = SttState.Error("No speech detected.") },
+            "end of listening" to { stt.state.value = SttState.Idle },
+            "leaving" to { it.onPause() },
+            "skipping" to { it.skipExercise() },
+            "example" to { it.speak("Hallo") },
+        )
+        endings.forEach { (name, end) ->
+            val vm = scoringATake()
+            end(vm)
+            runCurrent()
+            assertFalse(name, vm.uiState.value.isScoring)
+        }
+    }
+
+    @Test
+    fun `a recognizer that never answers gives the button back and says so`() = runTest {
+        val vm = scoringATake()
+        advanceTimeBy(15_000)
+        assertTrue("the local model may take 10 s", vm.uiState.value.isScoring)
+        advanceTimeBy(15_000)
+        assertFalse(vm.uiState.value.isScoring)
+        assertEquals("Could not score that take. Try again.", vm.uiState.value.audioError)
+        assertEquals("the microphone is off", SttState.Idle, stt.state.value)
+
+        vm.startListening()
+        runCurrent()
+        assertNull(vm.uiState.value.audioError)
+        assertTrue(vm.uiState.value.sttState is SttState.Listening)
+    }
+
     @Test
     fun `a stale recognizer result does not score the drill`() = runTest {
         stt.state.value = SttState.Result("Hallo", engineName = "Fake STT")
@@ -242,6 +302,80 @@ class LessonPlayerViewModelTest {
         val vm = loaded(viewModel(match))
         vm.submit(LessonAnswer.Pairs(mistakes = 2))
         assertEquals(StepOutcome.INCORRECT, vm.uiState.value.feedback!!.outcome)
+    }
+
+    @Test
+    fun `each pair sounds right or wrong`() = runTest {
+        val vm = loaded(viewModel(match))
+        vm.onPairChecked(isRight = false)
+        vm.onPairChecked(isRight = true)
+        assertEquals(listOf(FeedbackSound.INCORRECT, FeedbackSound.CORRECT), sounds)
+
+        sounds.clear()
+        loaded(viewModel(match, prefs = UserPreferences(soundEffectsEnabled = false))).onPairChecked(isRight = true)
+        assertTrue(sounds.isEmpty())
+    }
+
+    private fun TestScope.typed(answer: String, sentence: String, blankAnswer: String, accepted: List<String> = emptyList()): LessonFeedback {
+        val exercise = blank.copy(sentenceTemplate = sentence, blankAnswer = blankAnswer, acceptedAnswers = accepted)
+        val vm = loaded(viewModel(exercise))
+        vm.submit(LessonAnswer.Text(answer))
+        return vm.uiState.value.feedback!!
+    }
+
+    @Test
+    fun `a missing umlaut is wrong and the learner reads that only the umlaut is missing`() = runTest {
+        val feedbacks = listOf(
+            typed("mussen", "Wir ___ heute arbeiten.", "müssen", listOf("muessen")),
+            typed("schon", "Das Wetter ist ___.", "schön"),
+            typed("grosste", "Berlin ist die ___ Stadt.", "größte"),
+            typed("wahrend", "___ des Jahres reiste sie oft.", "Während", listOf("während")),
+        )
+        assertEquals(listOf("müssen", "schön", "größte", "Während"), feedbacks.map { it.solution })
+        feedbacks.forEach {
+            assertEquals(StepOutcome.INCORRECT, it.outcome)
+            assertEquals("Only the umlaut is missing:", it.solutionLabel)
+        }
+        assertEquals("Only the umlauts are missing:", typed("uber funf", "Das kostet ___ Euro.", "über fünf").solutionLabel)
+    }
+
+    @Test
+    fun `the umlaut is not blamed when something else is wrong`() = runTest {
+        listOf(
+            typed("schön", "Ich bin ___ fertig.", "schon"),
+            typed("musen", "Wir ___ heute arbeiten.", "müssen"),
+            typed("cafe", "Wir gehen ins ___.", "Café"),
+            typed("schlussel", "Der ___ ist weg.", "Schlüssel"),
+            typed("bist", "Ich ___ Anna.", "bin"),
+        ).forEach {
+            assertEquals(StepOutcome.INCORRECT, it.outcome)
+            assertEquals("Correct answer:", it.solutionLabel)
+        }
+    }
+
+    @Test
+    fun `a noun in small letters is right and shows how it is written`() = runTest {
+        val small = typed("koffer", "Mein ___ ist sehr schwer.", "Koffer", listOf("Koffer", "koffer"))
+        assertEquals(StepOutcome.CORRECT, small.outcome)
+        assertEquals("Nouns start with a capital letter:", small.solutionLabel)
+        assertEquals("Koffer", small.solution)
+        assertEquals("PIN", typed("pin", "Geben Sie Ihre ___ ein.", "Geheimzahl", listOf("geheimzahl", "PIN")).solution)
+    }
+
+    @Test
+    fun `an answer without a missing noun capital shows nothing extra`() = runTest {
+        listOf(
+            typed("Koffer", "Mein ___ ist sehr schwer.", "Koffer", listOf("koffer")),
+            typed("Strasse", "Die ___ ist lang.", "Straße"),
+            typed("Trinkst", "___ du Kaffee?", "Trinkst"),
+            typed("trinkst", "___ du Kaffee?", "Trinkst"),
+            typed("trinkst", "Hallo Tom! ___ du Kaffee?", "Trinkst"),
+            typed("Trinke", "Ich ___ Kaffee.", "trinke"),
+            typed("sie", "Können ___ mir helfen?", "Sie"),
+        ).forEach {
+            assertEquals(StepOutcome.CORRECT, it.outcome)
+            assertNull(it.toString(), it.solution)
+        }
     }
 
     @Test
@@ -286,6 +420,31 @@ class LessonPlayerViewModelTest {
 
         loaded(viewModel(greeting, blank, saved = saved))
         assertEquals("reopening the summary must not pay XP again", 1, progress.progress.value.lessonsCompletedCount)
+    }
+
+    @Test
+    fun `a lesson that was saved just before the process died counts once and shows the same result`() = runTest {
+        val saved = SavedStateHandle()
+        val vm = loaded(viewModel(greeting, blank, saved = saved))
+        answer(vm, LessonAnswer.Option(0))
+        answer(vm, LessonAnswer.Text("bin"))
+        val summary = vm.uiState.value.summary!!
+
+        val killed = SavedStateHandle((saved.keys() - "lesson_summary").associateWith { saved.get<Any>(it) })
+        val restored = loaded(viewModel(greeting, blank, saved = killed))
+
+        assertEquals(summary, restored.uiState.value.summary)
+        assertEquals(1, progress.progress.value.lessonsCompletedCount)
+        assertEquals(30, progress.progress.value.totalXp)
+    }
+
+    @Test
+    fun `a lesson that an older version of the app started can be finished`() = runTest {
+        val saved = SavedStateHandle(mapOf("lesson_start" to """{"streakDays":0,"unlocked":[]}"""))
+        val vm = loaded(viewModel(greeting, saved = saved))
+        answer(vm, LessonAnswer.Option(0))
+        assertEquals(30, vm.uiState.value.summary!!.xpEarned)
+        assertEquals(1, progress.progress.value.lessonsCompletedCount)
     }
 
     @Test

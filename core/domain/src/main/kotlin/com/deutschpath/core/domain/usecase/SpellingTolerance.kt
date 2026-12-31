@@ -13,13 +13,14 @@ internal object SpellingTolerance {
 
     /** Real words that are one consonant away from another common word. */
     private val realWords = setOf(
-        "beten", "betten", "boten", "fester", "fenster", "fisch", "haften", "halten", "harten", "hasen", "hassen", "hasten",
+        "beten", "betten", "boten", "eignen", "fester", "fenster", "fisch", "gurtes", "haften", "hakten", "halten", "harten",
+        "hasen", "hassen", "hasten",
         "hatten", "kalten", "kanten", "karten", "kasten", "kirche", "kirchen", "kirsche", "kirschen", "kleine", "kleinen",
         "kleiner", "knochen", "kochen", "kroche", "kunden", "kurden", "lasen", "lassen", "lehnen", "lehnst", "lernen", "lernst",
         "muster", "mutter", "ofen", "offen", "prasst", "rauchen", "rauschen", "reisen", "reißen", "schaffen", "scheiben",
         "scheiden", "schießen", "schlafen", "schließen", "schneiden", "schreiben", "schürzen", "schützen", "sehen", "sehnen",
-        "sohlen", "spende", "spenden", "spitzt", "stand", "stechen", "stehen", "stehlen", "stellen", "strand", "strichst",
-        "tauchen", "tauschen", "wachen", "waschen", "wenden", "werden", "worden",
+        "sohlen", "sohlten", "spende", "spenden", "spitzt", "stand", "stechen", "stehen", "stehlen", "stellen", "stollen",
+        "strand", "strichst", "tauchen", "tauschen", "wachen", "wählend", "waschen", "wenden", "werden", "worden",
     ).map { GermanText.fold(it) }.toSet()
 
     fun isTypo(input: String, answer: String): Boolean {

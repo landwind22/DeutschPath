@@ -102,10 +102,14 @@ private fun verdictStyle(outcome: StepOutcome): VerdictStyle {
     }
 }
 
-/** @param maxHeight caps the sheet and scrolls its text; null when the screen around it already scrolls */
+/**
+ * @param hint the exercise's own hint. It leaves the note when the explanation takes it over
+ * @param maxHeight caps the sheet and scrolls its text; null when the screen around it already scrolls
+ */
 @Composable
 internal fun FeedbackSheet(
     feedback: LessonFeedback,
+    hint: String,
     step: Int,
     isLast: Boolean,
     explanation: AnswerExplanation?,
@@ -147,18 +151,21 @@ internal fun FeedbackSheet(
             ) {
                 Column(
                     modifier = Modifier
-                        .weight(1f, fill = false)
+                        // Without a height limit there is nothing to share, and a weight leaves the text no height at all.
+                        .then(if (maxHeight != null) Modifier.weight(1f, fill = false) else Modifier)
                         .widthIn(max = 600.dp)
                         .fillMaxWidth()
                         .then(if (maxHeight != null) Modifier.verticalScroll(rememberScrollState()) else Modifier),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     VerdictHeader(feedback, style.icon, onListen)
-                    if (feedback.note.isNotBlank()) {
-                        Text(text = feedback.note, style = MaterialTheme.typography.bodyLarge)
+                    val isHintExplained = explanation != null && hint in explanation.whyRuleApplies
+                    val note = if (isHintExplained) feedback.note.replace(hint, "").trim() else feedback.note
+                    if (note.isNotBlank()) {
+                        Text(text = note, style = MaterialTheme.typography.bodyLarge)
                     }
                     when {
-                        explanation != null -> ExplanationCard(explanation)
+                        explanation != null -> ExplanationCard(explanation, feedback.solution)
                         onExplain != null -> OutlinedButton(
                             onClick = onExplain,
                             enabled = !isExplaining,
@@ -227,7 +234,7 @@ private fun VerdictHeader(feedback: LessonFeedback, icon: ImageVector, onListen:
 }
 
 @Composable
-private fun ExplanationCard(explanation: AnswerExplanation) {
+private fun ExplanationCard(explanation: AnswerExplanation, solution: String?) {
     Surface(
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surface,
@@ -239,11 +246,13 @@ private fun ExplanationCard(explanation: AnswerExplanation) {
         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(explanation.ruleName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(explanation.whyRuleApplies, style = MaterialTheme.typography.bodyMedium)
-            Text(
-                text = "Example: ${explanation.targetExample}",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
+            if (listOfNotNull(solution, explanation.whyRuleApplies).none { explanation.targetExample in it }) {
+                Text(
+                    text = "Example: ${explanation.targetExample}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
             Text(
                 text = "Tip: ${explanation.memoryTip}",
                 style = MaterialTheme.typography.bodyMedium,
