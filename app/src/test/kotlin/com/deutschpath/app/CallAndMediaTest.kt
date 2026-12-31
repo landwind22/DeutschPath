@@ -28,6 +28,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.deutschpath.app.ui.call.VoiceVideoCallRoute
 import com.deutschpath.app.ui.call.VoiceVideoCallViewModel
@@ -730,6 +731,7 @@ private fun roleplayViewModel(
     tutor: StubTutor = StubTutor(),
     stt: StubStt = StubStt(),
 ) = RoleplayViewModel(
+    savedStateHandle = SavedStateHandle(),
     aiTutorEngine = tutor,
     ttsEngine = StubTts(),
     sttEngine = stt,

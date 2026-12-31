@@ -66,6 +66,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.deutschpath.app.ui.common.ErrorBar
 import com.deutschpath.app.ui.common.STORAGE_HINT
+import com.deutschpath.app.ui.practice.ScreenVoice
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
 import com.deutschpath.core.domain.repository.SrsRepository
@@ -79,7 +80,6 @@ import com.deutschpath.core.domain.usecase.SubmitSrsReviewUseCase
 import com.deutschpath.core.model.GrammaticalGender
 import com.deutschpath.core.model.ReviewRating
 import com.deutschpath.core.model.SrsCard
-import com.deutschpath.core.model.TtsState
 import com.deutschpath.core.model.VocabEntry
 import com.deutschpath.core.ui.components.ExpressiveLoadingSpinner
 import com.deutschpath.core.ui.components.ExpressiveProgressBar
@@ -152,7 +152,7 @@ class ReviewViewModel @Inject constructor(
     private val srsRepository: SrsRepository,
     private val preferencesRepository: UserPreferencesRepository,
     private val getReviewAdvice: GetReviewAdviceUseCase,
-    private val ttsEngine: SpeechSynthesizerEngine,
+    ttsEngine: SpeechSynthesizerEngine,
     private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
@@ -166,7 +166,7 @@ class ReviewViewModel @Inject constructor(
     private val scheduler = Sm2Scheduler()
     private val ratingMutex = Mutex()
     private val cardsBeingRated = mutableSetOf<String>()
-    private val soundUsedFlow = MutableStateFlow(false)
+    private val voice = ScreenVoice(ttsEngine)
 
     private val dueCardsFlow = todayFlow.flatMapLatest { day -> getDueReviewCards(day) }
     private val dictionaryFlow = combine(
@@ -184,8 +184,7 @@ class ReviewViewModel @Inject constructor(
             genderFlow,
             sessionFlow,
             saveErrorFlow,
-            // The voice is shared, so an error from another screen must not greet the learner here.
-            combine(ttsEngine.state, soundUsedFlow) { tts, used -> (tts as? TtsState.Error)?.message.takeIf { used } },
+            voice.error,
             ::ReviewExtras,
         ),
         preferencesRepository.observePreferences(),
@@ -281,14 +280,13 @@ class ReviewViewModel @Inject constructor(
     }
 
     fun speak(text: String) {
-        soundUsedFlow.value = true
         viewModelScope.launch {
-            ttsEngine.speak(text, preferencesRepository.currentOrDefault().defaultTtsSpeed)
+            voice.speak(text, preferencesRepository.currentOrDefault().defaultTtsSpeed)
         }
     }
 
     fun stopAudio() {
-        ttsEngine.stop()
+        voice.stop()
     }
 
     private companion object {

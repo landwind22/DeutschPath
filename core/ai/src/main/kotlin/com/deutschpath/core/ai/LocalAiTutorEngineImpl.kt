@@ -354,12 +354,21 @@ class LocalAiTutorEngineImpl internal constructor(
 
     override suspend fun correctSentence(input: String): TutorCorrectionResult = withContext(ioDispatcher) {
         val baseline = ruleTutor.correctSentence(input)
+        // The reply stands above what the rules found, so the model must know it.
+        val task = if (baseline.issues.isEmpty()) {
+            "Check it for grammar, case, gender, capitalization, and V2 word order. A rule check found no mistake, but it " +
+                "knows only common patterns. Name a mistake only if you are sure. Otherwise say that you see no mistake. " +
+                "Never call the sentence perfect."
+        } else {
+            "A rule check found: ${baseline.issues.joinToString(" ") { "${it.rule}: ${it.explanation}" }} " +
+                "The corrected sentence is \"${baseline.corrected}\". Explain this to the learner and do not praise the sentence."
+        }
         val nanoReply = tryGenerate(
             prompt = """
                 You are a concise German A1/A2 tutor for English speakers.
-                Check this German sentence for grammar, case, gender, capitalization, and V2 word order.
-                Reply in ONE short English sentence starting with "Tip:" explaining the key fix or praising it.
-                Sentence: "$input"
+                A learner wrote this German sentence: "$input"
+                $task
+                Reply in ONE short English sentence starting with "Tip:".
             """.trimIndent(),
         )
         if (nanoReply != null) {

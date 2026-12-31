@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -59,6 +60,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.deutschpath.app.ui.common.ErrorBar
+import com.deutschpath.app.ui.practice.ScreenVoice
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.FeedbackSound
 import com.deutschpath.core.domain.repository.FeedbackSoundPlayer
@@ -67,7 +69,6 @@ import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import com.deutschpath.core.domain.repository.currentOrDefault
 import com.deutschpath.core.model.TtsSpeed
-import com.deutschpath.core.model.TtsState
 import com.deutschpath.core.model.VocabEntry
 import com.deutschpath.core.ui.components.AnswerOptionState
 import com.deutschpath.core.ui.components.ExpressiveProgressBar
@@ -101,6 +102,8 @@ data class MatchBlitzUiState(
     val isLoading: Boolean = true,
     val isFinished: Boolean = false,
     val isPaused: Boolean = false,
+    /** The round is being saved: it takes no more matches, and no new round replaces it. */
+    val isSaving: Boolean = false,
     val remainingSeconds: Int = MATCH_BLITZ_SECONDS,
     val matchedPairs: Int = 0,
     val combo: Int = 0,
@@ -129,7 +132,7 @@ data class MatchBlitzUiState(
 class MatchBlitzViewModel @Inject constructor(
     private val curriculumRepository: CurriculumRepository,
     private val progressRepository: ProgressRepository,
-    private val ttsEngine: SpeechSynthesizerEngine,
+    ttsEngine: SpeechSynthesizerEngine,
     private val preferencesRepository: UserPreferencesRepository,
     private val feedbackSoundPlayer: FeedbackSoundPlayer,
 ) : ViewModel() {
@@ -137,6 +140,7 @@ class MatchBlitzViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(MatchBlitzUiState())
     val uiState: StateFlow<MatchBlitzUiState> = _uiState.asStateFlow()
 
+    private val voice = ScreenVoice(ttsEngine)
     private var vocabPool: List<MatchPairItem> = emptyList()
     private var timerJob: Job? = null
     private var roundRecorded = false
@@ -148,9 +152,7 @@ class MatchBlitzViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            ttsEngine.state.collect { tts ->
-                _uiState.update { it.copy(audioError = (tts as? TtsState.Error)?.message) }
-            }
+            voice.error.collect { error -> _uiState.update { it.copy(audioError = error) } }
         }
     }
 
@@ -190,6 +192,7 @@ class MatchBlitzViewModel @Inject constructor(
     }
 
     fun startNewRound() {
+        if (_uiState.value.isSaving) return
         timerJob?.cancel()
         timerJob = null
         if (vocabPool.isEmpty()) {
@@ -219,7 +222,7 @@ class MatchBlitzViewModel @Inject constructor(
 
     private fun startTimer() {
         val current = _uiState.value
-        if (isPaused || current.isFinished || current.boardPairs.isEmpty() || current.remainingSeconds <= 0) return
+        if (isPaused || current.isSaving || current.isFinished || current.boardPairs.isEmpty() || current.remainingSeconds <= 0) return
         timerJob = viewModelScope.launch {
             while (isActive) {
                 delay(1_000L)
@@ -250,7 +253,7 @@ class MatchBlitzViewModel @Inject constructor(
         isPaused = true
         timerJob?.cancel()
         timerJob = null
-        ttsEngine.stop()
+        voice.stop()
         _uiState.update { if (it.isFinished || it.isLoading) it else it.copy(isPaused = true) }
     }
 
@@ -264,16 +267,16 @@ class MatchBlitzViewModel @Inject constructor(
 
     fun selectGerman(pairId: String) {
         val current = _uiState.value
-        if (current.isFinished || current.isPaused || pairId in current.matchedIds) return
+        if (current.isFinished || current.isPaused || current.isSaving || pairId in current.matchedIds) return
         current.boardPairs.firstOrNull { it.id == pairId }?.let {
-            ttsEngine.speak(it.german, TtsSpeed.NORMAL)
+            voice.speak(it.german, TtsSpeed.NORMAL)
         }
         evaluateSelection(germanId = pairId, englishId = current.selectedEnglishId)
     }
 
     fun selectEnglish(pairId: String) {
         val current = _uiState.value
-        if (current.isFinished || current.isPaused || pairId in current.matchedIds) return
+        if (current.isFinished || current.isPaused || current.isSaving || pairId in current.matchedIds) return
         evaluateSelection(germanId = current.selectedGermanId, englishId = pairId)
     }
 
@@ -335,7 +338,7 @@ class MatchBlitzViewModel @Inject constructor(
     fun finishEarly() {
         timerJob?.cancel()
         timerJob = null
-        ttsEngine.stop()
+        voice.stop()
         _uiState.update { it.copy(isFinished = true, isPaused = false) }
         recordRoundIfNeeded()
     }
@@ -359,7 +362,7 @@ class MatchBlitzViewModel @Inject constructor(
         roundRecorded = true
         val current = _uiState.value
         val xp = (current.matchedPairs * 2 + current.bestCombo).coerceIn(0, 60)
-        _uiState.update { it.copy(earnedXp = xp, saveError = null) }
+        _uiState.update { it.copy(earnedXp = xp, saveError = null, isSaving = current.matchedPairs > 0) }
         if (current.matchedPairs == 0) return
         viewModelScope.launch {
             try {
@@ -375,9 +378,11 @@ class MatchBlitzViewModel @Inject constructor(
             } catch (e: Exception) {
                 Log.w("DeutschPath", "Match Blitz round was not saved", e)
                 roundRecorded = false
-                _uiState.update { it.copy(isFinished = true, saveError = "Could not save this round.") }
+                _uiState.update { it.copy(isFinished = true, isSaving = false, saveError = "Could not save this round.") }
                 return@launch
             }
+            // A round that the learner left stays closed until the screen is gone.
+            _uiState.update { if (it.isFinished) it.copy(isSaving = false) else it }
             onSaved()
         }
     }
@@ -493,7 +498,7 @@ fun MatchBlitzScreen(
                 },
             )
         },
-        bottomBar = { state.audioError?.let { ErrorBar(it) } },
+        bottomBar = { ErrorBar(state.audioError) },
         modifier = modifier,
     ) { padding ->
         if (state.isLoading) {
@@ -578,11 +583,14 @@ fun MatchBlitzScreen(
             )
 
             if (state.isFinished) {
+                val pairs = if (state.matchedPairs == 1) "1 pair matched" else "${state.matchedPairs} pairs matched"
                 Surface(
                     shape = MaterialTheme.shapes.extraLarge,
                     color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { paneTitle = "Round over. $pairs." },
                 ) {
                     Column(
                         modifier = Modifier.padding(24.dp),
@@ -597,7 +605,7 @@ fun MatchBlitzScreen(
                             modifier = Modifier.semantics { heading() },
                         )
                         Text(
-                            "${state.matchedPairs} pairs matched · Best combo ${state.bestCombo}×",
+                            "$pairs · Best combo ${state.bestCombo}×",
                             style = MaterialTheme.typography.bodyLarge,
                         )
                         Text(
@@ -620,6 +628,7 @@ fun MatchBlitzScreen(
                         Spacer(Modifier.height(6.dp))
                         Button(
                             onClick = onPlayAgain,
+                            enabled = !state.isSaving,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 52.dp),
@@ -681,7 +690,7 @@ fun MatchBlitzScreen(
                                 text = pair.german,
                                 isSelected = state.selectedGermanId == pair.id,
                                 isMatched = pair.id in state.matchedIds,
-                                isPaused = state.isPaused,
+                                isClosed = state.isPaused || state.isSaving,
                                 onClick = { onSelectGerman(pair.id) },
                             )
                         }
@@ -695,7 +704,7 @@ fun MatchBlitzScreen(
                                 text = pair.english,
                                 isSelected = state.selectedEnglishId == pair.id,
                                 isMatched = pair.id in state.matchedIds,
-                                isPaused = state.isPaused,
+                                isClosed = state.isPaused || state.isSaving,
                                 onClick = { onSelectEnglish(pair.id) },
                             )
                         }
@@ -735,7 +744,7 @@ private fun MatchWordTile(
     text: String,
     isSelected: Boolean,
     isMatched: Boolean,
-    isPaused: Boolean,
+    isClosed: Boolean,
     onClick: () -> Unit,
 ) {
     TactileTile(
@@ -745,7 +754,7 @@ private fun MatchWordTile(
             isSelected -> AnswerOptionState.SELECTED
             else -> AnswerOptionState.IDLE
         },
-        enabled = !isMatched && !isPaused,
+        enabled = !isMatched && !isClosed,
         stateLabel = "Matched".takeIf { isMatched },
         onClick = onClick,
         modifier = Modifier
