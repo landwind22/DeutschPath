@@ -236,4 +236,39 @@ class RuleBasedGermanTutorTest {
     fun `a correction leaves other words with the same spelling alone`() {
         assertEquals("Ich bin müde und er ist hier.", tutor.correctSentence("Ich ist müde und er ist hier.").corrected)
     }
+
+    @Test
+    fun `an exception for one clause does not hide a mistake in another`() {
+        val corrections = mapOf(
+            "Ich heiße Tom und ich haben Zeit." to "Ich heiße Tom und ich habe Zeit.",
+            "Ich heiße Tom, und ich haben Zeit." to "Ich heiße Tom, und ich habe Zeit.",
+            "Tom ist hier und ich haben Zeit." to "Tom ist hier und ich habe Zeit.",
+            "Ich bin hier. Er haben Zeit." to "Ich bin hier. Er hat Zeit.",
+            "Heute ihr sind müde." to "Heute seid ihr müde.",
+            "Ich gehe mit die schule." to "Ich gehe mit der Schule.",
+            "Das ist eine park." to "Das ist ein Park.",
+            "Ich gehe durch der Park, um Deutsch zu lernen." to "Ich gehe durch den Park, um Deutsch zu lernen.",
+        )
+        corrections.forEach { (mistake, corrected) -> assertEquals(corrected, tutor.correctSentence(mistake).corrected) }
+    }
+
+    @Test
+    fun `the exceptions still accept correct sentences`() {
+        listOf(
+            "Mein Mann und ich haben zwei Kinder.",
+            "Meine kleine Schwester und ich sind müde.",
+            "Du und ich haben Zeit.",
+            "Das müssen du und ich haben.",
+            "Das muss ich haben!",
+            "Das ist alles, was ich haben möchte.",
+            "Ich bleibe, um der Frau zu helfen.",
+            "Ich komme, um der Frau, die krank ist, zu helfen.",
+            "Er geht, ohne der Frau zu helfen.",
+            "Ein Freund von ihr ist nett.",
+            "Ihr ist kalt.",
+            "Bis morgen!",
+            "Ich reise gern.",
+            "Das ist die Frau, mit der morgen alles beginnt.",
+        ).forEach { sentence -> assertEquals(sentence, tutor.correctSentence(sentence).corrected) }
+    }
 }

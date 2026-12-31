@@ -312,6 +312,8 @@ class RuleBasedGermanTutor {
     )
     private val sentenceEnd = setOf('.', '!', '?')
     private val quoteMarks = setOf('"', '\'', '„', '“', '”', '‚', '‘', '’', '«', '»')
+    private val infinitiveOpeners = setOf("um", "ohne")
+    private val infinitiveClauseEndRegex = Regex("(?iu)[.!?]|,\\s*(?:um|ohne|statt|anstatt)\\b")
     private val zuInfinitiveRegex = Regex("(?iu)\\bzu\\s+\\p{L}+n\\b|\\p{L}zu\\p{L}+n\\b")
 
     private val frontedAdverbs = setOf("heute", "morgen", "gestern", "hier", "dort", "jetzt", "oft")
@@ -351,6 +353,9 @@ class RuleBasedGermanTutor {
         "wurde", "wurdest", "wurden", "wurdet",
         "werde", "wirst", "wird", "werden", "werdet",
     )
+    private val sein = setOf("bin", "bist", "ist", "sind", "seid")
+    private val haben = setOf("habe", "hast", "hat", "haben", "habt")
+    private val infinitiveGovernors = clauseAuxiliaryAndModalVerbs - sein - haben
     private val clauseLexicalInfinitives = setOf("gehen", "kommen", "arbeiten", "lernen", "essen", "trinken")
     private val clauseMotionFiniteVerbs = setOf("gehe", "gehst", "geht", "gehen", "komme", "kommst", "kommt", "kommen")
     private val clauseLexicalVerbs = clauseMotionFiniteVerbs + setOf(
@@ -359,6 +364,7 @@ class RuleBasedGermanTutor {
         "esse", "isst", "essen",
         "trinke", "trinkst", "trinkt", "trinken",
     )
+    private val finiteMainVerbs = sein + haben + clauseLexicalVerbs
     private val weilClauseRegex = Regex(
         "(?iu)\\b(weil|dass|obwohl|wenn)\\s+(ich|du|er|sie|es|wir|ihr|Sie)\\s+(${(clauseAuxiliaryAndModalVerbs + clauseLexicalVerbs).joinToString("|")})\\s+([^.,!?]+)",
     )
@@ -427,16 +433,14 @@ class RuleBasedGermanTutor {
         for (idx in 0 until words.size - 1) {
             val subject = words[idx]
             val verb = words[idx + 1]
-            if (!verb.joined || !isClauseSubject(words, idx)) continue
+            if (!verb.joined || !isClauseSubject(input, words, idx)) continue
             val subjectKey = if (subject.text == "Sie") "Sie" else subject.lower
             if (verb.lower in alsoCorrectForms[subjectKey].orEmpty()) continue
             // At the start of a sentence "Sie" can also be "she".
             if (subject.text == "Sie" && startsClause(input, subject) && verb.lower in setOf("ist", "hat", "habe")) continue
             // "Mein Mann und ich haben": two people share one plural verb.
-            val before = words.getOrNull(idx - 1)?.takeIf { subject.joined }
-            if (before != null && before.lower in subjectJoiners && !startsClause(input, before) && verb.lower in pluralVerbs) continue
-            // "Das muss ich haben": the infinitive belongs to the modal verb.
-            if (verb.lower == "haben" && words.take(idx).any { it.lower in clauseAuxiliaryAndModalVerbs }) continue
+            if (verb.lower in pluralVerbs && isJoinedToAnotherSubject(input, words, idx)) continue
+            if (verb.lower == "haben" && isGovernedByModal(words, idx + 1)) continue
 
             for ((infinitive, forms) in listOf("sein" to seinForms, "haben" to habenForms)) {
                 val expected = forms[subjectKey] ?: continue
@@ -453,12 +457,32 @@ class RuleBasedGermanTutor {
         return applyEdits(input, edits)
     }
 
+    /** True in "mein Mann und ich", false in "ich heiße Tom und ich", where "und" starts a new clause. */
+    private fun isJoinedToAnotherSubject(text: String, words: List<Word>, idx: Int): Boolean {
+        val joiner = words.getOrNull(idx - 1)?.takeIf { words[idx].joined && it.joined } ?: return false
+        if (joiner.lower !in subjectJoiners || startsClause(text, joiner)) return false
+        val start = (idx - 1 downTo 0).first { !words[it].joined }
+        val first = words[start]
+        val second = words[start + 1]
+        val opensWithSubjectAndVerb = first.lower in subjectPronouns - "ihr" &&
+            second.text.first().isLowerCase() && second.lower !in subjectJoiners
+        return !opensWithSubjectAndVerb && words.subList(start, idx - 1).none { it.text in finiteMainVerbs }
+    }
+
+    /** True for the infinitive in "das muss ich haben" and "was ich haben möchte". */
+    private fun isGovernedByModal(words: List<Word>, infinitiveIdx: Int): Boolean {
+        val next = words.getOrNull(infinitiveIdx + 1)?.takeIf { it.joined }
+        if (next != null && next.lower in infinitiveGovernors) return true
+        val start = (infinitiveIdx downTo 0).first { !words[it].joined }
+        return words.subList(start, infinitiveIdx).any { it.lower in infinitiveGovernors }
+    }
+
     /** False when the pronoun is an object or a dative, as in "weil ich sie habe" or "ein Freund von ihr ist nett". */
-    private fun isClauseSubject(words: List<Word>, idx: Int): Boolean {
+    private fun isClauseSubject(text: String, words: List<Word>, idx: Int): Boolean {
         val pronoun = words[idx]
         val before = words.getOrNull(idx - 1)?.takeIf { pronoun.joined } ?: return true
         return when (pronoun.lower) {
-            "ihr" -> before.lower in clauseOpeners
+            "ihr" -> before.lower in clauseOpeners || (before.lower in frontedAdverbs && startsClause(text, before))
             "sie", "es" -> before.lower !in subjectPronouns && before.lower !in prepositions &&
                 (idx == 1 || before.text.first().isLowerCase())
             else -> true
@@ -499,7 +523,9 @@ class RuleBasedGermanTutor {
         for (idx in 0 until words.size - 1) {
             val article = words[idx]
             val noun = words[idx + 1]
-            if (!noun.joined || isCompoundPart(input, noun) || isOtherWord(noun)) continue
+            if (!noun.joined || isCompoundPart(input, noun)) continue
+            // "Der weg ist" can be a relative clause. After "ein" only a noun makes sense.
+            if (isOtherWord(noun) && article.lower !in setOf("ein", "eine")) continue
             val before = words.getOrNull(idx - 1)?.takeIf { article.joined }?.lower
             // After these the article may be accusative or dative, which the case rules check.
             if (before in accusativeVerbs || before in prepositions) continue
@@ -567,9 +593,8 @@ class RuleBasedGermanTutor {
             if (word.text.first().isUpperCase() || isCompoundPart(input, word)) return@forEachIndexed
             if (word.lower in nounsThatAreAlsoOtherWords) {
                 val marker = words.getOrNull(idx - 1)?.takeIf { word.joined } ?: return@forEachIndexed
-                val isRelativePronoun = input.substring(0, marker.range.first).trimEnd().endsWith(',')
                 val isPlural = marker.lower == "die" && gender != GrammaticalGender.DIE
-                if (marker.lower !in nounMarkers || isRelativePronoun || isPlural) return@forEachIndexed
+                if (marker.lower !in nounMarkers || opensRelativeClause(input, words, idx - 1) || isPlural) return@forEachIndexed
             }
             issues += GrammarIssue(
                 span = word.text,
@@ -695,14 +720,15 @@ class RuleBasedGermanTutor {
         for (idx in 0 until words.size - 2) {
             val (prep, article, noun) = words.subList(idx, idx + 3)
             if (prep.lower !in governing || !article.joined || !noun.joined) continue
-            if (isCompoundPart(input, noun) || isOtherWord(noun) || isTitleWithName(words, idx + 2)) continue
+            if (isCompoundPart(input, noun) || isTitleWithName(words, idx + 2)) continue
+            if (isOtherWord(noun) && opensRelativeClause(input, words, idx + 1)) continue
             val gender = knownNounGenders[noun.lower] ?: continue
             val expected = resolvePrepositionArticle(article.lower, gender, isDative) ?: continue
             if (article.lower == expected || isCorrectPlural(article.lower, noun.lower, isDative)) continue
             // "Was für ein Mann ist das?" keeps the case of the noun phrase.
             if (prep.lower == "für" && words.getOrNull(idx - 1)?.lower == "was") continue
             // "um der Frau zu helfen": the infinitive decides the case, not "um".
-            if (article.lower in dativeArticles && !isDative && zuInfinitiveRegex.containsMatchIn(input.substring(noun.range.last + 1))) continue
+            if (article.lower in dativeArticles && prep.lower in infinitiveOpeners && isFollowedByZuInfinitive(input, noun)) continue
             val (rule, case) = if (isDative) "Dative" to "the dative case" else "Accusative" to "accusative"
             issues += GrammarIssue(
                 span = "${prep.text} ${article.text} ${noun.text}",
@@ -713,6 +739,12 @@ class RuleBasedGermanTutor {
             edits += Edit(article.range.first..noun.range.last, "$expected ${noun.capitalized}")
         }
         return applyEdits(input, edits)
+    }
+
+    /** Looks only as far as the sentence or the next "um ..." clause goes. */
+    private fun isFollowedByZuInfinitive(text: String, noun: Word): Boolean {
+        val rest = text.substring(noun.range.last + 1)
+        return zuInfinitiveRegex.containsMatchIn(rest.substring(0, infinitiveClauseEndRegex.find(rest)?.range?.first ?: rest.length))
     }
 
     /** "für die Zimmer" and "mit den Brötchen" are plurals. Most nouns add -n in the dative plural, so "mit den Zimmer" is not. */
@@ -1282,6 +1314,13 @@ class RuleBasedGermanTutor {
 
     private fun isOtherWord(word: Word): Boolean =
         word.lower in nounsThatAreAlsoOtherWords && word.text.first().isLowerCase()
+
+    /** True for "der" in "der Zug, der morgen fährt" and in "die Frau, mit der morgen alles beginnt". */
+    private fun opensRelativeClause(text: String, words: List<Word>, articleIdx: Int): Boolean {
+        val article = words[articleIdx]
+        val preposition = words.getOrNull(articleIdx - 1)?.takeIf { article.joined && it.lower in prepositions }
+        return text.substring(0, (preposition ?: article).range.first).trimEnd().endsWith(',')
+    }
 
     /** "Frau Müller" takes no article, so the word in front of it belongs to another phrase. */
     private fun isTitleWithName(words: List<Word>, idx: Int): Boolean =
