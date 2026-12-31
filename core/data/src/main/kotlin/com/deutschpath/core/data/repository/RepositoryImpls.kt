@@ -46,6 +46,7 @@ import com.deutschpath.core.domain.repository.VoiceCallRepository
 import com.deutschpath.core.domain.srs.Sm2Scheduler
 import com.deutschpath.core.model.Achievement
 import com.deutschpath.core.model.AchievementId
+import com.deutschpath.core.model.BackupImport
 import com.deutschpath.core.model.BackupPreview
 import com.deutschpath.core.model.CallPersona
 import com.deutschpath.core.model.CallSessionRecord
@@ -1097,7 +1098,7 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
                 },
             )
         }
-        val prefs = preferencesRepository.observePreferences().first()
+        val prefs = preferencesRepository.savedPreferences()
         dbBackup.copy(
             preferences = prefs.copy(
                 streakFreezeAvailable = dbBackup.preferences.streakFreezeAvailable,
@@ -1120,7 +1121,9 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
         BackupSanitizer.sanitize(rawJson, json, DatabaseSeeder.CATALOG.map { it.id }.toSet())
     }
 
-    override suspend fun importBackupJson(rawJson: String): Result<DeutschPathBackup> = try {
+    override suspend fun importBackupJson(rawJson: String): Result<BackupImport> = try {
+        var settingsRestored = true
+        var packsInstalled = true
         val backup = readBackup(rawJson)
         val lessonRecords = backup.lessonCompletions.associateBy { it.id }
         val storyRecords = backup.storyCompletions.associateBy { it.id }
@@ -1236,10 +1239,11 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
             } catch (e: Exception) {
                 // The progress is already replaced, so this must not look like an import that changed nothing.
                 Log.e("DeutschPath", "The backup's settings were not restored", e)
+                settingsRestored = false
             }
         }
         try {
-            studyReminderScheduler.syncLatest { preferencesRepository.observePreferences().first() }
+            studyReminderScheduler.syncLatest { preferencesRepository.savedPreferences() }
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
@@ -1257,8 +1261,9 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
             throw ce
         } catch (e: Exception) {
             Log.e("DeutschPath", "The backup's content packs were not installed", e)
+            packsInstalled = false
         }
-        Result.success(backup)
+        Result.success(BackupImport(backup, settingsRestored, packsInstalled))
     } catch (ce: CancellationException) {
         throw ce
     } catch (e: Exception) {

@@ -20,6 +20,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.retryWhen
 
@@ -37,6 +38,8 @@ class UserPreferencesRepositoryImpl @Inject constructor(
             true
         }
         .map { prefs -> prefs.toUserPreferences() }
+
+    override suspend fun savedPreferences(): UserPreferences = dataStore.data.first().toUserPreferences()
 
     override suspend fun update(transform: (UserPreferences) -> UserPreferences) {
         dataStore.edit { prefs ->
