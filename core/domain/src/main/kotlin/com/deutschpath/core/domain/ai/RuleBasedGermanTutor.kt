@@ -396,9 +396,10 @@ class RuleBasedGermanTutor {
         corrected = checkWeilVerbPosition(corrected, issues)
 
         val summary = if (issues.isEmpty()) {
-            "Looks great! No A1–C1 grammar issues detected offline."
+            "No mistake found. This offline check knows only common patterns."
         } else {
-            "Found ${issues.size} ${if (issues.size == 1) "suggestion" else "suggestions"} to tighten your German."
+            "Found ${issues.size} ${if (issues.size == 1) "suggestion" else "suggestions"}. " +
+                "This offline check knows only common patterns, so there may be more."
         }
 
         return TutorCorrectionResult(
@@ -781,12 +782,9 @@ class RuleBasedGermanTutor {
         return input.replaceRange(match.range, rewritten)
     }
 
-    fun generateExample(vocab: VocabEntry): String = when (vocab.article) {
-        GrammaticalGender.DER -> "Ich sehe den ${vocab.german}. / Das ist der ${vocab.german}."
-        GrammaticalGender.DIE -> "Wo ist die ${vocab.german}? / Ich mag die ${vocab.german}."
-        GrammaticalGender.DAS -> "Das ${vocab.german} ist sehr gut."
-        GrammaticalGender.NONE -> vocab.exampleGerman.ifBlank { "Wir üben heute: ${vocab.german}." }
-    }
+    /** The fallback only names the word: a sentence around it goes wrong for "die Leute" (plural) and "der Kunde" ("den Kunden"). */
+    fun generateExample(vocab: VocabEntry): String =
+        vocab.exampleGerman.ifBlank { "Wir üben heute: ${vocab.displayGerman}." }
 
     fun suggestReviewAdvice(dueCards: List<SrsCard>): String {
         if (dueCards.isEmpty()) {
@@ -824,12 +822,12 @@ class RuleBasedGermanTutor {
             titleGerman = "Neue Nachbarn",
             setting = "The hallway of your apartment building in Hamburg",
             cefrLevel = CefrLevel.A1_INTRO,
-            openingGerman = "Hallo! Sind Sie neu hier? Ich heiße Lukas.",
-            openingEnglish = "Hello! Are you new here? My name is Lukas.",
+            openingGerman = "Hallo! Ich heiße Lukas. Wir können gern du sagen. Bist du neu hier?",
+            openingEnglish = "Hello! My name is Lukas. We can use the informal 'du'. Are you new here?",
             suggestedReplies = listOf(
                 "Hallo Lukas! Ich bin neu hier.",
                 "Ich komme aus Amerika.",
-                "Freut mich! Du kannst du sagen.",
+                "Freut mich! Wie geht es dir?",
             ),
         ),
         RoleplayScenario(
@@ -854,8 +852,8 @@ class RuleBasedGermanTutor {
             titleGerman = "Wo ist der Bahnhof?",
             setting = "Outside the town square on a rainy afternoon",
             cefrLevel = CefrLevel.A1,
-            openingGerman = "Entschuldigung, können Sie mir helfen? Wo suchen Sie etwas?",
-            openingEnglish = "Excuse me, can you help me? Where are you looking for something?",
+            openingGerman = "Kann ich Ihnen helfen? Was suchen Sie?",
+            openingEnglish = "Can I help you? What are you looking for?",
             suggestedReplies = listOf(
                 "Wo ist der Bahnhof, bitte?",
                 "Ist das weit von hier?",
@@ -1005,7 +1003,7 @@ class RuleBasedGermanTutor {
             setting = "Unpacking boxes in a new apartment with a friend",
             cefrLevel = CefrLevel.A2,
             openingGerman = "Wohin stellen wir das Sofa und den Tisch? Steht die Lampe neben dem Fenster?",
-            openingEnglish = "Where should we put the sofa and table? Does the lamp go next to the window?",
+            openingEnglish = "Where should we put the sofa and table? Is the lamp next to the window?",
             suggestedReplies = listOf(
                 "Der Tisch steht in der Küche.",
                 "Stell das Regal neben das Bett.",
@@ -1096,6 +1094,9 @@ class RuleBasedGermanTutor {
     ): RoleplayMessage {
         val correction = correctSentence(userText)
         val lower = userText.lowercase(Locale.ROOT)
+        val words = wordRegex.findAll(lower).map { it.value }.toSet()
+        fun said(vararg options: String) = options.any { it in words }
+        val saidThanksOrBye = said("danke", "dank", "tschüss", "wiedersehen")
 
         val (replyDe, replyEn) = when (scenario.id) {
             "cafe_order" -> when {
@@ -1105,27 +1106,36 @@ class RuleBasedGermanTutor {
                 "kuchen" in lower ->
                     "Ja, unser Apfelkuchen ist sehr lecker! Möchten Sie ein Stück?" to
                         "Yes, our apple cake is very delicious! Would you like a slice?"
-                "tee" in lower ->
+                said("milch", "zitrone") ->
+                    "Gern, kommt sofort! Möchten Sie auch etwas essen?" to
+                        "Gladly, coming right up! Would you like something to eat too?"
+                words.any { it.endsWith("tee") } ->
                     "Gern, einen Tee! Mit Zitrone oder mit Milch?" to
                         "Gladly, one tea! With lemon or with milk?"
-                "danke" in lower || "tschüss" in lower ->
+                saidThanksOrBye ->
                     "Bitte schön! Einen schönen Tag noch!" to
                         "You're welcome! Have a nice day!"
                 turnCount >= 3 ->
-                    "Hier ist Ihre Bestellung. Guten Appetit und viel Spaß!" to
-                        "Here is your order. Enjoy and have fun!"
+                    "Hier ist Ihre Bestellung. Guten Appetit!" to
+                        "Here is your order. Enjoy your meal!"
                 else ->
                     "Sehr gern! Und möchten Sie vielleicht auch etwas essen?" to
                         "Very gladly! And would you perhaps also like to eat something?"
             }
             "new_neighbor" -> when {
-                "du" in lower ->
-                    "Super, dann per Du! Woher kommst du?" to
-                        "Great, then we'll use informal 'du'! Where do you come from?"
-                "komme" in lower || "aus" in lower ->
+                said("woher") ->
+                    "Ich komme aus Bremen, aber ich wohne schon lange hier." to
+                        "I come from Bremen, but I have lived here for a long time."
+                said("wie") && said("geht") ->
+                    "Danke, mir geht es gut! Und dir?" to
+                        "Thanks, I'm doing well! And you?"
+                said("komme", "aus") ->
                     "Wie schön! Sprichst du schon ein bisschen Deutsch?" to
                         "How nice! Do you already speak a little German?"
-                "danke" in lower || "tschüss" in lower ->
+                said("neu") ->
+                    "Herzlich willkommen! Woher kommst du?" to
+                        "Welcome! Where do you come from?"
+                saidThanksOrBye ->
                     "Bis bald im Treppenhaus!" to
                         "See you soon in the stairwell!"
                 else ->
@@ -1133,13 +1143,16 @@ class RuleBasedGermanTutor {
                         "Very nice to meet you! If you have questions, just ask me."
             }
             "wochenmarkt" -> when {
-                "kostet" in lower || "preis" in lower ->
+                said("kostet", "kosten", "preis") ->
                     "Der Käse kostet 4 Euro und die Äpfel kosten 2,50 Euro." to
                         "The cheese costs 4 euros and the apples cost 2.50 euros."
-                "kein" in lower ->
+                "keine tomaten" in lower ->
                     "Alles klar, dann keine Tomaten. Möchten Sie noch frisches Brot?" to
                         "Alright, then no tomatoes. Would you like some fresh bread as well?"
-                "danke" in lower || "tschüss" in lower ->
+                words.any { it.startsWith("kein") } ->
+                    "Alles klar! Darf es sonst noch etwas sein?" to
+                        "Alright! Would you like anything else?"
+                saidThanksOrBye ->
                     "Vielen Dank! Einen schönen Samstag noch!" to
                         "Many thanks! Have a lovely Saturday!"
                 else ->
@@ -1147,19 +1160,25 @@ class RuleBasedGermanTutor {
                         "Coming right up! Do you need anything else? Maybe a bread roll?"
             }
             "directions_bahnhof" -> when {
-                "weit" in lower ->
+                said("weit") ->
                     "Nein, nur fünf Minuten zu Fuß. Es ist ganz in der Nähe!" to
                         "No, only five minutes on foot. It is very close by!"
-                "bahnhof" in lower || "wo" in lower ->
+                "bahnhof" in lower || said("wo") ->
                     "Gehen Sie geradeaus und dann die zweite Straße links." to
                         "Go straight ahead and then take the second street on the left."
-                else ->
+                saidThanksOrBye ->
                     "Gern geschehen! Gute Weiterreise!" to
                         "You're welcome! Have a good onward trip!"
+                else ->
+                    "Suchen Sie den Bahnhof? Er ist ganz in der Nähe." to
+                        "Are you looking for the train station? It is very close by."
             }
             "family_photos" -> when {
+                said("wohnt", "wohnen") ->
+                    "Schön! Besuchst du deine Familie oft?" to
+                        "Nice! Do you visit your family often?"
                 "bruder" in lower || "schwester" in lower ->
-                    "Wie toll! Haben Sie eine große Familie?" to
+                    "Wie toll! Hast du eine große Familie?" to
                         "How great! Do you have a big family?"
                 else ->
                     "Ein wirklich schönes Foto! Alle sehen sehr freundlich aus." to
@@ -1172,12 +1191,21 @@ class RuleBasedGermanTutor {
                 "miete" in lower ->
                     "Die Warmmiete beträgt 850 Euro im Monat." to
                         "The all-inclusive rent is 850 euros per month."
-                else ->
+                "küche" in lower ->
                     "Hier rechts ist die Küche. Sie ist hell und modern." to
                         "Here on the right is the kitchen. It is bright and modern."
+                "wohnzimmer" in lower ->
+                    "Gern! Das Wohnzimmer ist hier links. Es ist groß und hell." to
+                        "Gladly! The living room is here on the left. It is big and bright."
+                else ->
+                    "Gern! Haben Sie noch Fragen zur Wohnung?" to
+                        "Gladly! Do you have any more questions about the apartment?"
             }
             "clothing_shop" -> when {
-                "größe" in lower || "anprobieren" in lower ->
+                "größe" in lower ->
+                    "Ja, unsere Jacken gibt es in allen Größen. Möchten Sie eine anprobieren?" to
+                        "Yes, our jackets come in all sizes. Would you like to try one on?"
+                "anprobieren" in lower ->
                     "Natürlich! Die Umkleidekabinen sind links neben der Kasse." to
                         "Of course! The fitting rooms are to the left of the register."
                 else ->
@@ -1188,6 +1216,9 @@ class RuleBasedGermanTutor {
                 "kino" in lower ->
                     "Super Idee! Um acht Uhr läuft ein toller Film." to
                         "Great idea! A great movie is playing at eight o'clock."
+                "kaffee" in lower || "café" in lower ->
+                    "Gute Idee! Ich kenne ein nettes Café am Park." to
+                        "Good idea! I know a nice café by the park."
                 else ->
                     "Klingt perfekt! Ich freue mich schon auf das Wochenende." to
                         "Sounds perfect! I'm already looking forward to the weekend."
@@ -1196,9 +1227,12 @@ class RuleBasedGermanTutor {
                 "gleis" in lower ->
                     "Der ICE fährt von Gleis 7 ab." to
                         "The ICE departs from platform 7."
-                "ticket" in lower || "zug" in lower ->
+                "münchen" in lower ->
                     "Der nächste ICE nach München fährt um 14:22 Uhr ab. Hin und zurück?" to
                         "The next ICE to Munich leaves at 14:22. Round trip?"
+                said("ticket", "fahrkarte", "zug", "nach") ->
+                    "Der nächste ICE fährt um 14:22 Uhr ab. Möchten Sie einen Sitzplatz reservieren?" to
+                        "The next ICE leaves at 14:22. Would you like to reserve a seat?"
                 else ->
                     "Gute Reise und denken Sie an die Reservierung!" to
                         "Have a good trip and remember the seat reservation!"
@@ -1207,28 +1241,43 @@ class RuleBasedGermanTutor {
                 "topf" in lower ->
                     "Der große Topf steht links im Schrank." to
                         "The big pot is on the left in the cabinet."
+                "gemüse" in lower ->
+                    "Stimmt! Kannst du noch zwei Karotten schneiden?" to
+                        "True! Can you chop two more carrots?"
                 else ->
                     "Sehr gut! In zwanzig Minuten ist die Suppe fertig." to
                         "Very good! In twenty minutes the soup will be ready."
             }
             "doctor_visit" -> when {
                 "rezept" in lower || "apotheke" in lower ->
-                    "Ja, ich schreibe Ihnen ein Rezept auf. Trinken Sie viel Tee und ruhen Sie sich aus." to
+                    "Ja, ich schreibe Ihnen ein Rezept. Trinken Sie viel Tee und ruhen Sie sich aus." to
                         "Yes, I'll write you a prescription. Drink lots of tea and get some rest."
+                said("seit", "tage", "tagen", "woche", "wochen") ->
+                    "Verstehe. Nehmen Sie schon Medikamente?" to
+                        "I understand. Are you already taking any medication?"
                 else ->
                     "Verstehe. Wie lange haben Sie die Beschwerden schon?" to
                         "I understand. How long have you had these symptoms?"
             }
             "office_call" -> when {
-                "verschieben" in lower || "pause" in lower ->
-                    "Kein Problem, morgen um 11 Uhr passt mir ebenfalls gut." to
-                        "No problem, tomorrow at 11 o'clock works well for me too."
-                else ->
+                "pause" in lower ->
+                    "Nach der Pause passt es mir auch gut. Dann bis morgen!" to
+                        "After the break works well for me too. See you tomorrow, then!"
+                "verschieben" in lower ->
+                    "Kein Problem. Passt Ihnen morgen um 11 Uhr?" to
+                        "No problem. Does tomorrow at 11 o'clock work for you?"
+                "mail" in lower ->
                     "Vielen Dank für die Rückmeldung! Ich warte auf Ihre E-Mail." to
                         "Thank you for the update! I'll wait for your email."
+                else ->
+                    "Gut! Wann passt Ihnen die Besprechung am besten?" to
+                        "Good! When does the meeting suit you best?"
             }
             "moving_day" -> when {
-                "küche" in lower || "regal" in lower ->
+                "tisch" in lower && "küche" in lower ->
+                    "Gut, dann bleibt der Tisch in der Küche. Und wohin stellen wir das Sofa?" to
+                        "Good, then the table stays in the kitchen. And where do we put the sofa?"
+                "regal" in lower ->
                     "Prima, dann tragen wir das Regal zuerst ins Schlafzimmer." to
                         "Great, then we'll carry the shelf into the bedroom first."
                 else ->
@@ -1236,7 +1285,7 @@ class RuleBasedGermanTutor {
                         "Thanks for helping! Soon we'll order pizza."
             }
             "job_interview" -> when {
-                "weil" in lower || "erfahrung" in lower ->
+                said("weil") || "erfahrung" in lower ->
                     "Das klingt überzeugend. Was würden Sie in den ersten drei Monaten erreichen wollen?" to
                         "That sounds convincing. What would you like to accomplish in the first three months?"
                 else ->
@@ -1244,12 +1293,15 @@ class RuleBasedGermanTutor {
                         "Thank you for your answer! Do you have any questions for our team?"
             }
             "emergency_police" -> when {
-                "botschaft" in lower || "pass" in lower ->
+                said("botschaft", "pass", "reisepass") ->
                     "Selbstverständlich. Wir stellen Ihnen eine Bescheinigung für die Botschaft aus." to
                         "Of course. We will issue you a certificate for the embassy."
+                "bericht" in lower ->
+                    "Ja, natürlich. Sie bekommen gleich eine Kopie der Anzeige." to
+                        "Yes, of course. You will get a copy of the police report in a moment."
                 else ->
-                    "Ich nehme das sofort auf. Haben Sie einen Beweis oder Ihre Karte schon sperren lassen?" to
-                        "I'll log that immediately. Do you have proof or have you already blocked your card?"
+                    "Ich nehme das sofort auf. Haben Sie Ihre Karte schon sperren lassen?" to
+                        "I'll take that down right away. Have you already had your card blocked?"
             }
             "bank_apartment_contract" -> when {
                 "trotz" in lower || "gebühr" in lower ->
@@ -1260,17 +1312,23 @@ class RuleBasedGermanTutor {
                         "Pay close attention to the deposit deadline and bring your passport."
             }
             "press_conference" -> when {
-                "sei" in lower || "habe" in lower ->
-                    "Sehr präziser Konjunktiv I! So bleibt klar, dass Sie objektiv zitieren." to
-                        "Very precise Konjunktiv I! That keeps it clear you are quoting objectively."
+                "quelle" in lower ->
+                    "Gut, dann prüfen wir das und bringen die Meldung heute Abend." to
+                        "Good, then we'll check that and run the report tonight."
+                said("ich", "wir") && said("hätte", "hätten") ->
+                    "Stimmt. Rufen Sie noch einmal im Ministerium an?" to
+                        "True. Will you call the ministry again?"
                 else ->
-                    "Gut formuliert — das sollte genauso in die Abendmeldung." to
-                        "Well phrased — that should go straight into the evening bulletin."
+                    "Danke! Haben Sie dafür eine zweite Quelle?" to
+                        "Thanks! Do you have a second source for that?"
             }
             "policy_debate" -> when {
-                "worden" in lower || "werden" in lower ->
-                    "Ein starkes Passiv-Argument! Wie würden die Kosten verteilt werden?" to
-                        "A strong passive argument! How would the costs be distributed?"
+                "kosten" in lower ->
+                    "Das ist ein wichtiger Punkt. Wer soll darüber entscheiden?" to
+                        "That is an important point. Who should decide on that?"
+                said("werden", "worden") ->
+                    "Einverstanden. Und wie sollen die Kosten verteilt werden?" to
+                        "Agreed. And how should the costs be distributed?"
                 else ->
                     "Genau — nur durch klare Maßnahmen wird das Ziel langfristig erreicht." to
                         "Exactly — only through clear measures is the goal reached long term."
@@ -1279,12 +1337,15 @@ class RuleBasedGermanTutor {
                 "frühstück" in lower ->
                     "Frühstück gibt es jeden Tag von sieben bis zehn Uhr." to
                         "Breakfast is served every day from seven to ten o'clock."
-                "zimmer" in lower ->
+                "zimmer" in lower || said("reserviert") ->
                     "Perfekt, Ihr Zimmer ist im zweiten Stock. Hier ist der Schlüssel." to
                         "Perfect, your room is on the second floor. Here is the key."
+                said("angekommen", "uhr") ->
+                    "Schön! Haben Sie ein Zimmer reserviert?" to
+                        "Great! Have you reserved a room?"
                 else ->
-                    "Willkommen! Haben Sie noch Fragen zu Berlin oder zur U-Bahn?" to
-                        "Welcome! Do you have any more questions about Berlin or the subway?"
+                    "Alles klar! Haben Sie noch Fragen zu Berlin oder zur U-Bahn?" to
+                        "All right! Do you have any more questions about Berlin or the subway?"
             }
         }
 

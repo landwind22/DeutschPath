@@ -1,7 +1,9 @@
 package com.deutschpath.core.domain.ai
 
 import com.deutschpath.core.model.GrammaticalGender
+import com.deutschpath.core.model.RoleplayScenario
 import com.deutschpath.core.model.SrsCard
+import com.deutschpath.core.model.VocabEntry
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -287,4 +289,100 @@ class RuleBasedGermanTutorTest {
             "Das ist die Frau, mit der morgen alles beginnt.",
         ).forEach { sentence -> assertEquals(sentence, tutor.correctSentence(sentence).corrected) }
     }
+
+    @Test
+    fun `the summary never promises more than the check knows`() {
+        listOf("Er gehen nach Hause.", "asdf", "Ich möchte einen Kaffee, bitte.", "Er gehen mit der Zug.").forEach { sentence ->
+            val summary = tutor.correctSentence(sentence).summary
+            assertTrue("'$sentence' got '$summary'", "This offline check knows only common patterns" in summary)
+        }
+    }
+
+    @Test
+    fun `an example for a word without one is correct german`() {
+        fun entry(german: String, article: GrammaticalGender, example: String = "") =
+            VocabEntry("v", "u", german, article, english = "", ipa = "", partOfSpeech = "noun", exampleGerman = example, exampleEnglish = "")
+
+        assertEquals("Wir üben heute: der Kunde.", tutor.generateExample(entry("Kunde", GrammaticalGender.DER)))
+        assertEquals("Wir üben heute: die Leute.", tutor.generateExample(entry("Leute", GrammaticalGender.DIE)))
+        assertEquals(
+            "Der Kunde wartet.",
+            tutor.generateExample(entry("Kunde", GrammaticalGender.DER, example = "Der Kunde wartet.")),
+        )
+    }
+
+    @Test
+    fun `the roleplay partner answers what the learner said`() {
+        listOf(
+            Triple("cafe_order", "Einen Tee mit Milch, bitte.", "kommt sofort"),
+            Triple("new_neighbor", "Hallo Lukas! Ich bin neu hier.", "Woher kommst du?"),
+            Triple("new_neighbor", "Freut mich! Wie geht es dir?", "mir geht es gut"),
+            Triple("wochenmarkt", "Ich brauche keinen Käse.", "Alles klar! Darf es"),
+            Triple("directions_bahnhof", "Ich suche ein Hotel.", "Suchen Sie den Bahnhof?"),
+            Triple("directions_bahnhof", "Vielen Dank für die Hilfe!", "Gern geschehen"),
+            Triple("berlin_travel", "Ich bin um zwei Uhr angekommen.", "Zimmer reserviert?"),
+            Triple("family_photos", "Meine Familie wohnt in Köln.", "Besuchst du deine Familie"),
+            Triple("apartment_tour", "Das Wohnzimmer, bitte.", "Das Wohnzimmer ist"),
+            Triple("clothing_shop", "Haben Sie Größe M?", "in allen Größen"),
+            Triple("clothing_shop", "Kann ich sie anprobieren?", "Umkleidekabinen"),
+            Triple("weekend_plans", "Wir können auch Kaffee trinken.", "Café"),
+            Triple("bahn_ticket", "Ein Ticket nach München, bitte.", "nach München"),
+            Triple("cooking_dinner", "Die Suppe braucht noch Gemüse.", "Karotten"),
+            Triple("doctor_visit", "Seit zwei Tagen habe ich Schmerzen.", "Medikamente"),
+            Triple("office_call", "Können wir die Besprechung verschieben?", "Passt Ihnen morgen"),
+            Triple("office_call", "Ja, ich habe Zeit.", "Wann passt"),
+            Triple("moving_day", "Der Tisch steht in der Küche.", "der Tisch in der Küche"),
+            Triple("emergency_police", "Können Sie mir bitte einen Bericht geben?", "Kopie der Anzeige"),
+            Triple("press_conference", "Sie betonte, die Lage sei stabil.", "zweite Quelle"),
+            Triple("press_conference", "Wir hätten früher fragen sollen.", "Stimmt."),
+            Triple("policy_debate", "Die Kosten sollten vom Staat getragen werden.", "Wer soll darüber entscheiden?"),
+        ).forEach { (scenario, line, expected) ->
+            val reply = replyIn(scenario, line)
+            assertTrue("$scenario: '$line' got '$reply'", expected in reply)
+        }
+    }
+
+    @Test
+    fun `the roleplay partner invents nothing and praises no grammar`() {
+        listOf(
+            Triple("emergency_police", "Das ist am Bahnhof passiert.", "Botschaft"),
+            Triple("bahn_ticket", "Ein Ticket nach Hamburg, bitte.", "München"),
+            Triple("wochenmarkt", "Ich brauche keinen Käse.", "Tomaten"),
+            Triple("family_photos", "Ich habe zwei Schwestern.", "Haben Sie"),
+            Triple("press_conference", "Ich habe seit gestern keine Antwort.", "Konjunktiv"),
+            Triple("press_conference", "Die Ministerin gesagt nichts.", "Gut formuliert"),
+            Triple("policy_debate", "Wir werden sehen.", "Passiv"),
+        ).forEach { (scenario, line, unwanted) ->
+            val reply = replyIn(scenario, line)
+            assertFalse("$scenario: '$line' got '$reply'", unwanted in reply)
+        }
+    }
+
+    @Test
+    fun `every roleplay stays with du or with Sie`() {
+        val familiar = Regex("""\b(?:du|dir|dich|dein(?:e[nmrs]?)?)\b""", RegexOption.IGNORE_CASE)
+        val formal = Regex("""(?<=[\p{L},] )(?:Sie|Ihnen|Ihre?[nmrs]?)\b""")
+        tutor.roleplayScenarios().forEach { scenario ->
+            val lines = listOf(scenario.openingGerman) + scenario.suggestedReplies + partnerLines(scenario)
+            val du = lines.filter { familiar.containsMatchIn(it) }
+            val sie = lines.filter { formal.containsMatchIn(it) }
+            assertTrue("${scenario.id} mixes $du with $sie", du.isEmpty() || sie.isEmpty())
+        }
+    }
+
+    @Test
+    fun `the tutor finds no mistake in what the roleplay partner says`() {
+        val flagged = tutor.roleplayScenarios().flatMap { partnerLines(it) }.distinct()
+            .map { tutor.correctSentence(it) }
+            .filterNot { it.isCorrect }
+        assertTrue("$flagged", flagged.isEmpty())
+    }
+
+    private fun replyIn(scenarioId: String, line: String): String =
+        tutor.replyToRoleplay(tutor.roleplayScenarios().first { it.id == scenarioId }, line, 1).text
+
+    /** The answers to the suggested lines of every scenario, so each partner also hears lines that fit another scene. */
+    private fun partnerLines(scenario: RoleplayScenario): List<String> =
+        (tutor.roleplayScenarios().flatMap { it.suggestedReplies } + "Vielen Dank!")
+            .flatMap { line -> listOf(1, 3).map { turn -> tutor.replyToRoleplay(scenario, line, turn).text } }
 }
