@@ -82,6 +82,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -781,6 +782,9 @@ class ContentPackRepositoryImpl @Inject constructor(
 internal object BackupSanitizer {
     const val MAX_BACKUP_BYTES = ProgressBackupRepository.MAX_BACKUP_BYTES
     private const val MAX_EPOCH_DAY = 100_000L
+
+    /** A backup needs about 4 levels. Reading a few hundred overflows the stack on a phone. */
+    private const val MAX_NESTING = 32
     private val QUEST_ID_REGEX = Regex("^quest_(\\d+)_(xp|lessons|practice)$")
 
     fun parseQuestEpochDay(questId: String): Long? {
@@ -796,6 +800,7 @@ internal object BackupSanitizer {
         require(utf8ByteLength(rawJson) <= MAX_BACKUP_BYTES) {
             "Backup file exceeds maximum allowed size of 5 MB."
         }
+        if (isNestedTooDeep(rawJson)) throw SerializationException("The file is nested deeper than any backup.")
         val raw = json.decodeFromJsonElement<DeutschPathBackup>(withoutUnknownEntries(json.parseToJsonElement(rawJson)))
         require(raw.schemaVersion in 1..DeutschPathBackup.CURRENT_SCHEMA_VERSION) {
             "Unsupported backup schema version ${raw.schemaVersion}."
@@ -955,6 +960,23 @@ internal object BackupSanitizer {
     }
 
     private fun JsonObject.text(key: String): String? = (get(key) as? JsonPrimitive)?.contentOrNull
+
+    private fun isNestedTooDeep(text: String): Boolean {
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (char in text) {
+            when {
+                escaped -> escaped = false
+                inString && char == '\\' -> escaped = true
+                char == '"' -> inString = !inString
+                inString -> Unit
+                char == '[' || char == '{' -> if (++depth > MAX_NESTING) return true
+                char == ']' || char == '}' -> depth--
+            }
+        }
+        return false
+    }
 
     private fun utf8ByteLength(text: String): Long {
         var bytes = 0L

@@ -25,6 +25,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -230,6 +231,21 @@ class ContentPackAndBackupTest {
             val error = runCatching { BackupSanitizer.sanitize(raw, DataProvidesModule.provideJson(), emptySet()) }.exceptionOrNull()
             assertTrue("Expected a SerializationException for '$raw', got $error", error is SerializationException)
         }
+    }
+
+    @Test
+    fun `a file nested absurdly deep is rejected as unreadable`() {
+        val deep = "[".repeat(100_000) + "]".repeat(100_000)
+        listOf(deep, """{"completedLessonIds":$deep}""", """{"srsCards":[{"id":$deep}]}""", """{"newField":$deep}""").forEach { file ->
+            assertThrows(SerializationException::class.java) { BackupSanitizer.sanitize(file, json, emptySet()) }
+        }
+    }
+
+    @Test
+    fun `brackets inside a text do not count as nesting`() {
+        val name = "[{".repeat(100) + "\\\"" + "[{".repeat(100)
+        val backup = """{"schemaVersion":3,"exportedAtEpochMs":1,"completedLessonIds":["$name"],"lessonBestScores":{},"dailyActivities":[],"srsCards":[],"unlockedAchievements":[],"installedPackIds":[],"preferences":{}}"""
+        assertEquals(1, BackupSanitizer.sanitize(backup, json, emptySet()).completedLessonIds.size)
     }
 
     @Test
