@@ -759,11 +759,12 @@ class RuleBasedGermanTutor {
         if (dueCards.isEmpty()) {
             return "All reviews are caught up! Try a café roleplay or Unit Guidebook reading."
         }
-        val weakest = dueCards.maxByOrNull { it.lapses } ?: dueCards.first()
-        return if (weakest.lapses > 0) {
-            "Priority: '${weakest.frontGerman}' (${weakest.backEnglish}) has ${weakest.lapses} lapse(s). Say it aloud with its article before flipping."
+        val due = if (dueCards.size == 1) "1 card is due today." else "${dueCards.size} cards are due today."
+        // Names no word, because the tip stands above the card that asks for it.
+        return if (dueCards.any { it.lapses > 0 }) {
+            "$due Tricky words come back sooner. Say the German aloud, nouns with their article, before you turn the card over."
         } else {
-            "${dueCards.size} card(s) due today. Say the German phrase aloud before checking the English meaning."
+            "$due Say the German aloud before you check the meaning."
         }
     }
 

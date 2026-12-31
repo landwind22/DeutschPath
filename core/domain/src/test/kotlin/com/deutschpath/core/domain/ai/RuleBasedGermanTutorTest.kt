@@ -1,5 +1,7 @@
 package com.deutschpath.core.domain.ai
 
+import com.deutschpath.core.model.GrammaticalGender
+import com.deutschpath.core.model.SrsCard
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -235,5 +237,16 @@ class RuleBasedGermanTutorTest {
     @Test
     fun `a correction leaves other words with the same spelling alone`() {
         assertEquals("Ich bin müde und er ist hier.", tutor.correctSentence("Ich ist müde und er ist hier.").corrected)
+    }
+
+    @Test
+    fun `the review tip never gives the answer of a card away`() {
+        val card = SrsCard("c1", "v1", "u1", "Guten Morgen", "good morning", "", GrammaticalGender.NONE, "", lapses = 1)
+
+        val tip = tutor.suggestReviewAdvice(listOf(card))
+
+        assertTrue(tip.startsWith("1 card is due today."))
+        assertFalse(tip.contains("good morning") || tip.contains("Guten Morgen"))
+        assertTrue(tutor.suggestReviewAdvice(listOf(card, card.copy(id = "c2", lapses = 0))).startsWith("2 cards are due today."))
     }
 }
