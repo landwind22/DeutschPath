@@ -11,8 +11,9 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.deutschpath.app.navigation.DeutschPathApp
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import com.deutschpath.core.model.ThemeMode
@@ -20,6 +21,8 @@ import com.deutschpath.core.ui.theme.DeutschPathTheme
 import com.deutschpath.core.ui.theme.isDark
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -33,23 +36,26 @@ class MainActivity : ComponentActivity() {
         val preferences = preferencesRepository.observePreferences()
         var hasPage = false
         keepLaunchScreenUntil { hasPage }
-        setContent {
-            // Nothing is drawn until the saved theme is known, so the first frame is never the wrong one.
-            val prefs = preferences.collectAsStateWithLifecycle(initialValue = null).value ?: return@setContent
-            SideEffect { hasPage = true }
-            val dark = prefs.themeMode.isDark()
-            LaunchedEffect(dark) {
-                val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
-                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
-            }
-            LaunchedEffect(prefs.themeMode) { rememberThemeForLaunchScreen(prefs.themeMode) }
+        lifecycleScope.launch {
+            // The saved theme comes first, so the first page is never drawn in the wrong one.
+            val saved = preferences.first()
+            setContent {
+                val prefs by preferences.collectAsStateWithLifecycle(initialValue = saved)
+                val dark = prefs.themeMode.isDark()
+                LaunchedEffect(dark) {
+                    val bars = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+                    enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+                }
+                LaunchedEffect(prefs.themeMode) { rememberThemeForLaunchScreen(prefs.themeMode) }
 
-            DeutschPathTheme(
-                themeMode = prefs.themeMode,
-                useDynamicColor = prefs.useDynamicColor,
-            ) {
-                DeutschPathApp()
+                DeutschPathTheme(
+                    themeMode = prefs.themeMode,
+                    useDynamicColor = prefs.useDynamicColor,
+                ) {
+                    DeutschPathApp()
+                }
             }
+            hasPage = true
         }
     }
 
