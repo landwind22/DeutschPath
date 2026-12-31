@@ -292,9 +292,16 @@ class LessonPlayerViewModelTest {
     fun `a failed save keeps the finished lesson and can be retried`() = runTest {
         var failing = true
         val flaky = object : ProgressRepository by progress {
-            override suspend fun recordLessonCompletion(lessonId: String, unitId: String, scorePercent: Int, xpEarned: Int, epochDay: Long) {
+            override suspend fun recordLessonCompletion(
+                lessonId: String,
+                unitId: String,
+                scorePercent: Int,
+                xpEarned: Int,
+                epochDay: Long,
+                completedCountAtStart: Int?,
+            ) {
                 if (failing) error("disk full")
-                progress.recordLessonCompletion(lessonId, unitId, scorePercent, xpEarned, epochDay)
+                progress.recordLessonCompletion(lessonId, unitId, scorePercent, xpEarned, epochDay, completedCountAtStart)
             }
         }
         val vm = loaded(viewModel(greeting, progressRepository = flaky))

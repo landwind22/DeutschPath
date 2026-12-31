@@ -113,7 +113,16 @@ class LearningLoopViewModelTest {
         override fun observeCompletedVideoIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observeClaimedQuestIds(epochDay: Long): Flow<Set<String>> = flowOf(emptySet())
         override fun observeAllClaimedQuestIds(): Flow<Set<String>> = flowOf(emptySet())
-        override suspend fun recordLessonCompletion(lessonId: String, unitId: String, scorePercent: Int, xpEarned: Int, epochDay: Long) {
+        override suspend fun lessonCompletedCount(lessonId: String): Int = progress.value.lessonsCompletedCount
+        override suspend fun recordLessonCompletion(
+            lessonId: String,
+            unitId: String,
+            scorePercent: Int,
+            xpEarned: Int,
+            epochDay: Long,
+            completedCountAtStart: Int?,
+        ) {
+            if (completedCountAtStart != null && lessonCompletedCount(lessonId) > completedCountAtStart) return
             progress.value = progress.value.copy(
                 totalXp = progress.value.totalXp + xpEarned,
                 lessonsCompletedCount = progress.value.lessonsCompletedCount + 1,
@@ -123,7 +132,7 @@ class LearningLoopViewModelTest {
         override suspend fun recordStoryCompletion(storyId: String, xpEarned: Int, epochDay: Long) {
             stories.value = stories.value + storyId
         }
-        override suspend fun recordRadioCompletion(episodeId: String, xpEarned: Int, epochDay: Long) = Unit
+        override suspend fun recordRadioCompletion(episodeId: String, xpEarned: Int, epochDay: Long, usedBlindListening: Boolean) = Unit
         override suspend fun recordVideoCompletion(videoId: String, xpEarned: Int, epochDay: Long) = Unit
         override suspend fun recordMatchBlitzResult(matchedPairs: Int, xpEarned: Int, epochDay: Long) = Unit
         val practiceXp = mutableListOf<Int>()
@@ -131,7 +140,7 @@ class LearningLoopViewModelTest {
             practiceXp.add(xpEarned)
         }
         override suspend fun claimDailyQuest(questId: String, rewardXp: Int, epochDay: Long): Boolean = true
-        override suspend fun recordSrsReview(epochDay: Long, xpEarned: Int) = Unit
+        override suspend fun recordSrsReview(card: SrsCard, epochDay: Long, xpEarned: Int) = Unit
         override suspend fun recordSpeakingAttempt(scorePercent: Int, epochDay: Long) {
             speakingScores.add(scorePercent)
         }

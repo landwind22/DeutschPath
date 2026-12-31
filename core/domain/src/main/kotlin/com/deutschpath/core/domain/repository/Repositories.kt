@@ -71,12 +71,21 @@ interface ProgressRepository {
     fun observeCompletedVideoIds(): Flow<Set<String>>
     fun observeClaimedQuestIds(epochDay: Long): Flow<Set<String>>
     fun observeAllClaimedQuestIds(): Flow<Set<String>>
+
+    /** How often the lesson was completed so far. Read it when the lesson opens and pass it when the lesson ends. */
+    suspend fun lessonCompletedCount(lessonId: String): Int
+
+    /**
+     * With [completedCountAtStart], a lesson that was already recorded since it was opened is not recorded again.
+     * Without it, every call records a completion.
+     */
     suspend fun recordLessonCompletion(
         lessonId: String,
         unitId: String,
         scorePercent: Int,
         xpEarned: Int,
         epochDay: Long,
+        completedCountAtStart: Int? = null,
     )
     suspend fun recordStoryCompletion(
         storyId: String,
@@ -87,6 +96,7 @@ interface ProgressRepository {
         episodeId: String,
         xpEarned: Int,
         epochDay: Long,
+        usedBlindListening: Boolean = false,
     )
     suspend fun recordVideoCompletion(
         videoId: String,
@@ -105,7 +115,9 @@ interface ProgressRepository {
         rewardXp: Int,
         epochDay: Long,
     ): Boolean
-    suspend fun recordSrsReview(epochDay: Long, xpEarned: Int)
+
+    /** Saves the new schedule of [card] and counts the review, both or neither. */
+    suspend fun recordSrsReview(card: SrsCard, epochDay: Long, xpEarned: Int)
     suspend fun recordSpeakingAttempt(scorePercent: Int, epochDay: Long)
     suspend fun decrementHeart(): Int
     suspend fun refillHearts()
@@ -229,6 +241,12 @@ fun interface LocalModelAdmissionGate {
 interface VoiceCallRepository {
     fun observeCallSessions(): Flow<List<CallSessionRecord>>
     fun observeMemoryFacts(): Flow<List<LearnerMemoryFact>>
+
+    /**
+     * A call can be saved again under the same id while it goes on: its day then gets only what is new, and the call
+     * stays on the day of its first save. A save with fewer turns than the stored one is out of date and leaves the
+     * call as it is. Returns only the achievements that this save unlocked, so a recap adds up what each save returned.
+     */
     suspend fun recordCallSession(
         session: CallSessionRecord,
         newFacts: List<LearnerMemoryFact>,

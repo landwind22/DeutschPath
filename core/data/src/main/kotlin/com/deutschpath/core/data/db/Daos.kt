@@ -427,6 +427,9 @@ interface CallMemoryDao {
     @Query("SELECT * FROM call_sessions ORDER BY epochDay DESC, id DESC")
     suspend fun getCallSessionsOnce(): List<CallSessionEntity>
 
+    @Query("SELECT * FROM call_sessions WHERE id = :sessionId")
+    suspend fun getCallSession(sessionId: String): CallSessionEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCallSession(entity: CallSessionEntity)
 

@@ -68,6 +68,14 @@ class CompleteLessonUseCaseTest {
     }
 
     @Test
+    fun `the reward follows what the lesson was at its start, not a completion that was saved since`() = runTest {
+        val savedMeanwhile = lesson("v_tee").copy(isCompleted = true)
+
+        assertEquals(20, complete(savedMeanwhile, completedCountAtStart = 0).xpEarned)
+        assertEquals(ProgressRepository.REPLAY_LESSON_XP, complete(savedMeanwhile, completedCountAtStart = 1).xpEarned)
+    }
+
+    @Test
     fun `an achievement that recording the lesson already unlocked is still reported as new`() = runTest {
         progress.unlockOnRecord = AchievementId.FIRST_LESSON
 
@@ -99,6 +107,7 @@ class CompleteLessonUseCaseTest {
         missed: Set<String> = emptySet(),
         streakAtStart: Int = 0,
         unlockedAtStart: Set<AchievementId> = emptySet(),
+        completedCountAtStart: Int? = null,
     ): LessonCompletion = CompleteLessonUseCase(
         FakeCurriculum(lesson, listOf(tea, milk, be, water)),
         progress,
@@ -113,6 +122,7 @@ class CompleteLessonUseCaseTest {
         todayEpochDay = TODAY,
         streakAtStart = streakAtStart,
         unlockedAtStart = unlockedAtStart,
+        completedCountAtStart = completedCountAtStart,
     )
 
     private fun lesson(vararg vocabIds: String) = Lesson(
@@ -180,17 +190,25 @@ class CompleteLessonUseCaseTest {
         override fun observeCompletedVideoIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observeClaimedQuestIds(epochDay: Long): Flow<Set<String>> = flowOf(emptySet())
         override fun observeAllClaimedQuestIds(): Flow<Set<String>> = flowOf(emptySet())
-        override suspend fun recordLessonCompletion(lessonId: String, unitId: String, scorePercent: Int, xpEarned: Int, epochDay: Long) {
+        override suspend fun lessonCompletedCount(lessonId: String): Int = recordedXp.size
+        override suspend fun recordLessonCompletion(
+            lessonId: String,
+            unitId: String,
+            scorePercent: Int,
+            xpEarned: Int,
+            epochDay: Long,
+            completedCountAtStart: Int?,
+        ) {
             recordedXp += xpEarned
             unlockOnRecord?.let { unlocked += it }
         }
         override suspend fun recordStoryCompletion(storyId: String, xpEarned: Int, epochDay: Long) = Unit
-        override suspend fun recordRadioCompletion(episodeId: String, xpEarned: Int, epochDay: Long) = Unit
+        override suspend fun recordRadioCompletion(episodeId: String, xpEarned: Int, epochDay: Long, usedBlindListening: Boolean) = Unit
         override suspend fun recordVideoCompletion(videoId: String, xpEarned: Int, epochDay: Long) = Unit
         override suspend fun recordMatchBlitzResult(matchedPairs: Int, xpEarned: Int, epochDay: Long) = Unit
         override suspend fun recordPractice(xpEarned: Int, epochDay: Long) = Unit
         override suspend fun claimDailyQuest(questId: String, rewardXp: Int, epochDay: Long): Boolean = true
-        override suspend fun recordSrsReview(epochDay: Long, xpEarned: Int) {
+        override suspend fun recordSrsReview(card: SrsCard, epochDay: Long, xpEarned: Int) {
             recordedXp += xpEarned
         }
         override suspend fun recordSpeakingAttempt(scorePercent: Int, epochDay: Long) = Unit

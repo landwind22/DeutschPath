@@ -379,21 +379,27 @@ class ProgressRepositoryImpl @Inject constructor(
             }
         }.flowOn(defaultDispatcher)
 
+    override suspend fun lessonCompletedCount(lessonId: String): Int =
+        progressDao.getCompletion(lessonId)?.completedCount ?: 0
+
     override suspend fun recordLessonCompletion(
         lessonId: String,
         unitId: String,
         scorePercent: Int,
         xpEarned: Int,
         epochDay: Long,
+        completedCountAtStart: Int?,
     ) {
         database.withTransaction {
             val existing = progressDao.getCompletion(lessonId)
+            val completedCount = existing?.completedCount ?: 0
+            if (completedCountAtStart != null && completedCount > completedCountAtStart) return@withTransaction
             progressDao.upsertCompletion(
                 LessonCompletionEntity(
                     lessonId = lessonId,
                     unitId = unitId,
                     bestScore = maxOf(existing?.bestScore ?: 0, scorePercent),
-                    completedCount = (existing?.completedCount ?: 0) + 1,
+                    completedCount = completedCount + 1,
                     lastCompletedEpochDay = epochDay,
                 ),
             )
@@ -423,7 +429,12 @@ class ProgressRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun recordRadioCompletion(episodeId: String, xpEarned: Int, epochDay: Long) {
+    override suspend fun recordRadioCompletion(
+        episodeId: String,
+        xpEarned: Int,
+        epochDay: Long,
+        usedBlindListening: Boolean,
+    ) {
         database.withTransaction {
             val existing = progressDao.getRadioCompletion(episodeId)
             val isFirst = existing == null
@@ -437,6 +448,7 @@ class ProgressRepositoryImpl @Inject constructor(
             val awardedXp = if (isFirst) xpEarned else ProgressRepository.REPLAY_MEDIA_XP
             addDailyActivity(epochDay, xpDelta = awardedXp, speakingDelta = 1)
             unlockAchievement(AchievementId.FIRST_RADIO, epochDay)
+            if (usedBlindListening) unlockAchievement(AchievementId.BLIND_LISTENER, epochDay)
         }
     }
 
@@ -490,8 +502,9 @@ class ProgressRepositoryImpl @Inject constructor(
             true
         }
 
-    override suspend fun recordSrsReview(epochDay: Long, xpEarned: Int) {
+    override suspend fun recordSrsReview(card: SrsCard, epochDay: Long, xpEarned: Int) {
         database.withTransaction {
+            srsDao.updateSchedule(card.toSchedule())
             addDailyActivity(epochDay, xpDelta = xpEarned, reviewsDelta = 1)
         }
     }
@@ -645,28 +658,31 @@ class VoiceCallRepositoryImpl @Inject constructor(
         session: CallSessionRecord,
         newFacts: List<LearnerMemoryFact>,
     ): List<AchievementId> = database.withTransaction {
-        callMemoryDao.upsertCallSession(session.toEntity())
+        val stored = callMemoryDao.getCallSession(session.id)
+        val call = session.toEntity().savedAfter(stored)
+        val xpDelta = call.xpEarned - (stored?.xpEarned ?: 0)
+        callMemoryDao.upsertCallSession(call)
         if (newFacts.isNotEmpty()) {
             callMemoryDao.upsertMemoryFacts(newFacts.map { it.toEntity() })
             callMemoryDao.trimMemoryFacts(MAX_MEMORY_FACTS)
         }
-        val existingDay = progressDao.getDailyActivity(session.epochDay)
+        val existingDay = progressDao.getDailyActivity(call.epochDay)
         progressDao.upsertDailyActivity(
             DailyActivityEntity(
-                epochDay = session.epochDay,
-                xpEarned = (existingDay?.xpEarned ?: 0) + session.xpEarned,
+                epochDay = call.epochDay,
+                xpEarned = (existingDay?.xpEarned ?: 0) + xpDelta,
                 lessonsCompleted = existingDay?.lessonsCompleted ?: 0,
                 reviewsCompleted = existingDay?.reviewsCompleted ?: 0,
-                speakingAttempts = (existingDay?.speakingAttempts ?: 0) + session.userTurns.coerceAtLeast(1),
+                speakingAttempts = (existingDay?.speakingAttempts ?: 0) + call.speakingAttempts() - (stored?.speakingAttempts() ?: 0),
             ),
         )
         val stats = progressDao.getUserStatsOnce() ?: UserStatsEntity()
-        if (session.averagePronunciation > stats.bestSpeakingScore) {
-            progressDao.upsertUserStats(stats.copy(bestSpeakingScore = session.averagePronunciation))
+        if (call.averagePronunciation > stats.bestSpeakingScore) {
+            progressDao.upsertUserStats(stats.copy(bestSpeakingScore = call.averagePronunciation))
         }
-        val activityAchievements = if (session.xpEarned > 0) {
-            reconcileStreakFreezeInTx(progressDao, session.epochDay)
-            unlockActivityAchievementsInTx(progressDao, srsDao, session.epochDay)
+        val activityAchievements = if (xpDelta > 0) {
+            reconcileStreakFreezeInTx(progressDao, call.epochDay)
+            unlockActivityAchievementsInTx(progressDao, srsDao, call.epochDay)
         } else {
             emptyList()
         }
@@ -674,7 +690,7 @@ class VoiceCallRepositoryImpl @Inject constructor(
         val callDays = allSessions.map { it.epochDay }.toSet()
         val callStreak = StreakCalculator.compute(
             activeDays = callDays,
-            today = session.epochDay,
+            today = call.epochDay,
             freezeAvailable = false,
             frozenDays = emptySet(),
         ).currentStreakDays
@@ -683,13 +699,13 @@ class VoiceCallRepositoryImpl @Inject constructor(
             add(AchievementId.FIRST_VIDEO_CALL)
             if (callStreak >= 3) add(AchievementId.CALL_STREAK_3)
             if (callStreak >= 7) add(AchievementId.CALL_STREAK_7)
-            if (session.usedBlindListening) add(AchievementId.BLIND_LISTENER)
+            if (call.usedBlindListening) add(AchievementId.BLIND_LISTENER)
             if (allSessions.size >= 10) add(AchievementId.TEN_CALLS)
-            if (session.averagePronunciation >= 90) add(AchievementId.FIRST_SPEAKING_90)
+            if (call.averagePronunciation >= 90) add(AchievementId.FIRST_SPEAKING_90)
         }
         val newlyUnlocked = candidates.filter { it.name !in existingUnlocked }
         newlyUnlocked.forEach { ach ->
-            progressDao.insertAchievement(AchievementEntity(id = ach.name, unlockedAtEpochDay = session.epochDay))
+            progressDao.insertAchievement(AchievementEntity(id = ach.name, unlockedAtEpochDay = call.epochDay))
         }
         newlyUnlocked + activityAchievements
     }
@@ -742,17 +758,7 @@ class SrsRepositoryImpl @Inject constructor(
     }
 
     override suspend fun saveCard(card: SrsCard) {
-        srsDao.updateSchedule(
-            SrsCardSchedule(
-                id = card.id,
-                repetitions = card.repetitions,
-                intervalDays = card.intervalDays,
-                easeFactor = card.easeFactor,
-                nextReviewEpochDay = card.nextReviewEpochDay,
-                totalReviews = card.totalReviews,
-                lapses = card.lapses,
-            ),
-        )
+        srsDao.updateSchedule(card.toSchedule())
     }
 }
 
@@ -1239,13 +1245,19 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
         } catch (e: Exception) {
             Log.e("DeutschPath", "Post-import reminder sync failed", e)
         }
-        val alreadyInstalled = packDao.getAllPacksOnce()
-            .filter { it.installState == PackInstallState.INSTALLED.name }
-            .map { it.id }
-            .toSet()
-        backup.installedPackIds
-            .filter { it != DatabaseSeeder.CORE_PACK_ID && it !in alreadyInstalled }
-            .forEach { contentPackRepository.installPack(it) }
+        try {
+            val alreadyInstalled = packDao.getAllPacksOnce()
+                .filter { it.installState == PackInstallState.INSTALLED.name }
+                .map { it.id }
+                .toSet()
+            backup.installedPackIds
+                .filter { it != DatabaseSeeder.CORE_PACK_ID && it !in alreadyInstalled }
+                .forEach { contentPackRepository.installPack(it) }
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            Log.e("DeutschPath", "The backup's content packs were not installed", e)
+        }
         Result.success(backup)
     } catch (ce: CancellationException) {
         throw ce
@@ -1302,6 +1314,16 @@ private fun SrsCard.toEntity(): SrsCardEntity = SrsCardEntity(
     lapses = lapses,
 )
 
+private fun SrsCard.toSchedule(): SrsCardSchedule = SrsCardSchedule(
+    id = id,
+    repetitions = repetitions,
+    intervalDays = intervalDays,
+    easeFactor = easeFactor,
+    nextReviewEpochDay = nextReviewEpochDay,
+    totalReviews = totalReviews,
+    lapses = lapses,
+)
+
 private fun ContentPackEntity.toDomain(): ContentPack = ContentPack(
     id = id,
     title = title,
@@ -1315,6 +1337,15 @@ private fun ContentPackEntity.toDomain(): ContentPack = ContentPack(
     progressPercent = progressPercent,
     sha256 = sha256,
 )
+
+/** The row to keep when a call is saved again. What the day already got for the call is never taken back. */
+private fun CallSessionEntity.savedAfter(stored: CallSessionEntity?): CallSessionEntity = when {
+    stored == null -> this
+    userTurns < stored.userTurns -> stored
+    else -> copy(epochDay = stored.epochDay, xpEarned = maxOf(xpEarned, stored.xpEarned))
+}
+
+private fun CallSessionEntity.speakingAttempts(): Int = userTurns.coerceAtLeast(1)
 
 private fun CallSessionEntity.toDomain(): CallSessionRecord = CallSessionRecord(
     id = id,

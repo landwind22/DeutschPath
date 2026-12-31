@@ -125,6 +125,9 @@ class CompleteLessonUseCase(
     /**
      * [streakAtStart] and [unlockedAtStart] are from the moment the lesson was opened. A speaking drill inside the lesson
      * already counts as activity, so reading them at the end would hide the streak day and awards that the lesson earned.
+     *
+     * With [completedCountAtStart], from [ProgressRepository.lessonCompletedCount] at the same moment, the call is safe to
+     * repeat: a lesson that was already recorded is not recorded again, and the result is the same as the first time.
      */
     suspend operator fun invoke(
         unitId: String,
@@ -135,10 +138,12 @@ class CompleteLessonUseCase(
         todayEpochDay: Long,
         streakAtStart: Int,
         unlockedAtStart: Set<AchievementId>,
+        completedCountAtStart: Int? = null,
     ): LessonCompletion {
         val lesson = curriculumRepository.observeLesson(lessonId).first()
+        val isReplay = if (completedCountAtStart != null) completedCountAtStart > 0 else lesson?.isCompleted == true
         val xpEarned = when {
-            lesson?.isCompleted == true -> ProgressRepository.REPLAY_LESSON_XP
+            isReplay -> ProgressRepository.REPLAY_LESSON_XP
             scorePercent >= 90 -> baseXp + ACCURACY_BONUS_XP
             else -> baseXp
         }
@@ -150,6 +155,7 @@ class CompleteLessonUseCase(
             scorePercent = scorePercent,
             xpEarned = xpEarned,
             epochDay = todayEpochDay,
+            completedCountAtStart = completedCountAtStart,
         )
 
         return try {
@@ -255,9 +261,12 @@ class SubmitSrsReviewUseCase(
         todayEpochDay: Long,
     ): SrsCard {
         val updated = scheduler.schedule(card, rating, todayEpochDay)
-        srsRepository.saveCard(updated)
-        // "Again" leaves the card in today's queue, so counting it would reward tapping it over and over.
-        if (rating != ReviewRating.AGAIN) progressRepository.recordSrsReview(todayEpochDay, RECALL_XP)
+        if (rating == ReviewRating.AGAIN) {
+            // The card stays in today's queue, so counting it would reward tapping it over and over.
+            srsRepository.saveCard(updated)
+        } else {
+            progressRepository.recordSrsReview(updated, todayEpochDay, RECALL_XP)
+        }
         return updated
     }
 
