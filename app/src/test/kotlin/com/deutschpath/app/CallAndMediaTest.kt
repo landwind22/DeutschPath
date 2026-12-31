@@ -229,7 +229,7 @@ class CallAndMediaTest {
         progress: StubProgress = StubProgress(),
         tts: StubTts = StubTts(),
     ) {
-        val vm = StoryReaderViewModel(StubCurriculum(story = story), progress, StubPreferences(), tts)
+        val vm = StoryReaderViewModel(StubCurriculum(story = story), progress, StubPreferences(), tts, StubSounds())
         composeRule.setContent {
             DeutschPathTheme { StoryReaderRoute("story_1", onBack = { left = true }, viewModel = vm) }
         }
@@ -249,7 +249,7 @@ class CallAndMediaTest {
         composeRule.onNodeWithText("Wien").performClick()
         scrollTo(completeStory)
         composeRule.onNode(completeStory).assertIsEnabled().performClick()
-        composeRule.onNode(completeStory).performClick()
+        composeRule.onNodeWithText("Finish").performClick()
 
         assertTrue(left)
         assertEquals(listOf(25), progress.storyXp)
@@ -281,7 +281,7 @@ class CallAndMediaTest {
 
         scrollTo(completeStory)
         composeRule.onNode(completeStory).performClick()
-        assertTrue(left)
+        composeRule.onNodeWithText("Gut gemacht! +25 XP").assertIsDisplayed()
         assertEquals(listOf(25), progress.storyXp)
     }
 
@@ -298,7 +298,7 @@ class CallAndMediaTest {
     @Test
     fun `a closed story does not stop the voice that the next screen already uses`() {
         val tts = StubTts()
-        val vm = StoryReaderViewModel(StubCurriculum(story = sampleStory), StubProgress(), StubPreferences(), tts)
+        val vm = StoryReaderViewModel(StubCurriculum(story = sampleStory), StubProgress(), StubPreferences(), tts, StubSounds())
         var shown by mutableStateOf(true)
         composeRule.setContent {
             DeutschPathTheme { if (shown) StoryReaderRoute("story_1", onBack = {}, viewModel = vm) }
@@ -327,7 +327,7 @@ class CallAndMediaTest {
 
     @Test
     fun `a missing radio episode says so and leads back`() {
-        val vm = RadioEpisodeViewModel(StubCurriculum(), StubProgress(), StubTts())
+        val vm = RadioEpisodeViewModel(StubCurriculum(), StubProgress(), StubTts(), StubPreferences(), StubSounds())
         composeRule.setContent {
             DeutschPathTheme { RadioEpisodeRoute("gone", onBack = { left = true }, viewModel = vm) }
         }
@@ -336,7 +336,7 @@ class CallAndMediaTest {
 
     @Test
     fun `a missing video says so and leads back`() {
-        val vm = VideoLessonViewModel(StubCurriculum(), StubProgress(), StubTts())
+        val vm = VideoLessonViewModel(StubCurriculum(), StubProgress(), StubTts(), StubPreferences(), StubSounds())
         composeRule.runOnUiThread { vm.load("gone") }
         setVideoContent { VideoLessonUiState(isMissing = vm.isMissing.value) }
         assertNotFoundLeadsBack("This video could not be opened.")

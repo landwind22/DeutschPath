@@ -1,6 +1,7 @@
 package com.deutschpath.app.ui.radio
 
 import android.util.Log
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radio
@@ -32,7 +32,6 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -57,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -67,12 +67,19 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.deutschpath.app.ui.call.BlindGermanCaption
+import com.deutschpath.app.ui.common.CompleteButton
+import com.deutschpath.app.ui.common.CompletedView
 import com.deutschpath.app.ui.common.ContentNotFound
+import com.deutschpath.app.ui.common.ErrorBar
 import com.deutschpath.app.ui.common.QuizOptions
+import com.deutschpath.app.ui.common.STORAGE_HINT
 import com.deutschpath.core.domain.repository.CurriculumRepository
+import com.deutschpath.core.domain.repository.FeedbackSound
+import com.deutschpath.core.domain.repository.FeedbackSoundPlayer
 import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
-import com.deutschpath.core.model.AchievementId
+import com.deutschpath.core.domain.repository.UserPreferencesRepository
+import com.deutschpath.core.domain.repository.currentOrDefault
 import com.deutschpath.core.model.RadioEpisode
 import com.deutschpath.core.model.TtsEvent
 import com.deutschpath.core.model.TtsSpeed
@@ -83,14 +90,17 @@ import javax.inject.Inject
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class RadioEpisodeUiState(
     val episode: RadioEpisode? = null,
@@ -103,6 +113,9 @@ data class RadioEpisodeUiState(
     val hideGermanScript: Boolean = false,
     val peekedLineIndices: Set<Int> = emptySet(),
     val audioError: String? = null,
+    val saveError: String? = null,
+    val earnedXp: Int? = null,
+    val hapticsEnabled: Boolean = false,
 )
 
 @HiltViewModel
@@ -110,6 +123,8 @@ class RadioEpisodeViewModel @Inject constructor(
     private val curriculumRepository: CurriculumRepository,
     private val progressRepository: ProgressRepository,
     private val ttsEngine: SpeechSynthesizerEngine,
+    private val preferencesRepository: UserPreferencesRepository,
+    private val feedbackSoundPlayer: FeedbackSoundPlayer,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RadioEpisodeUiState())
@@ -121,16 +136,22 @@ class RadioEpisodeViewModel @Inject constructor(
     private var activeTtsSessionId: Long = -1L
     private var expectingCompletion = false
     private var listenedWhileHidden = false
+    private var heardToEnd = false
     private var isCompleting = false
+    private var soundsEnabled = false
 
     init {
         viewModelScope.launch {
             ttsEngine.events.collect { event ->
                 when (event) {
-                    is TtsEvent.Completed -> if (expectingCompletion && event.sessionId == activeTtsSessionId && _uiState.value.isAutoPlaying) {
-                        expectingCompletion = false
-                        activeTtsSessionId = -1L
-                        scheduleNextAutoLine()
+                    is TtsEvent.Completed -> if (event.sessionId == activeTtsSessionId) {
+                        val state = _uiState.value
+                        heardToEnd = state.activeLineIndex == state.episode?.lines?.lastIndex
+                        if (expectingCompletion && state.isAutoPlaying) {
+                            expectingCompletion = false
+                            activeTtsSessionId = -1L
+                            scheduleNextAutoLine()
+                        }
                     }
                     is TtsEvent.Failed -> if (event.sessionId == activeTtsSessionId) {
                         expectingCompletion = false
@@ -147,11 +168,15 @@ class RadioEpisodeViewModel @Inject constructor(
         if (loadedEpisodeId != episodeId) {
             loadedEpisodeId = episodeId
             listenedWhileHidden = false
+            heardToEnd = false
             stopAudio()
             _uiState.update { it.copy(activeLineIndex = 0, hideGermanScript = false, peekedLineIndices = emptySet(), audioError = null) }
         }
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
+            val preferences = preferencesRepository.currentOrDefault()
+            soundsEnabled = preferences.soundEffectsEnabled
+            _uiState.update { it.copy(hapticsEnabled = preferences.hapticsEnabled) }
             combine(
                 curriculumRepository.observeRadioEpisode(episodeId),
                 progressRepository.observeCompletedRadioIds(),
@@ -194,7 +219,8 @@ class RadioEpisodeViewModel @Inject constructor(
             stopAudio()
         } else {
             autoAdvanceJob?.cancel()
-            val startIdx = if (state.activeLineIndex in episode.lines.indices) state.activeLineIndex else 0
+            val startIdx = if (!heardToEnd && state.activeLineIndex in episode.lines.indices) state.activeLineIndex else 0
+            heardToEnd = false
             expectingCompletion = true
             if (state.hideGermanScript) listenedWhileHidden = true
             _uiState.update { it.copy(isAutoPlaying = true, activeLineIndex = startIdx, audioError = null) }
@@ -208,6 +234,7 @@ class RadioEpisodeViewModel @Inject constructor(
         if (index !in episode.lines.indices) return
         autoAdvanceJob?.cancel()
         expectingCompletion = false
+        heardToEnd = false
         if (state.hideGermanScript) listenedWhileHidden = true
         _uiState.update { it.copy(activeLineIndex = index, isAutoPlaying = false, audioError = null) }
         activeTtsSessionId = ttsEngine.speakTracked(episode.lines[index].german, state.speed)
@@ -252,30 +279,37 @@ class RadioEpisodeViewModel @Inject constructor(
         ttsEngine.stop()
     }
 
-    fun completeEpisode(onDone: () -> Unit) {
+    fun playAnswerSound(isCorrect: Boolean) {
+        if (soundsEnabled) feedbackSoundPlayer.play(if (isCorrect) FeedbackSound.CORRECT else FeedbackSound.INCORRECT)
+    }
+
+    fun completeEpisode() {
         val current = _uiState.value.episode ?: return
         val usedBlindListening = _uiState.value.hideGermanScript && listenedWhileHidden
         if (isCompleting) return
         isCompleting = true
+        _uiState.update { it.copy(saveError = null) }
         stopAudio()
         viewModelScope.launch {
             try {
-                val today = LocalDate.now().toEpochDay()
-                progressRepository.recordRadioCompletion(
-                    episodeId = current.id,
-                    xpEarned = current.xpReward,
-                    epochDay = today,
-                )
-                if (usedBlindListening) {
-                    progressRepository.unlockAchievement(AchievementId.BLIND_LISTENER, today)
+                // Leaving the screen must not throw away an episode the learner has already finished.
+                val earnedXp = withContext(NonCancellable) {
+                    val isRepeat = current.id in progressRepository.observeCompletedRadioIds().first()
+                    progressRepository.recordRadioCompletion(
+                        episodeId = current.id,
+                        xpEarned = current.xpReward,
+                        epochDay = LocalDate.now().toEpochDay(),
+                        usedBlindListening = usedBlindListening,
+                    )
+                    if (isRepeat) ProgressRepository.REPLAY_MEDIA_XP else current.xpReward
                 }
-                onDone()
+                _uiState.update { it.copy(earnedXp = earnedXp) }
             } catch (ce: CancellationException) {
-                isCompleting = false
                 throw ce
             } catch (e: Exception) {
+                Log.w("DeutschPath", "Radio completion was not saved", e)
                 isCompleting = false
-                _uiState.update { it.copy(audioError = e.message ?: "Could not save completion.") }
+                _uiState.update { it.copy(saveError = "Could not save this episode. $STORAGE_HINT") }
             }
         }
     }
@@ -289,9 +323,11 @@ fun RadioEpisodeRoute(
 ) {
     LaunchedEffect(episodeId) { viewModel.load(episodeId) }
     val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
+    val activity = LocalActivity.current
+    DisposableEffect(lifecycleOwner, activity) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) viewModel.stopAudio()
+            // The show belongs to the ViewModel, so it plays on while a rotation replaces the activity.
+            if (event == Lifecycle.Event.ON_PAUSE && activity?.isChangingConfigurations != true) viewModel.stopAudio()
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
@@ -308,7 +344,8 @@ fun RadioEpisodeRoute(
         onToggleTranslations = viewModel::toggleTranslations,
         onToggleHideGerman = viewModel::toggleHideGermanScript,
         onTogglePeekLine = viewModel::togglePeekLine,
-        onComplete = { viewModel.completeEpisode(onBack) },
+        onComplete = viewModel::completeEpisode,
+        onAnswer = viewModel::playAnswerSound,
     )
 }
 
@@ -327,10 +364,11 @@ fun RadioEpisodeScreen(
     modifier: Modifier = Modifier,
     onToggleHideGerman: () -> Unit = {},
     onTogglePeekLine: (Int) -> Unit = {},
+    onAnswer: (isCorrect: Boolean) -> Unit = {},
 ) {
     val episode = state.episode
+    // Without the episode as a key: after process death it loads later, and a changed key drops the restored answers.
     val pickedAnswers = rememberSaveable(
-        episode?.id,
         saver = listSaver<SnapshotStateMap<Int, Int>, Int>(
             save = { map -> map.entries.flatMap { (k, v) -> listOf(k, v) } },
             restore = { saved ->
@@ -356,8 +394,7 @@ fun RadioEpisodeScreen(
             activeLine.offset >= layout.viewportStartOffset &&
             activeLine.offset + activeLine.size <= layout.viewportEndOffset
         if (!isFullyVisible) {
-            val itemsAboveLines = if (state.audioError == null) 1 else 2
-            listState.animateScrollToItem(itemsAboveLines + state.activeLineIndex)
+            listState.animateScrollToItem(ITEMS_ABOVE_LINES + state.activeLineIndex)
         }
     }
 
@@ -401,6 +438,7 @@ fun RadioEpisodeScreen(
                 },
             )
         },
+        bottomBar = { ErrorBar(state.audioError) },
         modifier = modifier,
     ) { padding ->
         if (state.isMissing) {
@@ -416,6 +454,10 @@ fun RadioEpisodeScreen(
             ) {
                 Text("Loading DeutschRadio episode...", style = MaterialTheme.typography.bodyMedium)
             }
+            return@Scaffold
+        }
+        state.earnedXp?.let {
+            CompletedView(it, onDone = onBack, modifier = Modifier.padding(padding))
             return@Scaffold
         }
 
@@ -510,19 +552,6 @@ fun RadioEpisodeScreen(
                 }
             }
 
-            state.audioError?.let { err ->
-                item {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(err, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
-                    }
-                }
-            }
-
             itemsIndexed(episode.lines, key = { idx, _ -> lineKey(idx) }) { idx, line ->
                 val isActive = idx == state.activeLineIndex
                 Surface(
@@ -538,7 +567,8 @@ fun RadioEpisodeScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onTapLine(idx) },
+                        .clickable { onTapLine(idx) }
+                        .semantics { if (isActive) stateDescription = "Current line" },
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
@@ -614,7 +644,9 @@ fun RadioEpisodeScreen(
                                     correctIndex = q.correctIndex,
                                     explanation = q.explanation,
                                     pickedIndex = pickedAnswers[qIdx],
+                                    hapticsEnabled = state.hapticsEnabled,
                                     onPick = { pickedAnswers[qIdx] = it },
+                                    onAnswer = onAnswer,
                                     order = optionOrder,
                                 )
                             }
@@ -624,25 +656,21 @@ fun RadioEpisodeScreen(
             }
 
             item {
-                Button(
+                CompleteButton(
+                    label = if (state.isCompleted) {
+                        "Re-listen complete (+${ProgressRepository.REPLAY_MEDIA_XP} XP)"
+                    } else {
+                        "Complete Episode (+${episode.xpReward} XP)"
+                    },
+                    saveError = state.saveError,
                     onClick = onComplete,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 52.dp),
-                ) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        if (state.isCompleted) {
-                            "Re-listen complete (+${ProgressRepository.REPLAY_MEDIA_XP} XP)"
-                        } else {
-                            "Complete Episode (+${episode.xpReward} XP)"
-                        },
-                    )
-                }
+                )
             }
         }
     }
 }
+
+/** The player card. */
+private const val ITEMS_ABOVE_LINES = 1
 
 private fun lineKey(index: Int): String = "line_$index"
