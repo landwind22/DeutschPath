@@ -467,6 +467,7 @@ internal class TinyAsrSttAdapter(
     private val shadowRecorder: LocalAudioShadowRecorder,
     nativeDispatcher: CoroutineDispatcher? = null,
     private val admissionGate: LocalModelAdmissionGate = LocalModelAdmissionGate { true },
+    private val nanoTime: () -> Long = System::nanoTime,
     private val onWarning: (String, Throwable?) -> Unit = { _, _ -> },
 ) : TinyAsrSttBackend {
 
@@ -492,7 +493,10 @@ internal class TinyAsrSttAdapter(
     private val engineMutex = Mutex()
     private val stateLock = Any()
     private val listening = AtomicBoolean(false)
-    private val finishRequested = AtomicBoolean(false)
+
+    /** When the learner tapped Stop, or null while they talk. [stopListening] clears it, and runs before every take. */
+    @Volatile
+    private var finishedAtNanos: Long? = null
 
     private var idleUnloadJob: Job? = null
     private var loadedModelsPtr: Long = 0L
@@ -525,7 +529,6 @@ internal class TinyAsrSttAdapter(
             if (released) return false
             idleUnloadJob?.cancel()
             idleUnloadJob = null
-            finishRequested.set(false)
             ++sessionSeq
         }
         return try {
@@ -533,13 +536,14 @@ internal class TinyAsrSttAdapter(
                 engineMutex.withLock {
                     drainPendingUnloadLocked()
                     val epochBeforeLoad = synchronized(stateLock) {
-                        if (released || sessionSeq != mySession) return@withLock false
+                        if (released || sessionSeq != mySession || finishedAtNanos != null) return@withLock false
                         unloadEpoch
                     }
                     val audioSession = audioCapture.openSession() ?: run {
                         drainPendingUnloadLocked()
                         return@withLock false
                     }
+                    val openedAtNanos = nanoTime()
                     val modelsPtr = ensureModelsLoadedLocked()
                     if (modelsPtr == null || isSessionAbortedLocked(mySession, epochBeforeLoad)) {
                         audioSession.close()
@@ -587,8 +591,11 @@ internal class TinyAsrSttAdapter(
                         while (listening.get() && totalPcmBytes < MAX_CAPTURE_PCM_BYTES) {
                             currentCoroutineContext().ensureActive()
                             // Speech from before the tap can still wait in the buffer, so it is read before the take ends.
-                            val finishing = finishRequested.get()
+                            val finishedAt = finishedAtNanos
+                            val finishing = finishedAt != null
                             if (finishing && samplesAfterFinish >= AndroidTinyAsrAudioCapture.BUFFER_SAMPLES) break
+                            // The recorder runs on while the model loads or decodes. What came after the tap is not part of the take.
+                            if (finishedAt != null && totalPcmBytes / 2 >= (finishedAt - openedAtNanos) * AndroidTinyAsrAudioCapture.SAMPLE_RATE / 1_000_000_000L) break
                             val read = if (finishing) audioSession.readBuffered(shortBuf) else audioSession.read(shortBuf)
                             if (read < 0) break
                             if (finishing) samplesAfterFinish += read
@@ -696,13 +703,14 @@ internal class TinyAsrSttAdapter(
     }
 
     override suspend fun finishListening() {
-        finishRequested.set(true)
+        finishedAtNanos = nanoTime()
     }
 
     override suspend fun stopListening() {
         synchronized(stateLock) {
             sessionSeq++
         }
+        finishedAtNanos = null
         listening.set(false)
     }
 
