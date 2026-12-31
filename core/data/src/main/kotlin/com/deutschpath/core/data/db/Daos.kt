@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -177,6 +178,17 @@ interface VocabDao {
     fun observeCount(): Flow<Int>
 }
 
+/** What a review changes. The text stays out, because a pack upgrade can correct it while the card is on the screen. */
+data class SrsCardSchedule(
+    val id: String,
+    val repetitions: Int,
+    val intervalDays: Int,
+    val easeFactor: Double,
+    val nextReviewEpochDay: Long,
+    val totalReviews: Int,
+    val lapses: Int,
+)
+
 @Dao
 interface SrsDao {
     @Query("SELECT * FROM srs_cards WHERE nextReviewEpochDay <= :todayEpochDay ORDER BY nextReviewEpochDay ASC, lapses DESC")
@@ -194,8 +206,8 @@ interface SrsDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIgnore(card: SrsCardEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertCard(card: SrsCardEntity)
+    @Update(entity = SrsCardEntity::class)
+    suspend fun updateSchedule(schedule: SrsCardSchedule)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAll(cards: List<SrsCardEntity>)
