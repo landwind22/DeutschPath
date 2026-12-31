@@ -389,6 +389,8 @@ class LearningLoopViewModelTest {
             curriculumRepository = curriculumRepo,
             progressRepository = FakeProgressRepo(),
             ttsEngine = tts,
+            preferencesRepository = FakePrefsRepo(),
+            feedbackSoundPlayer = silentSounds(),
         )
         vm.load("radio_1")
         advanceUntilIdle()

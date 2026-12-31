@@ -58,7 +58,7 @@ Routes are `@Serializable sealed interface AppRoute : NavKey` rendered with `Nav
 Rules that every screen follows:
 - **One back stack**: Back goes from a tab to Path and then leaves the app. `DeutschPathNavDisplay` keeps the other tabs decorated, so each tab keeps its scroll, search and filters.
 - **One screen per tap**: `pushFrom` opens a screen only while its source is on top, so a double tap cannot open it twice.
-- **Audio stops on `ON_PAUSE` only**: the speech engines are shared, and Navigation 3 disposes the old screen about 700 ms after the next one starts. A stop in `onDispose` or `onCleared()` would silence the next screen.
+- **Audio stops on `ON_PAUSE` only**: the speech engines are shared, and Navigation 3 disposes the old screen about 700 ms after the next one starts. A stop in `onDispose` or `onCleared()` would silence the next screen. A rotation is an exception: a radio show plays on through it, and a video starts again at the same place.
 - **Nothing fails silently**: a failed load offers a retry, a failed save can be repeated, and missing content offers a way back. A denied microphone offers the system settings.
 - **Start and system bars**: the launch screen stays until the saved theme is loaded and the first page is composed, so no empty page shows. Pages draw edge to edge. A tab page leaves the inset on the side of the navigation bar or rail to that bar, and the lesson's verdict sheet fills the area behind the gesture bar.
 
@@ -76,10 +76,10 @@ Full-screen destinations (navigation chrome hidden):
   - Audio that contains the answer is offered only after the check.
   - The session is saved in `SavedStateHandle`, so a lesson continues after process death. Leaving a started lesson asks first.
 - `UnitGuidebook(unitId)`: Learning objectives, paradigm charts, tappable TTS examples and vocabulary.
-- `StoryReader(storyId)`: the story can be completed once every comprehension question is answered. The first pick is final and shows the right answer.
+- `StoryReader(storyId)`: the story can be completed once every comprehension question is answered. The first pick is final and shows the right answer, with the same sound and haptic as in a lesson. The last page shows the XP that was earned. Radio and video do the same.
 - `RoleplaySession(scenarioId)`: after five learner turns it shows a summary and gives 15 XP once per opened session. The chat stays open.
 - `MatchBlitz(unitId)`: leaving mid-round keeps the score.
-- `RadioEpisode(episodeId)`, `VideoLesson(videoId)`. When a phone's hardware decoder fails on a clip, the video screen starts it again once with Android's software decoder. If that fails too, it says so, and every subtitle line can still be heard.
+- `RadioEpisode(episodeId)`, `VideoLesson(videoId)`. A show that was heard to its end starts again at its first line. When a phone's hardware decoder fails on a clip, the video screen starts it again once with Android's software decoder. If that fails too, it says so, and every subtitle line can still be heard.
 - `VoiceVideoCall(personaName, topicId)`: Native 60fps Compose animated Klara & Bruno personas, blind-listening blur-to-reveal transcript, real-time voice interaction with corrections, offline learner memory facts, and call streaks. Ending a call or going back saves it. A call that Android ends while the app is in the background is not saved. Hands-Free listens again twice after silence and then pauses with a message. A turn that was sent just before the app was paused is still answered.
 - `AlphabetLab` & `MasteryLab`: Interactive German alphabet/phonics drills (`ä/ö/ü/ß`, `ich`/`ach`-Laut), idioms, gender signals, and 90-day fluency drills.
 
