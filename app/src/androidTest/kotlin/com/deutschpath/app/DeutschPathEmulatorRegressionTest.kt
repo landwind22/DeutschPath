@@ -286,8 +286,8 @@ class DeutschPathEmulatorRegressionTest {
 
         composeRule.onNodeWithText("Profile").performClick()
         waitForText("Profile & Offline Lab")
-        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("6 GB RAM & On-Device AI Governor"))
-        composeRule.onNodeWithText("6 GB RAM & On-Device AI Governor").assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("On-device AI and memory"))
+        composeRule.onNodeWithText("On-device AI and memory").assertIsDisplayed()
         composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(bridgePackTitle))
 
         var installedBridge = false
