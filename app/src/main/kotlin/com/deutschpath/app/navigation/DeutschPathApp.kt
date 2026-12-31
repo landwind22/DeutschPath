@@ -20,6 +20,10 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
@@ -61,6 +65,8 @@ private enum class TopLevelTab(
 fun DeutschPathApp() {
     val backStack = rememberNavBackStack(AppRoute.Path)
     val currentKey = backStack.lastOrNull()
+    // Set when the path sends the learner to Profile for a pack, so that Profile opens at the packs.
+    var showPacks by rememberSaveable { mutableStateOf(false) }
     val isTopLevel = currentKey is AppRoute.Path ||
         currentKey is AppRoute.Review ||
         currentKey is AppRoute.Practice ||
@@ -121,6 +127,13 @@ fun DeutschPathApp() {
                             onOpenProfile = {
                                 pushFrom(backStack, key, AppRoute.Profile)
                             },
+                            onOpenPacks = {
+                                showPacks = true
+                                pushFrom(backStack, key, AppRoute.Profile)
+                            },
+                            onOpenReview = {
+                                pushFrom(backStack, key, AppRoute.Review)
+                            },
                         )
                     }
                 }
@@ -158,7 +171,9 @@ fun DeutschPathApp() {
                     }
                 }
                 entry<AppRoute.Profile> {
-                    TopLevelDestination { ProfileRoute() }
+                    TopLevelDestination {
+                        ProfileRoute(showPacks = showPacks, onPacksShown = { showPacks = false })
+                    }
                 }
                 entry<AppRoute.LessonPlayer> { key ->
                     LessonPlayerRoute(

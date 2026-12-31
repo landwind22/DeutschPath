@@ -1344,8 +1344,8 @@ class DeutschPathUiTest {
 
         composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("TinyASR Local (Offline)"))
         composeRule.onNodeWithText("TinyASR Local (Offline)").assertIsDisplayed()
-        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Active STT: TinyASR Local (de-DE)"))
-        composeRule.onNodeWithText("Active STT: TinyASR Local (de-DE)").assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("In use now: TinyASR Local (de-DE)"))
+        composeRule.onNodeWithText("In use now: TinyASR Local (de-DE)").assertIsDisplayed()
     }
 
     @Test

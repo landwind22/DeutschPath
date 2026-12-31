@@ -198,7 +198,8 @@ class ProfileReviewPracticeTest {
         setRoute(activityResult = uri) { ProfileRoute(viewModel = vm) }
 
         composeRule.onNodeWithText("Import JSON").performClick()
-        waitFor(hasText("Import failed: Not a DeutschPath backup."))
+        waitFor(hasText("Import failed. Choose a DeutschPath backup file. Your progress did not change."))
+        composeRule.onNodeWithText("Unexpected JSON token", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("Replace my current progress?").assertDoesNotExist()
         assertEquals(emptyList<String>(), backups.imported)
     }
@@ -1005,7 +1006,7 @@ class ProfileReviewPracticeTest {
                     BackupPreview(totalXp = 340, lessonsCompleted = 2, longestStreakDays = 4, srsCardCount = 0, exportedAtEpochMs = null),
                 )
             } else {
-                Result.failure(IllegalArgumentException("Not a DeutschPath backup."))
+                Result.failure(IllegalArgumentException("Unexpected JSON token at offset 0"))
             }
 
         override suspend fun importBackupJson(rawJson: String): Result<DeutschPathBackup> {

@@ -1,10 +1,7 @@
 package com.deutschpath.app.ui.path
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -38,9 +35,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -79,15 +76,22 @@ private val BubblePointer = 6.dp
 private val BobTravel = 4.dp
 private const val BOB_MILLIS = 900
 
+/** After these the bubble rests, so that an idle screen stops drawing frames. */
+private const val BOB_COUNT = 3
+
 /** Where the learner stands with one lesson, story, episode, video or roleplay. */
 internal enum class StepState(val label: String) {
     COMPLETED("Completed"),
     CURRENT("Current"),
     AVAILABLE("Not started"),
+    /** For content whose completion is not stored, so it cannot say whether it was started. */
+    OPEN("Open"),
     LOCKED("Locked"),
 }
 
 /** The one lock rule for a unit's content. Guidebooks do not use it: they are reference material, open to everyone. */
+internal fun LearningUnit.roleplayState(): StepState = if (isUnlocked) StepState.OPEN else StepState.LOCKED
+
 internal fun LearningUnit.stepState(isCompleted: Boolean, isCurrent: Boolean = false): StepState = when {
     isCompleted -> StepState.COMPLETED
     !isUnlocked -> StepState.LOCKED
@@ -127,7 +131,7 @@ internal fun UnitSteppingStoneTrail(
         icon = when (state) {
             StepState.COMPLETED -> Icons.Rounded.CheckCircle
             StepState.LOCKED -> Icons.Rounded.Lock
-            StepState.CURRENT, StepState.AVAILABLE -> icon
+            StepState.CURRENT, StepState.AVAILABLE, StepState.OPEN -> icon
         },
         state = state,
         onClick = if (state == StepState.LOCKED) onLockedTap else onOpen,
@@ -197,7 +201,7 @@ internal fun UnitSteppingStoneTrail(
                     label = "Roleplay",
                     contentDesc = "Unit ${unit.orderIndex} roleplay adventure",
                     icon = Icons.Rounded.Forum,
-                    state = unit.stepState(isCompleted = false),
+                    state = unit.roleplayState(),
                     onOpen = { onOpenRoleplay(roleplayId) },
                 ),
             )
@@ -310,7 +314,7 @@ private fun StoneNode(stone: SteppingStone, palette: SectionPalette) {
     val (container, content, outline) = when (stone.state) {
         StepState.COMPLETED -> Triple(palette.accent, palette.onAccent, palette.accent)
         StepState.CURRENT -> Triple(palette.container, palette.onContainer, palette.accent)
-        StepState.AVAILABLE -> Triple(scheme.surfaceContainerLow, palette.accent, palette.accent.copy(alpha = 0.45f))
+        StepState.AVAILABLE, StepState.OPEN -> Triple(scheme.surfaceContainerLow, palette.accent, palette.accent.copy(alpha = 0.45f))
         StepState.LOCKED -> Triple(scheme.surfaceContainerHighest, scheme.onSurfaceVariant, scheme.outlineVariant)
     }
     val isCurrent = stone.state == StepState.CURRENT
@@ -381,22 +385,23 @@ private fun BubblePointerShape(color: Color) {
     }
 }
 
-/** Changes on every frame, so read the value in the draw phase only. */
+/** Bobs [BOB_COUNT] times, then rests. Changes on every frame until then, so read the value in the draw phase only. */
 @Composable
-private fun rememberBob(): State<Float> =
-    if (LocalReduceMotion.current) {
-        remember { mutableFloatStateOf(0f) }
-    } else {
-        rememberInfiniteTransition(label = "startBubble").animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(BOB_MILLIS, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "startBubbleBob",
-        )
+private fun rememberBob(): State<Float> {
+    val bob = remember { Animatable(0f) }
+    val reduceMotion = LocalReduceMotion.current
+    LaunchedEffect(reduceMotion) {
+        if (reduceMotion) {
+            bob.snapTo(0f)
+            return@LaunchedEffect
+        }
+        repeat(BOB_COUNT) {
+            bob.animateTo(1f, tween(BOB_MILLIS, easing = FastOutSlowInEasing))
+            bob.animateTo(0f, tween(BOB_MILLIS, easing = FastOutSlowInEasing))
+        }
     }
+    return bob.asState()
+}
 
 /** The height one line really takes at the user's font size. A fixed height clips the text at 2.0x. */
 @Composable
