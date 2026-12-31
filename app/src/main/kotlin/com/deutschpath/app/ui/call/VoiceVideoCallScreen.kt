@@ -49,7 +49,6 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -101,8 +100,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.app.ui.common.ConfirmDialog
 import com.deutschpath.app.ui.common.STORAGE_HINT
+import com.deutschpath.app.ui.common.count
+import com.deutschpath.app.ui.common.label
 import com.deutschpath.app.ui.common.openAppPermissionSettings
+import com.deutschpath.app.ui.common.sentence
 import com.deutschpath.core.domain.call.CallTopic
 import com.deutschpath.core.domain.call.CallTopicCatalog
 import com.deutschpath.core.domain.call.VoiceCallDialogueEngine
@@ -781,12 +784,6 @@ class VoiceVideoCallViewModel @Inject constructor(
     }
 }
 
-private fun count(number: Int, noun: String): String = if (number == 1) "1 $noun" else "$number ${noun}s"
-
-private val LearnerMemoryFact.label: String get() = factKey.replace('_', ' ')
-
-private val LearnerMemoryFact.sentence: String get() = "${label.replaceFirstChar { it.uppercaseChar() }}: $factValue"
-
 @Composable
 fun VoiceVideoCallRoute(
     personaName: String,
@@ -837,8 +834,10 @@ fun VoiceVideoCallRoute(
             onDone = onBack,
         )
         state.learnedFactsThisCall.firstOrNull { it.id == factIdToDelete }?.let { fact ->
-            DeleteFactDialog(
-                fact = fact,
+            ConfirmDialog(
+                title = "Delete this fact?",
+                text = "Klara and Bruno forget “${fact.sentence}”. You cannot undo this.",
+                confirmLabel = "Delete",
                 onConfirm = {
                     factIdToDelete = null
                     viewModel.deleteFact(fact.id)
@@ -869,29 +868,6 @@ fun VoiceVideoCallRoute(
             onEndCall = { viewModel.finishCall(onExitIfEmpty = onBack) },
         )
     }
-}
-
-@Composable
-private fun DeleteFactDialog(fact: LearnerMemoryFact, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Delete this fact?") },
-        text = {
-            Text(
-                "Klara and Bruno forget “${fact.sentence}”. You cannot undo this.",
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) {
-                Text("Delete")
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
 }
 
 /** Always present and never empty-sized, because a screen reader only announces changes in a region it already knows. */
@@ -1412,7 +1388,7 @@ fun PostCallScorecardScreen(
                                         onClick = { onDeleteFact(fact.id) },
                                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                                     ) {
-                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete fact ${fact.label}")
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete fact: ${fact.label}")
                                     }
                                 }
                             }

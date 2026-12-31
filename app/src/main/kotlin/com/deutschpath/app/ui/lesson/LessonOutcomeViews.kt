@@ -360,7 +360,7 @@ internal fun OutOfHeartsRecovery(
         )
         ScreenTitle("Out of Hearts")
         ScreenBody("Refill your hearts to continue right away, or turn hearts off for unlimited practice. Both are free.")
-        if (saveFailed) ErrorBar("That was not saved. $STORAGE_HINT")
+        ErrorBar(if (saveFailed) "That was not saved. $STORAGE_HINT" else null)
     }
 }
 

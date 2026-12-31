@@ -690,7 +690,7 @@ class DeutschPathUiTest {
         composeRule.onNodeWithText("3d Call Streak").assertIsDisplayed()
         composeRule.onNodeWithText("Blind Listening").assertIsDisplayed()
         composeRule.onNodeWithText("Name: Maya").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Delete fact name").performClick()
+        composeRule.onNodeWithContentDescription("Delete fact: Name").performClick()
         assertEquals("mem_name", deletedId)
     }
 

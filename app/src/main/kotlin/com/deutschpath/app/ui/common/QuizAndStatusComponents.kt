@@ -20,11 +20,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -41,10 +44,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.deutschpath.core.model.LearnerMemoryFact
 import com.deutschpath.core.ui.components.AnswerOptionCard
 import com.deutschpath.core.ui.components.answerOptionState
 
 internal const val STORAGE_HINT = "Check that the phone has free storage, then try again."
+
+internal fun count(number: Int, noun: String): String = if (number == 1) "1 $noun" else "$number ${noun}s"
+
+/** The key of a remembered fact in words: "Home town" for `home_town`. */
+internal val LearnerMemoryFact.label: String
+    get() = factKey.replace('_', ' ').replaceFirstChar { it.uppercaseChar() }
+
+internal val LearnerMemoryFact.sentence: String get() = "$label: $factValue"
 
 /**
  * The options of one story, radio or video question. The first pick is final and reveals the right option.
@@ -235,4 +247,33 @@ internal fun ContentNotFound(title: String, onBack: () -> Unit, modifier: Modifi
             }
         }
     }
+}
+
+/** Asks before something is deleted or replaced. */
+@Composable
+internal fun ConfirmDialog(
+    title: String,
+    text: String,
+    confirmLabel: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(text, modifier = Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        },
+    )
 }

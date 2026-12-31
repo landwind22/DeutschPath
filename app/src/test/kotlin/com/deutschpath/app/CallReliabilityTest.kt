@@ -119,7 +119,7 @@ class CallReliabilityTest {
         openCall()
         say("Ich esse gerne Pizza.")
         composeRule.onNodeWithText("End Call").performClick()
-        val delete = hasContentDescription("Delete fact favorite food")
+        val delete = hasContentDescription("Delete fact: Favorite food")
         scrollTo(delete)
 
         composeRule.onNode(delete).performClick()

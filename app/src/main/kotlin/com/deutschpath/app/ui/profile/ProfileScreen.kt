@@ -98,8 +98,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.app.ui.common.ConfirmDialog
 import com.deutschpath.app.ui.common.STORAGE_HINT
+import com.deutschpath.app.ui.common.count
+import com.deutschpath.app.ui.common.label
 import com.deutschpath.app.ui.common.openNotificationSettings
+import com.deutschpath.app.ui.common.sentence
 import com.deutschpath.core.data.packs.DatabaseSeeder
 import com.deutschpath.core.domain.progress.LearningAnalyticsCalculator
 import com.deutschpath.core.domain.progress.StreakCalculator
@@ -172,11 +176,6 @@ import kotlinx.coroutines.withContext
 /** Empties the chosen file first. Plain "w" can leave the end of a longer, older backup behind the new one. */
 private const val REPLACE_FILE = "wt"
 
-private fun count(number: Int, noun: String): String = if (number == 1) "1 $noun" else "$number ${noun}s"
-
-/** The name a learner reads for a remembered fact's key. */
-internal fun memoryFactLabel(key: String): String =
-    key.replace('_', ' ').replaceFirstChar { it.uppercaseChar() }
 
 /** Engine and model texts come from other modules and use "STT" and "TTS". */
 private fun plainSpeechTerms(text: String): String =
@@ -1266,7 +1265,7 @@ internal fun ProfileScreen(
     pendingForgetFact?.let { fact ->
         ConfirmDialog(
             title = "Forget this fact?",
-            text = "Klara and Bruno forget: ${memoryFactLabel(fact.factKey)}: ${fact.factValue}. You cannot undo this.",
+            text = "Klara and Bruno forget: ${fact.sentence}. You cannot undo this.",
             confirmLabel = "Forget",
             onConfirm = {
                 pendingForgetFactId = null
@@ -1301,34 +1300,6 @@ internal fun ProfileScreen(
             onDismiss = { showResetDialog = false },
         )
     }
-}
-
-@Composable
-private fun ConfirmDialog(
-    title: String,
-    text: String,
-    confirmLabel: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(text, modifier = Modifier.verticalScroll(rememberScrollState())) },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) {
-                Text(confirmLabel)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        },
-    )
 }
 
 private fun LazyListScope.profileOverviewItems(
@@ -1418,7 +1389,7 @@ private fun LazyListScope.profileOverviewItems(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "${memoryFactLabel(fact.factKey)}: ${fact.factValue}",
+                                fact.sentence,
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.weight(1f),
                             )
@@ -1426,7 +1397,7 @@ private fun LazyListScope.profileOverviewItems(
                                 onClick = { onDeleteMemoryFact(fact.id) },
                                 modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete memory: ${memoryFactLabel(fact.factKey)}")
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete memory: ${fact.label}")
                             }
                         }
                     }

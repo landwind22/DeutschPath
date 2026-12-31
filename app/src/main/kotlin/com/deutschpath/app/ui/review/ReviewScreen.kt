@@ -442,8 +442,7 @@ internal fun ReviewScreen(
                     )
                 }
             }
-            state.saveError?.let { ErrorBar(it) }
-            state.audioError?.let { ErrorBar(it) }
+            ErrorBar(state.saveError ?: state.audioError)
         }
     }
 }
