@@ -1,6 +1,6 @@
 {
   "packId": "pack_a2_bridge",
-  "version": 2,
+  "version": 3,
   "title": "Section 3: Traveler A1–A2 (Units 9–11)",
   "description": "Daily routines, separable verbs, train travel, hotels, cooking & Perfekt past tense.",
   "cefrLevel": "A1_A2_BRIDGE",
@@ -273,6 +273,9 @@
         "bin",
         "einen",
         "nach"
+      ],
+      "acceptedSentences": [
+        "Ich habe ein Ticket nach Berlin"
       ]
     },
     {
@@ -334,6 +337,9 @@
         "er",
         "bin",
         "kaufen"
+      ],
+      "acceptedSentences": [
+        "Ich habe heute Brot gekauft"
       ]
     },
     {
@@ -741,7 +747,8 @@
         "können"
       ],
       "acceptedSentences": [
-        "Sie müssen in Frankfurt umsteigen"
+        "Sie müssen in Frankfurt umsteigen",
+        "In Frankfurt müssen Sie umsteigen"
       ]
     },
     {

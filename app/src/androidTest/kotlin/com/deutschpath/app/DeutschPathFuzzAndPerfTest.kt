@@ -521,11 +521,11 @@ class DeutschPathFuzzAndPerfTest {
                 val seeder = DatabaseSeeder(db.packDao(), ingestor)
                 seeder.ensureSeeded()
                 val upgradedPack = db.packDao().getPack("pack_a1_core")
-                assertEquals(2, upgradedPack?.version)
+                assertEquals(3, upgradedPack?.version)
                 assertEquals(1, db.progressDao().getCompletionsOnce().size)
                 assertEquals(1, db.progressDao().getStoryCompletionsOnce().size)
                 assertEquals(1, db.srsDao().getAllCardsOnce().size)
-                Log.i("DeutschPathDb", "MIGRATION_1_2 verified: v1 progress preserved & core pack upgraded v1->v2")
+                Log.i("DeutschPathDb", "MIGRATION_1_2 verified: v1 progress preserved & core pack upgraded v1->v3")
             } finally {
                 db.close()
             }

@@ -108,6 +108,23 @@ interface CurriculumDao {
     @Query("DELETE FROM grammar_guides WHERE unitId NOT IN (SELECT id FROM units)")
     suspend fun deleteOrphanGrammarGuides()
 
+    /** Cards keep a copy of the word's text, so a corrected word must reach them. The review schedule stays as it is. */
+    @Query(
+        """
+        UPDATE srs_cards SET
+            frontGerman = (
+                SELECT CASE v.article WHEN 'DER' THEN 'der ' WHEN 'DIE' THEN 'die ' WHEN 'DAS' THEN 'das ' ELSE '' END || v.german
+                FROM vocabulary v WHERE v.id = srs_cards.vocabId
+            ),
+            backEnglish = (SELECT v.english FROM vocabulary v WHERE v.id = srs_cards.vocabId),
+            ipa = (SELECT v.ipa FROM vocabulary v WHERE v.id = srs_cards.vocabId),
+            article = (SELECT v.article FROM vocabulary v WHERE v.id = srs_cards.vocabId),
+            exampleGerman = (SELECT v.exampleGerman FROM vocabulary v WHERE v.id = srs_cards.vocabId)
+        WHERE vocabId IN (SELECT id FROM vocabulary)
+        """,
+    )
+    suspend fun refreshSrsCardText()
+
     @Transaction
     suspend fun replacePackContent(
         packId: String,
@@ -131,6 +148,7 @@ interface CurriculumDao {
         if (stories.isNotEmpty()) upsertStories(stories)
         if (radioEpisodes.isNotEmpty()) upsertRadioEpisodes(radioEpisodes)
         if (videoLessons.isNotEmpty()) upsertVideoLessons(videoLessons)
+        refreshSrsCardText()
     }
 
     @Transaction
@@ -334,6 +352,16 @@ interface PackDao {
 
     @Query("SELECT * FROM content_packs")
     suspend fun getAllPacksOnce(): List<ContentPackEntity>
+
+    @Query(
+        """
+        SELECT EXISTS(SELECT 1 FROM units WHERE packId = :packId)
+            OR EXISTS(SELECT 1 FROM stories WHERE packId = :packId)
+            OR EXISTS(SELECT 1 FROM radio_episodes WHERE packId = :packId)
+            OR EXISTS(SELECT 1 FROM video_lessons WHERE packId = :packId)
+        """,
+    )
+    suspend fun hasContent(packId: String): Boolean
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertPack(pack: ContentPackEntity)

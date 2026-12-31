@@ -172,7 +172,7 @@ object GermanMasteryCompendium {
             headers = listOf("Phase", "Daily Routine", "Target Outcome"),
             rows = listOf(
                 listOf("Days 1–30 (A1)", "Alphabet Lab + 10 words aloud + 1 lesson", "Core sounds, articles, present, café/home"),
-                listOf("Days 31–60 (A2)", "EN→DE SRS + 1 roleplay + Perfekt/Cases", "Travel, dative, modal bracket, stories"),
+                listOf("Days 31–60 (A2)", "EN→DE review + 1 roleplay + Perfekt/Cases", "Travel, dative, modal bracket, stories"),
                 listOf("Days 61–90 (B1–C1)", "Speaking Sprint + Radio/Video + Passiv/Konj.", "Complex clauses, idioms, spontaneous speech"),
             ),
         ),

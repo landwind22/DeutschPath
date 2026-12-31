@@ -1,6 +1,6 @@
 {
   "packId": "pack_a2_navigator",
-  "version": 1,
+  "version": 2,
   "title": "Section 4: Navigator A2 Core (Units 12–15)",
   "description": "Health & doctor, workplace calls, dative & two-way prepositions, and subordinate clauses.",
   "cefrLevel": "A2",
@@ -332,7 +332,9 @@
       "relatedVocabIds": [],
       "sentenceTemplate": "Sie ___ viel Tee trinken.",
       "blankAnswer": "sollen",
-      "acceptedAnswers": [],
+      "acceptedAnswers": [
+        "sollten"
+      ],
       "wordHints": [
         "formal sollen"
       ],
@@ -583,7 +585,9 @@
       ],
       "sentenceTemplate": "Ich ___ Ihnen die E-Mail.",
       "blankAnswer": "schicke",
-      "acceptedAnswers": [],
+      "acceptedAnswers": [
+        "sende"
+      ],
       "wordHints": [
         "ich form"
       ],
@@ -655,7 +659,8 @@
         "nach"
       ],
       "acceptedSentences": [
-        "Gestern war ich in München"
+        "Gestern war ich in München",
+        "Ich war gestern in München"
       ]
     },
     {
@@ -763,7 +768,7 @@
       "distractorTokens": [
         "macht",
         "einen",
-        "Pause."
+        "kann"
       ],
       "acceptedSentences": [
         "Können wir eine Pause machen"
@@ -955,7 +960,8 @@
         "hat"
       ],
       "acceptedSentences": [
-        "Das Buch gehört dem Kind"
+        "Das Buch gehört dem Kind",
+        "Dem Kind gehört das Buch"
       ]
     },
     {
@@ -1069,7 +1075,8 @@
         "bei"
       ],
       "acceptedSentences": [
-        "Ich helfe meinem Freund mit dem Umzug"
+        "Ich helfe meinem Freund mit dem Umzug",
+        "Ich helfe meinem Freund bei dem Umzug"
       ]
     },
     {
@@ -2215,8 +2222,8 @@
       "english": "experience",
       "ipa": "[ɛɐ̯ˈfaːʁʊŋ]",
       "partOfSpeech": "noun",
-      "exampleGerman": "Ich habe gute Erfahrung.",
-      "exampleEnglish": "I have good experience.",
+      "exampleGerman": "Ich habe viel Erfahrung.",
+      "exampleEnglish": "I have a lot of experience.",
       "plural": "die Erfahrungen"
     },
     {

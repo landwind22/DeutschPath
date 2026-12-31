@@ -1,6 +1,6 @@
 {
   "packId": "pack_c1_master",
-  "version": 1,
+  "version": 2,
   "title": "Section 7: Master C1 (Units 22–24)",
   "description": "Full passive voice, past Konjunktiv II & Konjunktiv I reported speech, word formation, N-declension & native idioms.",
   "cefrLevel": "C1",
@@ -223,7 +223,8 @@
       "sentenceTemplate": "___ mich bitte ausreden!",
       "blankAnswer": "Lass",
       "acceptedAnswers": [
-        "lass"
+        "lass",
+        "Lasst"
       ],
       "wordHints": [
         "imperative of lassen"
@@ -822,7 +823,10 @@
       ],
       "sentenceTemplate": "Der Fortschritt ist klar erkenn___.",
       "blankAnswer": "bar",
-      "acceptedAnswers": [],
+      "acceptedAnswers": [
+        "erkennbar",
+        "-bar"
+      ],
       "wordHints": [
         "-able suffix"
       ],
@@ -1007,7 +1011,8 @@
         "hat"
       ],
       "acceptedSentences": [
-        "Das ist mir völlig egal"
+        "Das ist mir völlig egal",
+        "Mir ist das völlig egal"
       ]
     },
     {
