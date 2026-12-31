@@ -1,6 +1,6 @@
 {
   "packId": "pack_a2_bridge",
-  "version": 3,
+  "version": 4,
   "title": "Section 3: Traveler A1–A2 (Units 9–11)",
   "description": "Daily routines, separable verbs, train travel, hotels, cooking & Perfekt past tense.",
   "cefrLevel": "A1_A2_BRIDGE",
@@ -569,7 +569,7 @@
       "id": "u10_e5",
       "lessonId": "u10_l1",
       "prompt": "Ask which platform the train leaves from.",
-      "grammarHint": "Note rounded 'ei' in Gleis and 'ch' in welchem.",
+      "grammarHint": "'ei' in Gleis sounds like 'eye'; the 'ch' in welchem is soft.",
       "relatedVocabIds": [
         "v10_gleis"
       ],
