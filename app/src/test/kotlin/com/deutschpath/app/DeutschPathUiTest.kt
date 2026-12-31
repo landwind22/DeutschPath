@@ -453,7 +453,7 @@ class DeutschPathUiTest {
             CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.3f)) {
                 DeutschPathTheme(themeMode = ThemeMode.DARK) {
                     AlphabetLabScreen(
-                        state = AlphabetLabUiState(activeTtsEngine = "Offline Test"),
+                        state = AlphabetLabUiState(),
                         onBack = {},
                         onSpeak = { text, speed ->
                             lastSpoken = text
@@ -529,7 +529,7 @@ class DeutschPathUiTest {
             CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.3f)) {
                 DeutschPathTheme(themeMode = ThemeMode.DARK) {
                     MasteryLabScreen(
-                        state = MasteryLabUiState(activeTtsEngine = "Offline Test", activeSttEngine = "Offline STT"),
+                        state = MasteryLabUiState(),
                         onBack = {},
                         onSpeak = { text, _ -> lastSpoken = text },
                         onSelectPrompt = {},

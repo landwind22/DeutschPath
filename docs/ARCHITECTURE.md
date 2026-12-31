@@ -77,8 +77,8 @@ Full-screen destinations (navigation chrome hidden):
   - The session is saved in `SavedStateHandle`, so a lesson continues after process death. Leaving a started lesson asks first.
 - `UnitGuidebook(unitId)`: Learning objectives, paradigm charts, tappable TTS examples and vocabulary.
 - `StoryReader(storyId)`: the story can be completed once every comprehension question is answered. The first pick is final and shows the right answer.
-- `RoleplaySession(scenarioId)`: after five learner turns it shows a summary and gives 15 XP once per opened session. The chat stays open.
-- `MatchBlitz(unitId)`: leaving mid-round keeps the score.
+- `RoleplaySession(scenarioId)`: after five learner turns it shows a summary and gives 15 XP once per opened session. The chat stays open and is still there after process death. A very long one then keeps its newest messages.
+- `MatchBlitz(unitId)`: leaving mid-round keeps the score. The board is closed while a round is being saved.
 - `RadioEpisode(episodeId)`, `VideoLesson(videoId)`. When a phone's hardware decoder fails on a clip, the video screen starts it again once with Android's software decoder. If that fails too, it says so, and every subtitle line can still be heard.
 - `VoiceVideoCall(personaName, topicId)`: Klara & Bruno, drawn and animated with Compose, blind-listening blur-to-reveal transcript, real-time voice interaction with corrections, offline learner memory facts, and call streaks. Ending a call or going back saves it. A call that Android ends while the app is in the background is not saved. Hands-Free listens again twice after silence and then pauses with a message. A turn that was sent just before the app was paused is still answered.
 - `AlphabetLab` & `MasteryLab`: Interactive German alphabet/phonics drills (`ä/ö/ü/ß`, `ich`/`ach`-Laut), idioms, gender signals, and 90-day fluency drills.
@@ -135,7 +135,7 @@ Totals verified by `ContentPackAndBackupTest`: **7 sections, 24 units, 72 lesson
 `ModelMemoryGovernor` enforces hard guardrails probed via `ActivityManager.MemoryInfo`:
 - **Budget cap**: `<= 2048 MB` peak RAM on `<= 6656 MB` devices (`1024 MB` on low-RAM / `<= 4.2 GB` devices), tightened 25% for 7 days after Android killed the app for memory while it was in use (`ApplicationExitInfo`, API 30+). Kills of the idle background app do not count.
 - **Headroom, single-model slot & eviction**: requires `availableRamMb >= estimatedPeakRamMb + 512 MB`; auto-unloads after `120s` idle and on `onTrimMemory(level >= 10)` (also unloads TinyASR).
-- **Guaranteed offline AI fallback chain**: ML Kit GenAI Prompt (Gemini Nano / AICore) → `LiteRtLocalModelAdapter` seam → `RuleBasedGermanTutor`, which needs no model. It knows only common patterns, so its result says that it found no mistake and never that a sentence is right.
+- **Guaranteed offline AI fallback chain**: ML Kit GenAI Prompt (Gemini Nano / AICore) → `LiteRtLocalModelAdapter` seam → `RuleBasedGermanTutor`, which needs no model. It knows only common patterns, so its result says that it found no mistake and never that a sentence is right. For a sentence correction the model is told what the rules found, so that its tip does not contradict them.
 
 ---
 

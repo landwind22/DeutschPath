@@ -65,10 +65,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.app.ui.common.ErrorBar
 import com.deutschpath.app.ui.practice.MicDeniedNotice
+import com.deutschpath.app.ui.practice.ScreenVoice
 import com.deutschpath.app.ui.practice.SpeakingErrorText
 import com.deutschpath.app.ui.practice.SpeakingScoreCard
+import com.deutschpath.app.ui.practice.SpeechScore
 import com.deutschpath.app.ui.practice.hasMicPermission
+import com.deutschpath.app.ui.practice.scoreAndSave
 import com.deutschpath.core.domain.mastery.FalseFriendEntry
 import com.deutschpath.core.domain.mastery.GermanMasteryCompendium
 import com.deutschpath.core.domain.mastery.NativeExpressionEntry
@@ -86,7 +90,6 @@ import com.deutschpath.core.ui.components.AudioControlsRow
 import com.deutschpath.core.ui.components.GrammarParadigmTable
 import com.deutschpath.core.ui.components.LiveWaveformMeter
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -97,22 +100,23 @@ import kotlinx.coroutines.launch
 
 data class MasteryLabUiState(
     val isSpeaking: Boolean = false,
-    val activeTtsEngine: String = "",
+    val audioError: String? = null,
     val sttState: SttState = SttState.Idle,
-    val activeSttEngine: String = "",
     val pronunciationResult: PronunciationResult? = null,
+    val scoreSaveError: String? = null,
     val defaultSpeed: TtsSpeed = TtsSpeed.NORMAL,
 )
 
 @HiltViewModel
 class MasteryLabViewModel @Inject constructor(
-    private val ttsEngine: SpeechSynthesizerEngine,
+    ttsEngine: SpeechSynthesizerEngine,
     private val sttEngine: SpeechRecognizerEngine,
     private val evaluateSpeechAttempt: EvaluateSpeechAttemptUseCase,
     preferencesRepository: UserPreferencesRepository,
 ) : ViewModel() {
 
-    private val pronunciationFlow = MutableStateFlow<PronunciationResult?>(null)
+    private val voice = ScreenVoice(ttsEngine)
+    private val scoreFlow = MutableStateFlow<SpeechScore?>(null)
     private var currentPrompt: SpeakingSprintPrompt = GermanMasteryCompendium.speakingSprintPrompts.first()
     private var awaitingSttResult = false
 
@@ -123,12 +127,7 @@ class MasteryLabViewModel @Inject constructor(
                     is SttState.Result -> {
                         if (!awaitingSttResult) return@collect
                         awaitingSttResult = false
-                        pronunciationFlow.value = evaluateSpeechAttempt(
-                            targetGerman = currentPrompt.germanTarget,
-                            transcript = stt.transcript,
-                            todayEpochDay = LocalDate.now().toEpochDay(),
-                            wordTimestamps = stt.wordTimestamps,
-                        )
+                        scoreFlow.value = evaluateSpeechAttempt.scoreAndSave(currentPrompt.germanTarget, stt)
                     }
                     is SttState.Error -> awaitingSttResult = false
                     else -> Unit
@@ -139,17 +138,16 @@ class MasteryLabViewModel @Inject constructor(
 
     val uiState: StateFlow<MasteryLabUiState> = combine(
         ttsEngine.state,
-        ttsEngine.activeEngineName,
+        voice.error,
         sttEngine.state,
-        sttEngine.activeEngineName,
-        pronunciationFlow,
-    ) { tts, ttsName, stt, sttName, result ->
+        scoreFlow,
+    ) { tts, audioError, stt, score ->
         MasteryLabUiState(
             isSpeaking = tts is TtsState.Speaking,
-            activeTtsEngine = ttsName,
+            audioError = audioError,
             sttState = stt,
-            activeSttEngine = sttName,
-            pronunciationResult = result,
+            pronunciationResult = score?.result,
+            scoreSaveError = score?.saveError,
         )
     }.combine(preferencesRepository.observePreferences()) { state, prefs ->
         state.copy(defaultSpeed = prefs.defaultTtsSpeed)
@@ -159,7 +157,7 @@ class MasteryLabViewModel @Inject constructor(
         if (currentPrompt.id == prompt.id) return
         abandonListening()
         currentPrompt = prompt
-        pronunciationFlow.value = null
+        scoreFlow.value = null
     }
 
     private fun abandonListening() {
@@ -171,14 +169,14 @@ class MasteryLabViewModel @Inject constructor(
 
     fun speak(text: String, speed: TtsSpeed = TtsSpeed.NORMAL) {
         abandonListening()
-        ttsEngine.speak(text, speed)
+        voice.speak(text, speed)
     }
 
     fun toggleStt() {
         if (sttEngine.state.value is SttState.Listening) {
             sttEngine.finishListening()
         } else {
-            ttsEngine.stop()
+            voice.stop()
             awaitingSttResult = true
             sttEngine.startListening()
         }
@@ -186,7 +184,7 @@ class MasteryLabViewModel @Inject constructor(
 
     fun stopAll() {
         awaitingSttResult = false
-        ttsEngine.stop()
+        voice.stop()
         sttEngine.reset()
     }
 }
@@ -236,24 +234,13 @@ fun MasteryLabScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            "Mastery & Fluency Lab",
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                        if (state.activeTtsEngine.isNotBlank()) {
-                            Text(
-                                "TTS: ${state.activeTtsEngine} · STT: ${state.activeSttEngine}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                    Text(
+                        "Mastery & Fluency Lab",
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() },
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -282,6 +269,7 @@ fun MasteryLabScreen(
                 },
             )
         },
+        bottomBar = { state.audioError?.let { ErrorBar(it) } },
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -674,7 +662,7 @@ private fun SprintTabContent(
                     }
 
                     state.pronunciationResult?.let { result ->
-                        SpeakingScoreCard(result = result)
+                        SpeakingScoreCard(result = result, saveError = state.scoreSaveError)
                     }
                 }
             }
