@@ -498,7 +498,7 @@ fun MatchBlitzScreen(
                 },
             )
         },
-        bottomBar = { state.audioError?.let { ErrorBar(it) } },
+        bottomBar = { ErrorBar(state.audioError) },
         modifier = modifier,
     ) { padding ->
         if (state.isLoading) {

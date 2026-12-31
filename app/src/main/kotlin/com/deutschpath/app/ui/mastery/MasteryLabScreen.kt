@@ -269,7 +269,7 @@ fun MasteryLabScreen(
                 },
             )
         },
-        bottomBar = { state.audioError?.let { ErrorBar(it) } },
+        bottomBar = { ErrorBar(state.audioError) },
     ) { innerPadding ->
         Column(
             modifier = Modifier

@@ -612,7 +612,7 @@ internal fun PracticeScreen(
                 }
             }
         }
-        state.audioError?.let { ErrorBar(it) }
+        ErrorBar(state.audioError)
     }
 }
 

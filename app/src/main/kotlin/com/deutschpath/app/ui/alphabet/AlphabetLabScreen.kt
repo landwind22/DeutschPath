@@ -263,7 +263,7 @@ fun AlphabetLabScreen(
         },
         bottomBar = {
             val errors = listOfNotNull(state.wordSaveError, state.audioError)
-            if (errors.isNotEmpty()) Column { errors.forEach { ErrorBar(it) } }
+            ErrorBar(errors.joinToString("\n").ifEmpty { null })
         },
     ) { innerPadding ->
         Column(
