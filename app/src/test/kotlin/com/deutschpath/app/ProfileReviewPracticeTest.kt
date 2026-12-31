@@ -43,6 +43,7 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -746,6 +747,7 @@ class ProfileReviewPracticeTest {
         preferencesRepository = FakePrefs(),
         getReviewAdvice = GetReviewAdviceUseCase(),
         ttsEngine = tts,
+        savedState = SavedStateHandle(),
     )
 
     private fun practiceViewModel(

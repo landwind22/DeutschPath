@@ -152,7 +152,7 @@ class ReviewViewModel @Inject constructor(
     private val preferencesRepository: UserPreferencesRepository,
     private val getReviewAdvice: GetReviewAdviceUseCase,
     private val ttsEngine: SpeechSynthesizerEngine,
-    private val savedState: SavedStateHandle = SavedStateHandle(),
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
     private val queryFlow = MutableStateFlow("")

@@ -645,7 +645,7 @@ class ShellGapsTest {
         handle: SavedStateHandle = SavedStateHandle(),
     ) = ReviewViewModel(
         getDueReviewCards = GetDueReviewCardsUseCase(srs),
-        submitSrsReview = SubmitSrsReviewUseCase(srs, FakeProgress()),
+        submitSrsReview = SubmitSrsReviewUseCase(srs, FakeProgress(srs)),
         curriculumRepository = curriculum,
         srsRepository = srs,
         preferencesRepository = FakePrefs(),
@@ -708,7 +708,7 @@ class ShellGapsTest {
         override fun observeAllVocab(): Flow<List<VocabEntry>> = flowOf(vocab)
     }
 
-    private class FakeProgress : ProgressRepository by stub<ProgressRepository>() {
+    private class FakeProgress(private val srs: FakeSrs = FakeSrs()) : ProgressRepository by stub<ProgressRepository>() {
         override fun observeUserProgress(): Flow<UserProgress> = flowOf(UserProgress())
         override fun observeDailyActivities(): Flow<List<DailyActivity>> = flowOf(emptyList())
         override fun observeAchievements(): Flow<List<Achievement>> = flowOf(emptyList())
@@ -716,7 +716,7 @@ class ShellGapsTest {
         override fun observeCompletedStoryIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observeCompletedRadioIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observeCompletedVideoIds(): Flow<Set<String>> = flowOf(emptySet())
-        override suspend fun recordSrsReview(epochDay: Long, xpEarned: Int) = Unit
+        override suspend fun recordSrsReview(card: SrsCard, epochDay: Long, xpEarned: Int) = srs.saveCard(card)
     }
 
     private class FakeTts : SpeechSynthesizerEngine by stub<SpeechSynthesizerEngine>() {
