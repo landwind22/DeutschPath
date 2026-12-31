@@ -450,39 +450,33 @@ class ExplainMyAnswerUseCase(
         isCorrect: Boolean,
     ): AnswerExplanation {
         val statusHeadline = if (isCorrect) "Why this answer is right" else "Why this answer needs a tweak"
-        val checkResult = if (userAnswer.isNotBlank() && exercise !is Exercise.WordMatch) {
-            tutor.correctSentence(userAnswer)
-        } else {
-            null
-        }
-        val firstIssue = checkResult?.issues?.firstOrNull()
+        // The rules read German that the learner put together. A pick is often a single word or English, and an accepted
+        // answer broke no rule.
+        val isOwnGerman = exercise is Exercise.SentenceBuild || (exercise is Exercise.FillInTheBlank && !exercise.hintsAreChoices)
+        val firstIssue = if (isOwnGerman && !isCorrect) tutor.correctSentence(userAnswer).issues.firstOrNull() else null
 
         return when (exercise) {
             is Exercise.MultipleChoice -> {
                 val correctOption = exercise.options.getOrElse(exercise.correctIndex) { "" }
                 AnswerExplanation(
                     headline = statusHeadline,
-                    ruleName = firstIssue?.rule ?: "Pattern & Grammar Choice",
+                    ruleName = "About this question",
                     whyRuleApplies = buildString {
                         if (!isCorrect && userAnswer.isNotBlank()) {
-                            append("You picked \"$userAnswer\", while the target form is \"$correctOption\". ")
+                            append("You picked \"$userAnswer\". ")
                         }
                         append(exercise.grammarHint.ifBlank { "Match the verb ending, article gender, or case to the sentence structure." })
-                        if (firstIssue != null) {
-                            append(" ${firstIssue.explanation}")
-                        }
                     },
                     targetExample = exercise.germanAudioText?.takeIf { it.isNotBlank() } ?: correctOption,
-                    memoryTip = "Read \"$correctOption\" out loud twice so the gender/case sound feels automatic.",
+                    memoryTip = "Say the German out loud twice. Hearing yourself helps you remember it.",
                 )
             }
             is Exercise.ListeningComprehension -> {
-                val correctOption = exercise.options.getOrElse(exercise.correctIndex) { "" }
                 AnswerExplanation(
                     headline = statusHeadline,
                     ruleName = "Audio Comprehension & Key Cue",
                     whyRuleApplies = "The clip said \"${exercise.audioGerman}\". ${exercise.grammarHint.ifBlank { "Listen for the verb position and stressed content words first." }}",
-                    targetExample = "${exercise.audioGerman} → $correctOption",
+                    targetExample = exercise.audioGerman,
                     memoryTip = "Replay at 0.7x and listen without reading English to lock in the German cadence.",
                 )
             }
@@ -492,7 +486,7 @@ class ExplainMyAnswerUseCase(
                     ruleName = firstIssue?.rule ?: "Missing Inflection / Keyword",
                     whyRuleApplies = buildString {
                         if (!isCorrect && userAnswer.isNotBlank()) {
-                            append("You entered \"$userAnswer\" instead of \"${exercise.blankAnswer}\". ")
+                            append("You entered \"$userAnswer\". ")
                         }
                         append(exercise.grammarHint.ifBlank { "Check subject-verb agreement, case endings, and noun capitalization." })
                         if (firstIssue != null) {
@@ -522,7 +516,7 @@ class ExplainMyAnswerUseCase(
                         }
                     },
                     targetExample = target,
-                    memoryTip = "English prompt: \"${exercise.englishPrompt}\" — spot the Position-2 verb first.",
+                    memoryTip = "Meaning: ${exercise.englishPrompt}",
                 )
             }
             is Exercise.WordMatch -> {
@@ -540,7 +534,7 @@ class ExplainMyAnswerUseCase(
                     headline = statusHeadline,
                     ruleName = "Pronunciation & Rhythm",
                     whyRuleApplies = "${exercise.phoneticFocus}. ${exercise.grammarHint}".trim(),
-                    targetExample = "${exercise.targetGerman} ${exercise.ipaHint}",
+                    targetExample = if (isCorrect) "${exercise.targetGerman} ${exercise.ipaHint}" else exercise.ipaHint.ifBlank { exercise.targetGerman },
                     memoryTip = "Shadow at 0.7x first, then match normal pace — meaning: ${exercise.englishMeaning}.",
                 )
             }

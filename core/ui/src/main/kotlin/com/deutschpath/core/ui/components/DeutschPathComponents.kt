@@ -64,6 +64,8 @@ import com.deutschpath.core.ui.theme.LocalReduceMotion
 import java.util.Locale
 import kotlin.math.sin
 
+private fun count(number: Int, noun: String): String = if (number == 1) "1 $noun" else "$number ${noun}s"
+
 @Composable
 fun GenderPill(
     gender: GrammaticalGender,
@@ -359,7 +361,7 @@ fun PronunciationFeedbackCard(
                 val durationSec = (endSec - startSec).coerceAtLeast(0.0)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "${result.wordTimestamps.size} timed words · ${String.format(Locale.ROOT, "%.1f", durationSec)}s",
+                        text = "${count(result.wordTimestamps.size, "timed word")} · ${String.format(Locale.ROOT, "%.1f", durationSec)}s",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -484,6 +486,8 @@ fun ExpressiveProgressBar(
             modifier = modifier.height(10.dp),
             color = color,
             trackColor = trackColor,
+            // A travelling wave redraws the screen for as long as it is open.
+            waveSpeed = 0.dp,
         )
     }
 }
@@ -562,7 +566,8 @@ fun CefrReadinessCard(
                 trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.16f),
             )
             Text(
-                text = "${estimate.completedUnits}/${estimate.totalUnits} units · ${estimate.masteredWords} mastered words",
+                text = "${estimate.completedUnits}/${count(estimate.totalUnits, "unit")} · " +
+                    count(estimate.masteredWords, "mastered word"),
                 style = MaterialTheme.typography.labelMedium,
             )
             Text(

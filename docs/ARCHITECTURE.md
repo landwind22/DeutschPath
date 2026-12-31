@@ -70,9 +70,9 @@ Top-level adaptive shell uses `NavigationSuiteScaffold` (bottom navigation bar o
 
 Full-screen destinations (navigation chrome hidden):
 - `LessonPlayer(unitId, lessonId)`: 6 exercise types (`MultipleChoice`, `FillInTheBlank` + `GermanUmlautToolbar`, `WordMatch`, `SentenceBuild`, `ListeningComprehension`, `SpeakingDrill`) plus **Explain My Answer**. The loop lives in `LessonSession` (`:core:domain`):
-  - The learner picks an answer, can change it, and then taps **Check**. A sheet shows the verdict, the right answer and the reason, with a sound and a haptic for each.
+  - The learner picks an answer, can change it, and then taps **Check**. A sheet shows the verdict, the right answer and the reason, with a sound and a haptic for each. Matching has no **Check**: every pair is answered at once with its own sound and haptic.
   - A missed exercise returns at the end until it is right. Accuracy counts first attempts only.
-  - Speaking allows three tries. Speaking and listening can be skipped without a penalty.
+  - Speaking allows three tries. The button shows "Scoring…" until the result is there, for 20 seconds at most. Speaking and listening can be skipped without a penalty.
   - Audio that contains the answer is offered only after the check.
   - The session is saved in `SavedStateHandle`, so a lesson continues after process death. Leaving a started lesson asks first.
 - `UnitGuidebook(unitId)`: Learning objectives, paradigm charts, tappable TTS examples and vocabulary.
@@ -105,9 +105,9 @@ Full-screen destinations (navigation chrome hidden):
 
 `Sm2Scheduler` implements deterministic SM-2 (`AGAIN -> q=1`, `HARD -> q=3`, `GOOD -> q=4`, `EASY -> q=5`, intervals `1d -> 6d -> round(interval * easeFactor)`, ease floor `1.3`). `AGAIN` keeps the card due today, and a first `EASY` starts at 4 days. Repeated `AGAIN` ratings on a card that is being relearned count as one lapse and lower its ease once. Only a card that is remembered counts towards XP and the daily review quest. Cards with `intervalDays >= 21` count as mastered in `CefrEstimator` (`Pre-A1` through `C1`). [ADR 0001](adr/0001-keep-sm2-scheduling.md) explains why the app keeps SM-2.
 
-`CompleteLessonUseCase` feeds the queue: the words of a finished lesson are first due the next day, and the words missed in it are due today. Replaying a lesson gives 5 XP. The streak banner and the new achievements at the end compare with the moment the lesson was opened, because a speaking drill inside it already counts as activity.
+`CompleteLessonUseCase` feeds the queue: the words of a finished lesson are first due the next day, and the words missed in it are due today. Replaying a lesson gives 5 XP. The streak banner and the new achievements at the end compare with the moment the lesson was opened, because a speaking drill inside it already counts as activity. The number of times the lesson was completed is remembered from that moment too, so a save that is repeated after Android stops the app counts once.
 
-`EvaluateExerciseAnswerUseCase.gradeText` returns `CORRECT`, `TYPO` or `WRONG`. `ae`, `oe`, `ue` and `ss` count as correct spellings of `ä`, `ö`, `ü` and `ß`. A single slip in a consonant counts as a typo: the answer is accepted and the right spelling is shown. A slip in a vowel, an umlaut or the ending is wrong, because it changes the grammar.
+`EvaluateExerciseAnswerUseCase.gradeText` returns `CORRECT`, `TYPO` or `WRONG`. `ae`, `oe`, `ue` and `ss` count as correct spellings of `ä`, `ö`, `ü` and `ß`. A single slip in a consonant counts as a typo: the answer is accepted and the right spelling is shown. A slip in a vowel, an umlaut or the ending is wrong, because it changes the grammar. When only an umlaut is missing, the sheet says so. A noun typed without its capital is accepted and shown with it.
 
 Daily offline reminders run via `StudyReminderWorker` (WorkManager) and reschedule on startup and timezone/time changes.
 

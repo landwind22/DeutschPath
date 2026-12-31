@@ -143,6 +143,20 @@ class UseCasesTest {
     }
 
     @Test
+    fun `a real word one consonant away from an answer in the packs is another word`() {
+        val accepted = listOf(
+            "Stollen" to "sollen",
+            "sohlten" to "sollten",
+            "hakten" to "hatten",
+            "eignen" to "einen",
+            "Gurtes" to "gutes",
+            "wählend" to "Während",
+        ).filter { (typed, answer) -> grade(typed, answer) != AnswerGrade.WRONG }
+        assertEquals(emptyList<Pair<String, String>>(), accepted)
+        assertEquals("not a word, so a slip", AnswerGrade.TYPO, grade("solllen", "sollen"))
+    }
+
+    @Test
     fun `a hint that is not the answer is wrong however close it is`() {
         assertEquals(AnswerGrade.WRONG, grade("Kofer", "Koffer", wordHints = listOf("Koffer", "Kofer")))
     }
