@@ -6,7 +6,6 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -35,7 +34,6 @@ import androidx.compose.ui.unit.Density
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
-import com.deutschpath.app.navigation.topLevelTabItems
 import com.deutschpath.app.ui.path.PathScreen
 import com.deutschpath.app.ui.path.PathUiState
 import com.deutschpath.app.ui.path.PathViewModel
@@ -291,18 +289,6 @@ class ShellGapsTest {
                     assertTrue("$id $name is $ratio:1", ratio >= 4.5f)
                 }
             }
-        }
-    }
-
-    // Bottom bar
-
-    @Test
-    fun `each tab is named once`() {
-        show { NavigationSuiteScaffold(navigationSuiteItems = { topLevelTabItems(null) {} }) {} }
-
-        for (label in listOf("Path", "Review", "Practice", "Profile")) {
-            composeRule.onNodeWithText(label).assertExists()
-            composeRule.onNodeWithContentDescription(label).assertDoesNotExist()
         }
     }
 

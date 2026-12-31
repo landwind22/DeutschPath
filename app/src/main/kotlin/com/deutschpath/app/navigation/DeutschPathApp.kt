@@ -18,7 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScope
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,18 +61,6 @@ private enum class TopLevelTab(
     PROFILE(AppRoute.Profile, "Profile", Icons.Rounded.Person),
 }
 
-/** The label names each item, so the icon stays silent for screen readers. */
-internal fun NavigationSuiteScope.topLevelTabItems(currentKey: NavKey?, onSelect: (AppRoute) -> Unit) {
-    TopLevelTab.entries.forEach { tab ->
-        item(
-            selected = currentKey == tab.route,
-            onClick = { onSelect(tab.route) },
-            icon = { Icon(tab.icon, contentDescription = null) },
-            label = { Text(tab.label) },
-        )
-    }
-}
-
 @Composable
 fun DeutschPathApp() {
     val backStack = rememberNavBackStack(AppRoute.Path)
@@ -94,7 +81,14 @@ fun DeutschPathApp() {
     NavigationSuiteScaffold(
         layoutType = layoutType,
         navigationSuiteItems = {
-            topLevelTabItems(currentKey) { navigateTopLevel(backStack, it) }
+            TopLevelTab.entries.forEach { tab ->
+                item(
+                    selected = currentKey == tab.route,
+                    onClick = { navigateTopLevel(backStack, tab.route) },
+                    icon = { Icon(tab.icon, contentDescription = tab.label) },
+                    label = { Text(tab.label) },
+                )
+            }
         },
     ) {
         DeutschPathNavDisplay(
