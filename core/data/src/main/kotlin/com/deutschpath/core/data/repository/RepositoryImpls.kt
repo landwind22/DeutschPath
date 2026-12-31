@@ -20,6 +20,7 @@ import com.deutschpath.core.data.db.ProgressDao
 import com.deutschpath.core.data.db.QuestClaimEntity
 import com.deutschpath.core.data.db.RadioCompletionEntity
 import com.deutschpath.core.data.db.SrsCardEntity
+import com.deutschpath.core.data.db.SrsCardSchedule
 import com.deutschpath.core.data.db.SrsDao
 import com.deutschpath.core.data.db.StoryCompletionEntity
 import com.deutschpath.core.data.db.UserStatsEntity
@@ -688,7 +689,17 @@ class SrsRepositoryImpl @Inject constructor(
     }
 
     override suspend fun saveCard(card: SrsCard) {
-        srsDao.upsertCard(card.toEntity())
+        srsDao.updateSchedule(
+            SrsCardSchedule(
+                id = card.id,
+                repetitions = card.repetitions,
+                intervalDays = card.intervalDays,
+                easeFactor = card.easeFactor,
+                nextReviewEpochDay = card.nextReviewEpochDay,
+                totalReviews = card.totalReviews,
+                lapses = card.lapses,
+            ),
+        )
     }
 }
 
@@ -1026,6 +1037,7 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
                     },
                 )
                 srsDao.upsertAll(backup.srsCards.map { it.toEntity() })
+                curriculumDao.refreshSrsCardText()
                 if (backup.callSessions.isNotEmpty()) {
                     callMemoryDao.upsertCallSessions(backup.callSessions.map { it.toEntity() })
                 }

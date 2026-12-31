@@ -1,6 +1,6 @@
 {
   "packId": "pack_a1_core",
-  "version": 2,
+  "version": 3,
   "title": "A1 Core: Rookie & Explorer (Units 1–8)",
   "description": "Sections 1–2: greetings, family, café, home, market, cases, directions, clothing & modal verbs.",
   "cefrLevel": "A1_INTRO",
@@ -559,7 +559,7 @@
       "id": "u1_l2_e3",
       "lessonId": "u1_l2",
       "prompt": "Which sentence politely asks an adult stranger how they are?",
-      "grammarHint": "Capitalized formal 'Sie' ALWAYS uses the plural verb form: geht es Ihnen / sind Sie.",
+      "grammarHint": "'Ihnen' is the formal 'to you'. The verb 'geht' stays singular because its subject is 'es'.",
       "relatedVocabIds": [
         "v_wie_gehts"
       ],
@@ -1126,6 +1126,10 @@
         "Ein",
         "Kuchen",
         "und"
+      ],
+      "acceptedSentences": [
+        "Bitte einen Tee mit Milch",
+        "Einen Tee bitte mit Milch"
       ]
     },
     {
@@ -1419,7 +1423,7 @@
       "type": "sentence_build",
       "id": "u4_l1_e5",
       "lessonId": "u4_l1",
-      "prompt": "Build: 'I buy one apple and bread.'",
+      "prompt": "Build: 'I buy an apple and bread.'",
       "grammarHint": "Masculine 'Apfel' as direct object becomes 'einen Apfel'.",
       "relatedVocabIds": [
         "v_kaufen",
@@ -1439,6 +1443,9 @@
         "ein",
         "kaufte",
         "der"
+      ],
+      "acceptedSentences": [
+        "Ich kaufe Brot und einen Apfel"
       ]
     },
     {
@@ -1749,7 +1756,7 @@
       "distractorTokens": [
         "fährst",
         "bin",
-        "gerne"
+        "mag"
       ]
     },
     {
@@ -1832,6 +1839,9 @@
         "der",
         "regnet",
         "ist"
+      ],
+      "acceptedSentences": [
+        "Die Sonne scheint heute"
       ]
     },
     {
@@ -2026,10 +2036,8 @@
         "vh_fenster"
       ],
       "sentenceTemplate": "___ Fenster ist offen.",
-      "blankAnswer": "das",
-      "acceptedAnswers": [
-        "Das"
-      ],
+      "blankAnswer": "Das",
+      "acceptedAnswers": [],
       "wordHints": [
         "neuter article"
       ],
@@ -2089,12 +2097,12 @@
       "type": "sentence_build",
       "id": "u4h_e8",
       "lessonId": "u4h_l2",
-      "prompt": "Build: 'There is a big table in the room.'",
+      "prompt": "Build: 'There is a big table.'",
       "grammarHint": "Keep the verb 'gibt' in position 2.",
       "relatedVocabIds": [
         "vh_tisch"
       ],
-      "englishPrompt": "There is a big table in the room.",
+      "englishPrompt": "There is a big table.",
       "targetGermanTokens": [
         "Es",
         "gibt",
@@ -2389,7 +2397,9 @@
       ],
       "sentenceTemplate": "Die Jacke ___ sehr gut.",
       "blankAnswer": "passt",
-      "acceptedAnswers": [],
+      "acceptedAnswers": [
+        "sitzt"
+      ],
       "wordHints": [
         "3rd person singular"
       ],
@@ -2760,10 +2770,8 @@
         "v8_duerfen"
       ],
       "sentenceTemplate": "___ ich hier sitzen?",
-      "blankAnswer": "darf",
-      "acceptedAnswers": [
-        "Darf"
-      ],
+      "blankAnswer": "Darf",
+      "acceptedAnswers": [],
       "wordHints": [
         "ich form"
       ],
@@ -3729,8 +3737,8 @@
       "english": "rain",
       "ipa": "[ˈʁeːɡn̩]",
       "partOfSpeech": "noun",
-      "exampleGerman": "Es regnet schon wieder.",
-      "exampleEnglish": "It is raining again."
+      "exampleGerman": "Der Regen hört nicht auf.",
+      "exampleEnglish": "The rain is not stopping."
     },
     {
       "id": "v_fahrrad",

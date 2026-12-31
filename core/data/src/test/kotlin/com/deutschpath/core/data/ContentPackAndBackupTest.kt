@@ -1,6 +1,9 @@
 package com.deutschpath.core.data
 
 import com.deutschpath.core.data.packs.ContentPackIngestor
+import com.deutschpath.core.data.packs.DatabaseSeeder
+import com.deutschpath.core.data.packs.PackUpgrade
+import com.deutschpath.core.data.packs.packUpgrade
 import com.deutschpath.core.data.repository.BackupSanitizer
 import com.deutschpath.core.domain.srs.Sm2Scheduler
 import com.deutschpath.core.model.ContentPackPayload
@@ -8,6 +11,7 @@ import com.deutschpath.core.model.DailyActivity
 import com.deutschpath.core.model.DeutschPathBackup
 import com.deutschpath.core.model.Exercise
 import com.deutschpath.core.model.GrammaticalGender
+import com.deutschpath.core.model.PackInstallState
 import com.deutschpath.core.model.SrsCard
 import com.deutschpath.core.model.UserPreferences
 import java.io.File
@@ -133,6 +137,29 @@ class ContentPackAndBackupTest {
                 assertTrue("Bad checkpoint index in ${ep.id}", cp.correctIndex in cp.options.indices)
             }
         }
+    }
+
+    @Test
+    fun `every pack has the version that the catalog promises`() {
+        DatabaseSeeder.CATALOG.forEach { entry ->
+            val payload = json.decodeFromString<ContentPackPayload>(File("src/main/assets/packs/${entry.assetFileName}").readText())
+            assertEquals("Raise both versions of ${entry.id} together", payload.version, entry.version)
+        }
+    }
+
+    @Test
+    fun `a pack whose upgrade failed is tried again as long as its old content is there`() {
+        val catalog = DatabaseSeeder.CATALOG.first { it.id == DatabaseSeeder.BRIDGE_PACK_ID }
+        val outdated = catalog.copy(version = catalog.version - 1)
+        fun upgrade(state: PackInstallState, version: Int, hasContent: Boolean) =
+            packUpgrade(outdated.copy(installState = state.name, version = version), catalog, hasContent)
+
+        assertEquals(PackUpgrade.REPLACE_CONTENT, upgrade(PackInstallState.INSTALLED, outdated.version, hasContent = true))
+        assertEquals(PackUpgrade.REPLACE_CONTENT, upgrade(PackInstallState.FAILED, outdated.version, hasContent = true))
+        assertEquals(PackUpgrade.REPLACE_CONTENT, upgrade(PackInstallState.FAILED, catalog.version, hasContent = true))
+        assertEquals(PackUpgrade.METADATA_ONLY, upgrade(PackInstallState.AVAILABLE, outdated.version, hasContent = false))
+        assertEquals(PackUpgrade.NONE, upgrade(PackInstallState.FAILED, catalog.version, hasContent = false))
+        assertEquals(PackUpgrade.NONE, upgrade(PackInstallState.INSTALLED, catalog.version, hasContent = true))
     }
 
     @Test
