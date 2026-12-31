@@ -49,6 +49,7 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -78,6 +79,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -99,6 +101,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.app.ui.common.STORAGE_HINT
 import com.deutschpath.app.ui.common.openAppPermissionSettings
 import com.deutschpath.core.domain.call.CallTopic
 import com.deutschpath.core.domain.call.CallTopicCatalog
@@ -115,6 +118,7 @@ import com.deutschpath.core.model.CallPersona
 import com.deutschpath.core.model.CallSessionRecord
 import com.deutschpath.core.model.CallTurn
 import com.deutschpath.core.model.CaptionVisibilityMode
+import com.deutschpath.core.model.GrammarIssue
 import com.deutschpath.core.model.GrammaticalGender
 import com.deutschpath.core.model.LearnerMemoryFact
 import com.deutschpath.core.model.SrsCard
@@ -122,6 +126,7 @@ import com.deutschpath.core.model.SttState
 import com.deutschpath.core.model.TtsEvent
 import com.deutschpath.core.model.TtsSpeed
 import com.deutschpath.core.model.TtsState
+import com.deutschpath.core.speech.AUDIO_TAKEN_MESSAGE
 import com.deutschpath.core.ui.components.LiveWaveformMeter
 import com.deutschpath.core.ui.theme.LocalDeutschPathColors
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -134,6 +139,7 @@ import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -141,6 +147,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class VoiceVideoCallUiState(
     val persona: CallPersona = CallPersona.KLARA,
@@ -171,12 +178,37 @@ data class VoiceVideoCallUiState(
 ) {
     val userTurnCount: Int get() = turns.count { it.isUser }
     val correctionsCount: Int get() = turns.count { it.isUser && it.correction?.isCorrect == false }
+
+    /** One review card per fix. The tutor knows only some mistakes, so the sentence around a fix may still be wrong. */
+    val correctionCards: List<GrammarIssue>
+        get() = turns.filter { it.isUser }
+            .flatMap { it.correction?.issues.orEmpty() }
+            .filter { it.makesCard }
+            .distinctBy { it.suggestion.lowercase(Locale.ROOT) }
     val avgPronunciation: Int
         get() {
             val scores = turns.mapNotNull { it.pronunciationScore }
             return if (scores.isEmpty()) 0 else scores.average().roundToInt()
         }
 }
+
+/** Masculine nouns that add -n or -en after "den" and "dem". The tutor leaves it out: "mit dem Kollege". */
+private val nounsWithCaseEnding = setOf("herr", "kollege", "kunde", "mensch", "nachbar", "name")
+private val whitespace = Regex("\\s+")
+
+/** True when the suggestion is right by itself and the learner's own words can ask for it. */
+private val GrammarIssue.makesCard: Boolean
+    get() {
+        val said = span.lowercase(Locale.ROOT).split(whitespace)
+        val suggested = suggestion.lowercase(Locale.ROOT).split(whitespace)
+        return when {
+            // Only moved or capitalized: the words themselves were not checked, and the question would show them.
+            said.sorted() == suggested.sorted() -> false
+            // Lessons find a word's card by a front like "der Zug", so this one would keep the word's own card away.
+            suggested.first() in setOf("der", "die", "das") -> false
+            else -> suggested.last() !in nounsWithCaseEnding
+        }
+    }
 
 @HiltViewModel
 class VoiceVideoCallViewModel @Inject constructor(
@@ -204,6 +236,9 @@ class VoiceVideoCallViewModel @Inject constructor(
     private var pendingMicStart = false
     private var relistensLeft = MAX_RELISTENS
     private var activeTtsSessionId: Long = -1L
+
+    /** The partner line that the learner has not heard to its end. It is spoken again when the call resumes. */
+    private var unfinishedLine: Pair<String, TtsSpeed>? = null
     private var hasSavedSession = false
     private var sessionPersisted = false
     private var savingCorrections = false
@@ -222,7 +257,11 @@ class VoiceVideoCallViewModel @Inject constructor(
                         state.mood == AvatarMood.SPEAKING -> AvatarMood.IDLE
                         else -> state.mood
                     }
-                    state.copy(isSpeaking = speaking, mood = nextMood)
+                    state.copy(
+                        isSpeaking = speaking,
+                        mood = nextMood,
+                        errorMessage = state.errorMessage.takeUnless { speaking && it == AUDIO_TAKEN_MESSAGE },
+                    )
                 }
             }
         }
@@ -231,12 +270,15 @@ class VoiceVideoCallViewModel @Inject constructor(
                 when (event) {
                     is TtsEvent.Completed -> if (event.sessionId == activeTtsSessionId) {
                         activeTtsSessionId = -1L
+                        unfinishedLine = null
                         maybeTriggerHandsFreeListen()
                     }
                     is TtsEvent.Failed -> if (event.sessionId == activeTtsSessionId) {
                         activeTtsSessionId = -1L
                         autoListenJob?.cancel()
                         _uiState.update { it.copy(mood = AvatarMood.IDLE, errorMessage = event.message) }
+                        // Without a voice the call goes on. While another app has the audio, the mic would hear that app.
+                        if (event.message == AUDIO_TAKEN_MESSAGE) relistensLeft = 0 else unfinishedLine = null
                         relistenOrPauseHandsFree()
                     }
                 }
@@ -287,6 +329,8 @@ class VoiceVideoCallViewModel @Inject constructor(
         hasSavedSession = false
         sessionPersisted = false
         extractedThisCall.clear()
+        turnJob?.cancel()
+        _uiState.value = VoiceVideoCallUiState(callStreakDays = _uiState.value.callStreakDays)
 
         startJob?.cancel()
         startJob = viewModelScope.launch {
@@ -300,7 +344,6 @@ class VoiceVideoCallViewModel @Inject constructor(
                 memoryError = "Could not load what ${persona.displayName} remembers. Keep talking, or reopen the call to retry."
                 emptyList()
             }
-            if (_uiState.value.showScorecard) return@launch
             memoryFacts = facts
             val topic = CallTopicCatalog.findOrDefault(topicId)
             val opening = dialogueEngine.buildOpeningTurn(persona, topic, facts)
@@ -317,10 +360,8 @@ class VoiceVideoCallViewModel @Inject constructor(
                 callStreakDays = _uiState.value.callStreakDays,
                 errorMessage = memoryError,
             )
-            if (!isPaused) {
-                startTimer()
-                speakPartnerLine(opening.german, TtsSpeed.NORMAL)
-            }
+            if (!isPaused) startTimer()
+            speakPartnerLine(opening.german)
         }
     }
 
@@ -362,15 +403,18 @@ class VoiceVideoCallViewModel @Inject constructor(
         autoListenJob?.cancel()
         awaitingSttResult = false
         sttEngine.stopListening()
+        unfinishedLine = text to speed
         activeTtsSessionId = ttsEngine.speakTracked(text, speed)
     }
 
-    private fun speakPartnerLine(text: String, speed: TtsSpeed) {
-        activeTtsSessionId = ttsEngine.speakTracked(text, speed)
+    /** During a pause the line waits for [onResume]. */
+    private fun speakPartnerLine(text: String, speed: TtsSpeed = TtsSpeed.NORMAL) {
+        unfinishedLine = text to speed
+        if (!isPaused) activeTtsSessionId = ttsEngine.speakTracked(text, speed)
     }
 
     private fun relistenOrPauseHandsFree() {
-        if (!_uiState.value.handsFreeEnabled) return
+        if (!_uiState.value.handsFreeEnabled || _uiState.value.isCloserReached) return
         if (relistensLeft > 0) {
             relistensLeft -= 1
             maybeTriggerHandsFreeListen()
@@ -383,7 +427,8 @@ class VoiceVideoCallViewModel @Inject constructor(
     private fun maybeTriggerHandsFreeListen() {
         val state = _uiState.value
         if (activeTtsSessionId != -1L) return
-        if (!state.handsFreeEnabled || isPaused || state.showScorecard || state.isCloserReached || !hasMicPermission) return
+        if (!state.handsFreeEnabled || state.isHandsFreePaused || !hasMicPermission) return
+        if (isPaused || state.showScorecard || state.isCloserReached) return
         autoListenJob?.cancel()
         autoListenJob = viewModelScope.launch {
             delay(450L)
@@ -419,6 +464,7 @@ class VoiceVideoCallViewModel @Inject constructor(
         if (isPaused || state.showScorecard || state.isCloserReached || state.isThinking || state.sttState is SttState.Listening) return
         autoListenJob?.cancel()
         activeTtsSessionId = -1L
+        unfinishedLine = null
         ttsEngine.stop()
         _uiState.update { it.copy(isHandsFreePaused = false) }
         awaitingSttResult = true
@@ -441,6 +487,7 @@ class VoiceVideoCallViewModel @Inject constructor(
         relistensLeft = MAX_RELISTENS
         sttEngine.stopListening()
         activeTtsSessionId = -1L
+        unfinishedLine = null
         ttsEngine.stop()
 
         val nextTurnNumber = state.userTurnCount + 1
@@ -503,12 +550,17 @@ class VoiceVideoCallViewModel @Inject constructor(
                         peekedTurnId = null,
                     )
                 }
-                if (!isPaused) speakPartnerLine(finalPartnerTurn.german, TtsSpeed.NORMAL)
+                speakPartnerLine(finalPartnerTurn.german)
+                // The app may have gone to the background before this turn counted.
+                if (isPaused) saveInBackground()
             } catch (ce: CancellationException) {
                 _uiState.update { it.copy(isThinking = false, mood = AvatarMood.IDLE) }
                 throw ce
             } catch (e: Exception) {
-                _uiState.update { it.copy(isThinking = false, mood = AvatarMood.IDLE, errorMessage = e.message ?: "Call turn failed.") }
+                Log.w("DeutschPath", "Call turn failed", e)
+                _uiState.update {
+                    it.copy(isThinking = false, mood = AvatarMood.IDLE, errorMessage = "That did not work. Please send your reply again.")
+                }
             }
         }
     }
@@ -531,22 +583,7 @@ class VoiceVideoCallViewModel @Inject constructor(
             return
         }
         hasSavedSession = true
-        val epochDay = LocalDate.now().toEpochDay()
-        val xpEarned = 20 + (state.userTurnCount * 4) + if (state.usedBlindListening) 10 else 0
-        val record = state.savedSession ?: CallSessionRecord(
-            id = "call_${UUID.randomUUID()}",
-            persona = state.persona,
-            topicId = state.topic.id,
-            cefrLevel = state.topic.cefrLevel,
-            epochDay = epochDay,
-            durationSeconds = state.elapsedSeconds.coerceAtLeast(1),
-            userTurns = state.userTurnCount,
-            averagePronunciation = state.avgPronunciation,
-            correctionsCount = state.correctionsCount,
-            usedBlindListening = state.usedBlindListening,
-            xpEarned = xpEarned,
-            summary = "${state.userTurnCount} turns with ${state.persona.displayName} on ${state.topic.title}.",
-        )
+        val record = recordOf(state)
         val newFacts = extractedThisCall.values.toList()
         _uiState.update {
             it.copy(
@@ -558,7 +595,7 @@ class VoiceVideoCallViewModel @Inject constructor(
         }
         viewModelScope.launch {
             try {
-                val unlocked = voiceCallRepository.recordCallSession(record, newFacts)
+                save(record, newFacts)
                 sessionPersisted = true
                 val updatedProgress = try {
                     progressRepository.observeUserProgress().first()
@@ -570,7 +607,6 @@ class VoiceVideoCallViewModel @Inject constructor(
                 _uiState.update {
                     it.copy(
                         isSessionSaved = true,
-                        newlyUnlocked = unlocked,
                         callStreakDays = updatedProgress?.callStreakDays ?: it.callStreakDays,
                         errorMessage = null,
                     )
@@ -579,9 +615,60 @@ class VoiceVideoCallViewModel @Inject constructor(
                 if (!sessionPersisted) hasSavedSession = false
                 throw ce
             } catch (e: Exception) {
+                Log.w("DeutschPath", "Call was not saved", e)
                 if (!sessionPersisted) hasSavedSession = false
-                _uiState.update { it.copy(errorMessage = e.message ?: "Could not save call recap.") }
+                _uiState.update { it.copy(errorMessage = "This call was not saved. $STORAGE_HINT") }
             }
+        }
+    }
+
+    /** Android may end the app once it is off the screen, so the call is saved as it stands and again when it ends. */
+    fun saveInBackground() {
+        val state = _uiState.value
+        if (state.userTurnCount == 0 || hasSavedSession) return
+        if (state.showScorecard) {
+            finishCall {}
+            return
+        }
+        val record = recordOf(state)
+        val newFacts = extractedThisCall.values.toList()
+        _uiState.update { it.copy(savedSession = record) }
+        viewModelScope.launch {
+            try {
+                save(record, newFacts)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w("DeutschPath", "Call was not saved in the background", e)
+            }
+        }
+    }
+
+    /** Every save of a call has the same id and day, and never less XP than an earlier one. */
+    private fun recordOf(state: VoiceVideoCallUiState): CallSessionRecord {
+        val earlier = state.savedSession
+        val xpEarned = 20 + (state.userTurnCount * 4) + if (state.usedBlindListening) 10 else 0
+        return CallSessionRecord(
+            id = earlier?.id ?: "call_${UUID.randomUUID()}",
+            persona = state.persona,
+            topicId = state.topic.id,
+            cefrLevel = state.topic.cefrLevel,
+            epochDay = earlier?.epochDay ?: LocalDate.now().toEpochDay(),
+            durationSeconds = state.elapsedSeconds.coerceAtLeast(1),
+            userTurns = state.userTurnCount,
+            averagePronunciation = state.avgPronunciation,
+            correctionsCount = state.correctionsCount,
+            usedBlindListening = state.usedBlindListening,
+            xpEarned = maxOf(xpEarned, earlier?.xpEarned ?: 0),
+            summary = "${count(state.userTurnCount, "turn")} with ${state.persona.displayName} on ${state.topic.title}.",
+        )
+    }
+
+    /** Goes on when the screen goes away. A save returns only what it unlocked itself, so the recap adds them up. */
+    private suspend fun save(record: CallSessionRecord, newFacts: List<LearnerMemoryFact>) {
+        val unlocked = withContext(NonCancellable) { voiceCallRepository.recordCallSession(record, newFacts) }
+        _uiState.update {
+            if (it.savedSession?.id == record.id) it.copy(newlyUnlocked = it.newlyUnlocked + unlocked) else it
         }
     }
 
@@ -605,28 +692,25 @@ class VoiceVideoCallViewModel @Inject constructor(
 
     fun saveCorrectionsToSrs() {
         val state = _uiState.value
-        if (state.correctionsSavedToSrs || savingCorrections) return
-        val corrections = state.turns
-            .filter { it.isUser && it.correction?.isCorrect == false }
-            .mapNotNull { it.correction }
-            .distinctBy { it.corrected.lowercase(Locale.ROOT).trim() }
-        if (corrections.isEmpty()) return
+        val corrections = state.correctionCards
+        if (state.correctionsSavedToSrs || savingCorrections || corrections.isEmpty()) return
         savingCorrections = true
         val today = LocalDate.now().toEpochDay()
         viewModelScope.launch {
             try {
-                corrections.forEach { corr ->
-                    val vocabId = "call_corr_${stableIdHash(corr.corrected.lowercase(Locale.ROOT).trim())}"
+                corrections.forEach { issue ->
+                    val vocabId = "call_corr_${stableIdHash(issue.suggestion.lowercase(Locale.ROOT).trim())}"
                     srsRepository.insertCardIgnore(
                         SrsCard(
                             id = "srs_$vocabId",
                             vocabId = vocabId,
                             unitId = "voice_call",
-                            frontGerman = corr.corrected,
-                            backEnglish = corr.summary.ifBlank { "Natural phrasing from ${state.persona.displayName}" },
+                            frontGerman = issue.suggestion,
+                            // The rule's part in brackets can name the answer: "Negation (kein vs nicht)".
+                            backEnglish = "${issue.rule.substringBefore(" (")}: not \"${issue.span}\"",
                             ipa = "",
                             article = GrammaticalGender.NONE,
-                            exampleGerman = corr.corrected,
+                            exampleGerman = "",
                             nextReviewEpochDay = today,
                         ),
                     )
@@ -635,7 +719,8 @@ class VoiceVideoCallViewModel @Inject constructor(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                _uiState.update { it.copy(errorMessage = e.message ?: "Could not save corrections to review.") }
+                Log.w("DeutschPath", "Call corrections were not saved", e)
+                _uiState.update { it.copy(errorMessage = "These corrections were not saved. $STORAGE_HINT") }
             } finally {
                 savingCorrections = false
             }
@@ -649,14 +734,18 @@ class VoiceVideoCallViewModel @Inject constructor(
 
     fun onResume() {
         isPaused = false
-        if (!_uiState.value.showScorecard && _uiState.value.turns.isNotEmpty()) {
-            startTimer()
-        }
+        val isInCall = !_uiState.value.showScorecard && _uiState.value.turns.isNotEmpty()
+        if (isInCall) startTimer()
+        val line = unfinishedLine
         if (pendingMicStart) {
             pendingMicStart = false
             startMic()
-        } else {
+        } else if (isInCall && line != null && activeTtsSessionId == -1L) {
+            speakPartnerLine(line.first, line.second)
+        } else if (relistensLeft > 0) {
             maybeTriggerHandsFreeListen()
+        } else {
+            relistenOrPauseHandsFree()
         }
     }
 
@@ -692,6 +781,12 @@ class VoiceVideoCallViewModel @Inject constructor(
     }
 }
 
+private fun count(number: Int, noun: String): String = if (number == 1) "1 $noun" else "$number ${noun}s"
+
+private val LearnerMemoryFact.label: String get() = factKey.replace('_', ' ')
+
+private val LearnerMemoryFact.sentence: String get() = "${label.replaceFirstChar { it.uppercaseChar() }}: $factValue"
+
 @Composable
 fun VoiceVideoCallRoute(
     personaName: String,
@@ -702,6 +797,7 @@ fun VoiceVideoCallRoute(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var factIdToDelete by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(personaName, topicId) {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -713,6 +809,7 @@ fun VoiceVideoCallRoute(
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE -> viewModel.pauseAudioAndTimer()
+                Lifecycle.Event.ON_STOP -> viewModel.saveInBackground()
                 Lifecycle.Event.ON_RESUME -> {
                     val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
                     viewModel.setMicPermission(granted)
@@ -734,11 +831,21 @@ fun VoiceVideoCallRoute(
         PostCallScorecardScreen(
             state = state,
             onReplayLine = { text -> viewModel.replayLine(text, TtsSpeed.NORMAL) },
-            onDeleteFact = viewModel::deleteFact,
+            onDeleteFact = { factIdToDelete = it },
             onSaveCorrectionsToSrs = viewModel::saveCorrectionsToSrs,
             onRetrySave = { viewModel.finishCall(onExitIfEmpty = onBack) },
             onDone = onBack,
         )
+        state.learnedFactsThisCall.firstOrNull { it.id == factIdToDelete }?.let { fact ->
+            DeleteFactDialog(
+                fact = fact,
+                onConfirm = {
+                    factIdToDelete = null
+                    viewModel.deleteFact(fact.id)
+                },
+                onDismiss = { factIdToDelete = null },
+            )
+        }
     } else {
         VoiceVideoCallScreen(
             state = state,
@@ -763,6 +870,34 @@ fun VoiceVideoCallRoute(
         )
     }
 }
+
+@Composable
+private fun DeleteFactDialog(fact: LearnerMemoryFact, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Delete this fact?") },
+        text = {
+            Text(
+                "Klara and Bruno forget “${fact.sentence}”. You cannot undo this.",
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) {
+                Text("Delete")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+/** Always present and never empty-sized, because a screen reader only announces changes in a region it already knows. */
+private fun Modifier.announcesChanges(): Modifier = fillMaxWidth()
+    .defaultMinSize(minHeight = 1.dp)
+    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -865,7 +1000,9 @@ fun VoiceVideoCallScreen(
                 },
             )
         },
-        modifier = modifier.imePadding(),
+        modifier = modifier
+            .imePadding()
+            .keepScreenOn(),
     ) { padding ->
         Column(
             modifier = Modifier
@@ -980,7 +1117,7 @@ fun VoiceVideoCallScreen(
                         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                     ) {
                         Text(
-                            "${state.correctionsCount} grammar tip(s) saved for recap",
+                            "${count(state.correctionsCount, "grammar tip")} saved for recap",
                             style = MaterialTheme.typography.labelSmall,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                         )
@@ -998,21 +1135,26 @@ fun VoiceVideoCallScreen(
                     )
                 }
 
-                val sttError = state.sttState as? SttState.Error
-                (sttError?.message ?: micDeniedMessage ?: state.errorMessage)?.let { err ->
-                    Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                Column(
+                    modifier = Modifier.announcesChanges(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    val sttError = (state.sttState as? SttState.Error)?.message
+                    listOfNotNull(sttError, micDeniedMessage, state.errorMessage).distinct().forEach { err ->
+                        Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
+                    }
+                    if (state.handsFreeEnabled && state.isHandsFreePaused) {
+                        Text(
+                            "Hands-Free paused. Tap the mic to carry on.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
                 if (micDeniedMessage != null) {
                     TextButton(onClick = context::openAppPermissionSettings) { Text("Open settings") }
-                }
-                if (state.handsFreeEnabled && state.isHandsFreePaused) {
-                    Text(
-                        "Hands-Free paused. Tap the mic to carry on.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    )
                 }
 
                 if (state.isCloserReached) {
@@ -1212,28 +1354,29 @@ fun PostCallScorecardScreen(
                         }
                     }
                 }
-            }
-
-            state.errorMessage?.let { err ->
-                item {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Column(modifier = Modifier.announcesChanges()) {
+                    state.errorMessage?.let { err ->
+                        Surface(
+                            shape = MaterialTheme.shapes.medium,
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp),
                         ) {
-                            Text(err, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                            if (onRetrySave != null && state.savedSession != null && !state.isSessionSaved) {
-                                OutlinedButton(
-                                    onClick = onRetrySave,
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                ) {
-                                    Text("Retry Save")
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(err, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                if (onRetrySave != null && state.savedSession != null && !state.isSessionSaved) {
+                                    OutlinedButton(
+                                        onClick = onRetrySave,
+                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                    ) {
+                                        Text("Retry Save")
+                                    }
                                 }
                             }
                         }
@@ -1261,7 +1404,7 @@ fun PostCallScorecardScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        "${fact.factKey.replace('_', ' ').replaceFirstChar { it.uppercaseChar() }}: ${fact.factValue}",
+                                        fact.sentence,
                                         style = MaterialTheme.typography.bodyMedium,
                                         modifier = Modifier.weight(1f),
                                     )
@@ -1269,7 +1412,7 @@ fun PostCallScorecardScreen(
                                         onClick = { onDeleteFact(fact.id) },
                                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                                     ) {
-                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete fact ${fact.factKey}")
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete fact ${fact.label}")
                                     }
                                 }
                             }
@@ -1278,7 +1421,7 @@ fun PostCallScorecardScreen(
                 }
             }
 
-            if (state.correctionsCount > 0) {
+            if (state.correctionCards.isNotEmpty()) {
                 item {
                     FilledTonalButton(
                         onClick = onSaveCorrectionsToSrs,
@@ -1293,7 +1436,7 @@ fun PostCallScorecardScreen(
                             if (state.correctionsSavedToSrs) {
                                 "Corrections saved to review"
                             } else {
-                                "Save ${state.correctionsCount} correction(s) to review"
+                                "Save ${count(state.correctionCards.size, "correction")} to review"
                             },
                         )
                     }
@@ -1344,8 +1487,8 @@ fun PostCallScorecardScreen(
                                     .padding(top = 4.dp),
                             ) {
                                 Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("Natural German: ${corr.corrected}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                                    corr.issues.firstOrNull()?.let { issue ->
+                                    Text("Suggested fix: ${corr.corrected}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                    corr.issues.forEach { issue ->
                                         Text("${issue.rule}: ${issue.explanation}", style = MaterialTheme.typography.bodySmall)
                                     }
                                 }

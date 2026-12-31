@@ -610,12 +610,14 @@ class TinyAsrEngineTest {
     }
 
     @Test
-    fun `speech recorded while the model was loading still counts when the learner is already done`() = runTest {
+    fun `a take holds what was said while the model was loading, but nothing from after the tap on Stop`() = runTest {
         withTempModelRoot { root ->
+            var now = 0L
             lateinit var adapter: TinyAsrSttAdapter
             val runtime = object : TinyAsrNativeRuntime by FakeNativeRuntime() {
                 var pushes = 0
                 override fun loadModels(asrBytes: ByteArray, vadBytes: ByteArray): Long {
+                    now += 300_000_000L
                     runBlocking { adapter.finishListening() }
                     return 1L
                 }
@@ -630,14 +632,51 @@ class TinyAsrEngineTest {
             adapter = TinyAsrSttAdapter(
                 modelStore = TinyAsrModelStore(root),
                 runtime = runtime,
-                audioCapture = FakeAudioCapture(frames = emptyList(), buffered = List(3) { ShortArray(1600) { 10 } }),
+                audioCapture = FakeAudioCapture(frames = emptyList(), buffered = List(8) { ShortArray(1600) { 10 } }),
                 shadowRecorder = recorder,
                 nativeDispatcher = StandardTestDispatcher(testScheduler),
+                nanoTime = { now },
             )
             val states = mutableListOf<SttState>()
             assertTrue(adapter.startListening { states += it })
             assertEquals("Tisch", states.filterIsInstance<SttState.Result>().single().transcript)
             assertEquals(3 * 1600 * 2, recorder.ingestedBytes?.size)
+        }
+    }
+
+    @Test
+    fun `a tap on Stop while the take is starting keeps the recorder closed`() = runTest {
+        withTempModelRoot { root ->
+            lateinit var adapter: TinyAsrSttAdapter
+            var tapsStop = true
+            val runtime = object : TinyAsrNativeRuntime by FakeNativeRuntime() {
+                override fun isNativeLibraryAvailable(): Boolean {
+                    if (tapsStop) runBlocking { adapter.finishListening() }
+                    return true
+                }
+            }
+            var opened = 0
+            val capture = FakeAudioCapture(listOf(ShortArray(1600) { 10 }))
+            adapter = TinyAsrSttAdapter(
+                modelStore = TinyAsrModelStore(root),
+                runtime = runtime,
+                audioCapture = object : TinyAsrAudioCapture {
+                    override fun openSession(): TinyAsrAudioSession {
+                        opened++
+                        return capture.openSession()
+                    }
+                },
+                shadowRecorder = FakeShadowRecorder(),
+                nativeDispatcher = StandardTestDispatcher(testScheduler),
+            )
+            adapter.stopListening()
+            assertFalse(adapter.startListening {})
+            assertEquals(0, opened)
+
+            tapsStop = false
+            adapter.stopListening()
+            assertTrue("the next take starts as usual", adapter.startListening {})
+            assertEquals(1, opened)
         }
     }
 
