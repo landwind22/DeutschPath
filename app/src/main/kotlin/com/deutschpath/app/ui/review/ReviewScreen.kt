@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -78,6 +79,7 @@ import com.deutschpath.core.domain.usecase.SubmitSrsReviewUseCase
 import com.deutschpath.core.model.GrammaticalGender
 import com.deutschpath.core.model.ReviewRating
 import com.deutschpath.core.model.SrsCard
+import com.deutschpath.core.model.TtsState
 import com.deutschpath.core.model.VocabEntry
 import com.deutschpath.core.ui.components.ExpressiveLoadingSpinner
 import com.deutschpath.core.ui.components.ExpressiveProgressBar
@@ -96,6 +98,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -111,6 +114,7 @@ data class ReviewUiState(
     val genderFilter: GrammaticalGender? = null,
     val hapticsEnabled: Boolean = true,
     val saveError: String? = null,
+    val audioError: String? = null,
 ) {
     /** A rated card stays in [dueCards] until the database catches up, so it must not count twice. */
     val sessionCardCount: Int get() = (reviewedCardIds + dueCards.map { it.id }).size
@@ -131,6 +135,13 @@ private data class ReviewSession(
     fun inOrder(due: List<SrsCard>): List<SrsCard> = due.sortedBy { repeatIds.indexOf(it.id) }
 }
 
+private data class ReviewExtras(
+    val gender: GrammaticalGender?,
+    val session: ReviewSession,
+    val saveError: String?,
+    val audioError: String?,
+)
+
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 @HiltViewModel
 class ReviewViewModel @Inject constructor(
@@ -141,12 +152,15 @@ class ReviewViewModel @Inject constructor(
     private val preferencesRepository: UserPreferencesRepository,
     private val getReviewAdvice: GetReviewAdviceUseCase,
     private val ttsEngine: SpeechSynthesizerEngine,
+    private val savedState: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
 
     private val queryFlow = MutableStateFlow("")
-    private val genderFlow = MutableStateFlow<GrammaticalGender?>(null)
+    private val genderFlow = MutableStateFlow(
+        savedState.get<String>(KEY_GENDER)?.let(GrammaticalGender::valueOf),
+    )
     private val todayFlow = MutableStateFlow(LocalDate.now().toEpochDay())
-    private val sessionFlow = MutableStateFlow(ReviewSession())
+    private val sessionFlow = MutableStateFlow(restoredSession())
     private val saveErrorFlow = MutableStateFlow<String?>(null)
     private val scheduler = Sm2Scheduler()
     private var ratingInFlight = false
@@ -163,9 +177,15 @@ class ReviewViewModel @Inject constructor(
         dueCardsFlow,
         dictionaryFlow,
         srsRepository.observeAllCards(),
-        combine(genderFlow, sessionFlow, saveErrorFlow, ::Triple),
+        combine(
+            genderFlow,
+            sessionFlow,
+            saveErrorFlow,
+            ttsEngine.state.map { (it as? TtsState.Error)?.message },
+            ::ReviewExtras,
+        ),
         preferencesRepository.observePreferences(),
-    ) { due, dict, allCards, (gender, session, saveError), prefs ->
+    ) { due, dict, allCards, (gender, session, saveError, audioError), prefs ->
         ReviewUiState(
             dueCards = session.inOrder(due),
             reviewedCardIds = session.doneIds,
@@ -176,13 +196,31 @@ class ReviewViewModel @Inject constructor(
             genderFilter = gender,
             hapticsEnabled = prefs.hapticsEnabled,
             saveError = saveError,
+            audioError = audioError,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReviewUiState(isLoading = true))
 
     fun refreshDate() {
         val today = LocalDate.now().toEpochDay()
-        if (today != todayFlow.value) sessionFlow.value = ReviewSession()
+        val isNewDay = today != todayFlow.value
         todayFlow.value = today
+        if (isNewDay) setSession(ReviewSession())
+    }
+
+    /** Kept across process death, for the same day only. */
+    private fun setSession(session: ReviewSession) {
+        sessionFlow.value = session
+        savedState[KEY_DAY] = todayFlow.value
+        savedState[KEY_DONE] = ArrayList(session.doneIds)
+        savedState[KEY_REPEAT] = ArrayList(session.repeatIds)
+    }
+
+    private fun restoredSession(): ReviewSession {
+        if (savedState.get<Long>(KEY_DAY) != todayFlow.value) return ReviewSession()
+        return ReviewSession(
+            doneIds = savedState.get<ArrayList<String>>(KEY_DONE).orEmpty().toSet(),
+            repeatIds = savedState.get<ArrayList<String>>(KEY_REPEAT).orEmpty(),
+        )
     }
 
     fun updateQuery(q: String) {
@@ -191,6 +229,7 @@ class ReviewViewModel @Inject constructor(
 
     fun updateGenderFilter(gender: GrammaticalGender?) {
         genderFlow.value = gender
+        savedState[KEY_GENDER] = gender?.name
     }
 
     fun previewIntervals(card: SrsCard): Map<ReviewRating, Int> =
@@ -203,14 +242,14 @@ class ReviewViewModel @Inject constructor(
             refreshDate()
             val before = sessionFlow.value
             try {
-                sessionFlow.value = before.rated(card.id, rating)
+                setSession(before.rated(card.id, rating))
                 submitSrsReview(card, rating, todayFlow.value)
                 saveErrorFlow.value = null
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
                 Log.e("DeutschPath", "Saving a review failed", e)
-                sessionFlow.value = before
+                setSession(before)
                 saveErrorFlow.value = "This rating was not saved. $STORAGE_HINT"
             } finally {
                 ratingInFlight = false
@@ -245,6 +284,10 @@ class ReviewViewModel @Inject constructor(
 
     private companion object {
         const val SEARCH_DEBOUNCE_MILLIS = 150L
+        const val KEY_DAY = "review_day"
+        const val KEY_DONE = "review_done"
+        const val KEY_REPEAT = "review_repeat"
+        const val KEY_GENDER = "review_gender"
     }
 }
 
@@ -391,6 +434,7 @@ internal fun ReviewScreen(
                 }
             }
             state.saveError?.let { ErrorBar(it) }
+            state.audioError?.let { ErrorBar(it) }
         }
     }
 }
@@ -643,7 +687,7 @@ private fun NoCardDue(state: ReviewUiState, hasCards: Boolean) {
                     when {
                         !hasCards -> "Finish a lesson to add your first cards. You can also add words from the dictionary."
                         reviewed > 0 -> "You reviewed $reviewed ${if (reviewed == 1) "card" else "cards"}. The next ones appear here when they are due."
-                        else -> "Complete a lesson or add words from the Offline Dictionary to grow your SM-2 deck."
+                        else -> "Complete a lesson or add words from the Offline Dictionary to get more review cards."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -705,6 +749,32 @@ private fun DictionaryPane(
                             label = { Text(label) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         )
+                    }
+                }
+            }
+            if (state.dictionary.isEmpty() && !state.isLoading && (query.isNotBlank() || state.genderFilter != null)) {
+                item(key = "dict_empty") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            if (query.isBlank()) "No word found" else "No word found for '${query.trim()}'",
+                            style = MaterialTheme.typography.titleMedium,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                        if (state.genderFilter != null) {
+                            OutlinedButton(
+                                onClick = { onUpdateGenderFilter(null) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) {
+                                Text("Show all")
+                            }
+                        }
                     }
                 }
             }
