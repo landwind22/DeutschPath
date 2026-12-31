@@ -63,7 +63,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -119,6 +118,7 @@ fun LessonPlayerRoute(
         onRefillHearts = viewModel::refillHearts,
         onDisableHearts = viewModel::disableHeartsAndContinue,
         onExplainAnswer = viewModel::explainCurrentAnswer,
+        onPairChecked = viewModel::onPairChecked,
         onContinue = viewModel::nextOrFinish,
         onRetry = viewModel::retry,
         onExit = onExit,
@@ -139,6 +139,7 @@ fun LessonPlayerScreen(
     onRefillHearts: () -> Unit = {},
     onDisableHearts: () -> Unit = {},
     onExplainAnswer: () -> Unit = {},
+    onPairChecked: (Boolean) -> Unit = {},
 ) {
     var confirmingExit by rememberSaveable { mutableStateOf(false) }
     val hasProgress = state.summary == null && !state.session.isFinished &&
@@ -202,6 +203,7 @@ fun LessonPlayerScreen(
                 onSkip = onSkip,
                 onContinue = onContinue,
                 onExplainAnswer = onExplainAnswer,
+                onPairChecked = onPairChecked,
                 onExit = requestExit,
             )
         }
@@ -230,6 +232,7 @@ private fun ExercisePlayer(
     onSkip: () -> Unit,
     onContinue: () -> Unit,
     onExplainAnswer: () -> Unit,
+    onPairChecked: (Boolean) -> Unit,
     onExit: () -> Unit,
 ) {
     val session = state.session
@@ -304,7 +307,7 @@ private fun ExercisePlayer(
                         .verticalScroll(if (shortScreen) screenScroll else rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    ExerciseContent(shown, state, mic, onSpeak, onSubmit)
+                    ExerciseContent(shown, state, mic, onSpeak, onSubmit, onPairChecked)
                     if (!pinsActions && shown.step == session.step) actions()
                 }
             }
@@ -320,7 +323,9 @@ private fun ExerciseContent(
     mic: Microphone,
     onSpeak: (String, TtsSpeed) -> Unit,
     onSubmit: (LessonAnswer) -> Unit,
+    onPairChecked: (Boolean) -> Unit,
 ) {
+    val haptics = LocalHapticFeedback.current
     Column(
         modifier = Modifier
             .widthIn(max = ContentMaxWidth)
@@ -347,11 +352,18 @@ private fun ExerciseContent(
             revealed = frame.revealed,
             isSpeaking = state.isSpeaking,
             sttState = state.sttState,
+            isScoring = state.isScoring,
             pronunciation = state.lastPronunciation,
             speakingTriesLeft = state.speakingTriesLeft,
             defaultSpeed = state.defaultTtsSpeed,
             onSpeak = onSpeak,
             onSubmit = onSubmit,
+            onPairChecked = { isRight ->
+                onPairChecked(isRight)
+                if (state.hapticsEnabled) {
+                    haptics.performHapticFeedback(if (isRight) HapticFeedbackType.Confirm else HapticFeedbackType.Reject)
+                }
+            },
         )
         val speaking = frame.exercise is Exercise.SpeakingDrill
         ErrorMessages(
@@ -451,6 +463,7 @@ private fun LessonActions(
     if (feedback != null) {
         FeedbackSheet(
             feedback = feedback,
+            hint = exercise.grammarHint,
             step = state.session.step,
             isLast = state.session.isLastStep,
             explanation = state.answerExplanation,
@@ -475,22 +488,20 @@ private fun LessonActions(
             val listening = state.sttState is SttState.Listening
             TactileButton(
                 onClick = { if (listening) onFinishListening() else mic.start() },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics {
-                        contentDescription = if (listening) "Stop recording" else "Start speaking German phrase"
-                    },
+                enabled = !state.isScoring,
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(if (listening) Icons.Rounded.Stop else Icons.Rounded.Mic, contentDescription = null)
+                if (!state.isScoring) Icon(if (listening) Icons.Rounded.Stop else Icons.Rounded.Mic, contentDescription = null)
                 Text(
                     when {
+                        state.isScoring -> "Scoring…"
                         listening -> "Stop & score"
                         state.lastPronunciation != null -> "Try again"
                         else -> "Tap mic to speak"
                     },
                 )
             }
-        } else {
+        } else if (exercise !is Exercise.WordMatch) {
             val answer = draft.answerFor(exercise, state.session.step)
             TactileButton(
                 onClick = { answer?.let(onSubmit) },

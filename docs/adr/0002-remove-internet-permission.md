@@ -20,7 +20,10 @@ to go together. With the service still registered, the uploader would try to con
 
 ## Consequences
 
-- Android itself now guarantees that nothing leaves the phone through the app.
+- Android itself now stops the app from opening a network connection.
+- Data can still leave the phone through Android: its cloud backup includes the database and the settings when the learner
+  has it turned on, and the phone's default speech recognizer, a separate app, may use the network. The app asks that
+  recognizer to stay offline, but cannot make it.
 - Usage events from ML Kit are dropped.
 - Gemini Nano models are downloaded by the AICore system service, not by the app, so on-device AI should keep working.
   This is not yet tested on a phone that has AICore. If it fails there, speech and tutoring fall back to TinyASR, the

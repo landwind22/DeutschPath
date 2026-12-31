@@ -37,6 +37,7 @@ import com.deutschpath.core.model.LessonType
 import com.deutschpath.core.model.ReviewRating
 import com.deutschpath.core.model.SrsCard
 import com.deutschpath.core.model.UserPreferences
+import java.io.IOException
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -45,6 +46,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -296,8 +298,31 @@ class DataContractsTest {
 
         assertEquals(listOf(day(TODAY, xp = 15, reviews = 1)), progress.observeDailyActivities().first())
         assertEquals(listOf(OPTIONAL_PACK), requestedPacks)
-        assertTrue("$result", result.isSuccess)
+        assertFalse(result.getOrThrow().packsInstalled)
+        assertTrue(result.getOrThrow().settingsRestored)
     }
+
+    @Test
+    fun `an import whose settings cannot be written restores the progress and says so`() = runBlocking {
+        progress.recordPractice(xpEarned = 15, epochDay = TODAY)
+        val exported = json.encodeToString(backups.exportBackup())
+        progress.resetAllProgress()
+        settingsFailure = IOException("disk full")
+
+        val result = backups.importBackupJson(exported)
+
+        assertEquals(listOf(day(TODAY, xp = 15, reviews = 1)), progress.observeDailyActivities().first())
+        assertFalse(result.getOrThrow().settingsRestored)
+    }
+
+    @Test
+    fun `a backup is not written with default settings when the saved ones cannot be read`() {
+        settingsFailure = IOException("unreadable")
+
+        assertThrows(IOException::class.java) { runBlocking { backups.exportBackup() } }
+    }
+
+    private var settingsFailure: IOException? = null
 
     private val requestedPacks = mutableListOf<String>()
     private val backups = JsonProgressBackupRepositoryImpl(
@@ -309,7 +334,10 @@ class DataContractsTest {
         callMemoryDao = db.callMemoryDao(),
         preferencesRepository = object : UserPreferencesRepository {
             override fun observePreferences(): Flow<UserPreferences> = flowOf(UserPreferences())
-            override suspend fun update(transform: (UserPreferences) -> UserPreferences) = Unit
+            override suspend fun savedPreferences(): UserPreferences = settingsFailure?.let { throw it } ?: UserPreferences()
+            override suspend fun update(transform: (UserPreferences) -> UserPreferences) {
+                settingsFailure?.let { throw it }
+            }
         },
         contentPackRepository = object : ContentPackRepository {
             override fun observePacks(): Flow<List<ContentPack>> = flowOf(emptyList())

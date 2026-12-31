@@ -67,6 +67,7 @@ import com.deutschpath.core.model.AchievementId
 import com.deutschpath.core.model.AiBackendType
 import com.deutschpath.core.model.AiModelKind
 import com.deutschpath.core.model.AiModelSpec
+import com.deutschpath.core.model.BackupImport
 import com.deutschpath.core.model.CefrLevel
 import com.deutschpath.core.model.ContentPack
 import com.deutschpath.core.model.DailyActivity
@@ -85,6 +86,7 @@ import com.deutschpath.core.model.ReviewRating
 import com.deutschpath.core.model.Section
 import com.deutschpath.core.model.SrsCard
 import com.deutschpath.core.model.SttState
+import com.deutschpath.core.model.TtsSpeed
 import com.deutschpath.core.model.TtsState
 import com.deutschpath.core.model.UserPreferences
 import com.deutschpath.core.model.UserProgress
@@ -97,6 +99,7 @@ import java.io.IOException
 import java.io.OutputStream
 import java.lang.reflect.Proxy
 import java.time.LocalDate
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -353,6 +356,21 @@ class ShellGapsTest {
     }
 
     @Test
+    fun `an import that restored only the progress says what is missing`() {
+        val uri = Uri.parse("content://backups/one.json")
+        shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { BACKUP_JSON.byteInputStream() }
+        val vm = profileViewModel(backups = FakeBackups(restoresAll = false))
+        show(activityResult = uri) { ProfileRoute(viewModel = vm) }
+
+        composeRule.onNodeWithText("Import JSON").performClick()
+        waitFor(hasText("Replace my current progress?"))
+        composeRule.onNodeWithText("Replace").performClick()
+
+        waitFor(hasText("Your settings were not restored.", substring = true))
+        composeRule.onNodeWithText("Some content packs were not installed.", substring = true).assertExists()
+    }
+
+    @Test
     fun `one remembered fact is kept until the learner confirms`() {
         val forgotten = mutableListOf<String>()
         show { Profile(ProfileUiState(memoryFacts = listOf(FACT)), onDeleteMemoryFact = { forgotten += it }) }
@@ -459,8 +477,30 @@ class ShellGapsTest {
         show { ReviewRoute(viewModel = vm) }
 
         tts.state.value = TtsState.Error("No German voice is installed.")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("No German voice is installed.").assertDoesNotExist()
 
+        composeRule.runOnIdle { vm.speak("der Kaffee") }
         waitFor(hasText("No German voice is installed."))
+    }
+
+    @Test
+    fun `a card rated while the last one is still being saved is saved too`() {
+        val srs = FakeSrs(card("Kaffee"), card("Tee"))
+        val vm = reviewViewModel(srs = srs)
+        show { ReviewRoute(viewModel = vm) }
+        waitFor(hasText("0 / 2 reviewed"))
+
+        srs.slowSave = CompletableDeferred()
+        composeRule.runOnIdle {
+            vm.rateCard(card("Kaffee"), ReviewRating.GOOD)
+            vm.rateCard(card("Kaffee"), ReviewRating.GOOD)
+            vm.rateCard(card("Tee"), ReviewRating.GOOD)
+        }
+        srs.slowSave?.complete(Unit)
+
+        composeRule.waitUntil(5_000) { srs.saved.size == 2 }
+        assertEquals(listOf(card("Kaffee").id, card("Tee").id), srs.saved)
     }
 
     @Test
@@ -645,7 +685,7 @@ class ShellGapsTest {
         handle: SavedStateHandle = SavedStateHandle(),
     ) = ReviewViewModel(
         getDueReviewCards = GetDueReviewCardsUseCase(srs),
-        submitSrsReview = SubmitSrsReviewUseCase(srs, FakeProgress()),
+        submitSrsReview = SubmitSrsReviewUseCase(srs, FakeProgress(srs)),
         curriculumRepository = curriculum,
         srsRepository = srs,
         preferencesRepository = FakePrefs(),
@@ -654,9 +694,11 @@ class ShellGapsTest {
         savedState = handle,
     )
 
-    private fun profileViewModel(prefs: FakePrefs = FakePrefs()): ProfileViewModel {
+    private fun profileViewModel(
+        prefs: FakePrefs = FakePrefs(),
+        backups: FakeBackups = FakeBackups(),
+    ): ProfileViewModel {
         val aiTutor = FakeAiTutor()
-        val backups = FakeBackups()
         return ProfileViewModel(
             curriculumRepository = FakeCurriculum(),
             progressRepository = FakeProgress(),
@@ -695,7 +737,11 @@ class ShellGapsTest {
         private val cards = MutableStateFlow(initial.toList())
         override fun observeDueCards(todayEpochDay: Long): Flow<List<SrsCard>> = cards
         override fun observeAllCards(): Flow<List<SrsCard>> = cards
+        val saved = mutableListOf<String>()
+        var slowSave: CompletableDeferred<Unit>? = null
         override suspend fun saveCard(card: SrsCard) {
+            slowSave?.await()
+            saved += card.id
             // A rated card is no longer due.
             cards.update { all -> all.filterNot { it.id == card.id } }
         }
@@ -708,7 +754,7 @@ class ShellGapsTest {
         override fun observeAllVocab(): Flow<List<VocabEntry>> = flowOf(vocab)
     }
 
-    private class FakeProgress : ProgressRepository by stub<ProgressRepository>() {
+    private class FakeProgress(private val srs: FakeSrs = FakeSrs()) : ProgressRepository by stub<ProgressRepository>() {
         override fun observeUserProgress(): Flow<UserProgress> = flowOf(UserProgress())
         override fun observeDailyActivities(): Flow<List<DailyActivity>> = flowOf(emptyList())
         override fun observeAchievements(): Flow<List<Achievement>> = flowOf(emptyList())
@@ -716,11 +762,12 @@ class ShellGapsTest {
         override fun observeCompletedStoryIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observeCompletedRadioIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observeCompletedVideoIds(): Flow<Set<String>> = flowOf(emptySet())
-        override suspend fun recordSrsReview(epochDay: Long, xpEarned: Int) = Unit
+        override suspend fun recordSrsReview(card: SrsCard, epochDay: Long, xpEarned: Int) = srs.saveCard(card)
     }
 
     private class FakeTts : SpeechSynthesizerEngine by stub<SpeechSynthesizerEngine>() {
         override val state = MutableStateFlow<TtsState>(TtsState.Idle)
+        override fun speak(text: String, speed: TtsSpeed) = Unit
         override fun stop() = Unit
     }
 
@@ -730,7 +777,7 @@ class ShellGapsTest {
         override fun evaluateModelRamFit(modelId: String, capabilities: DeviceAiCapabilities?) = ModelRamFit(fits = true)
     }
 
-    private class FakeBackups : ProgressBackupRepository by stub<ProgressBackupRepository>() {
+    private class FakeBackups(private val restoresAll: Boolean = true) : ProgressBackupRepository by stub<ProgressBackupRepository>() {
         override suspend fun exportBackupJson(): String = BACKUP_JSON
         override suspend fun previewBackupJson(rawJson: String) = Result.success(
             com.deutschpath.core.model.BackupPreview(
@@ -739,20 +786,24 @@ class ShellGapsTest {
         )
 
         override suspend fun importBackupJson(rawJson: String) = Result.success(
-            DeutschPathBackup(
-                exportedAtEpochMs = 0L,
-                completedLessonIds = listOf("u1_l1"),
-                lessonBestScores = emptyMap(),
-                dailyActivities = emptyList(),
-                srsCards = listOf(
-                    SrsCard(
-                        id = "a", vocabId = "a", unitId = "unit_1", frontGerman = "der Tee", backEnglish = "tea", ipa = "",
-                        article = GrammaticalGender.DER, exampleGerman = "", nextReviewEpochDay = 1L,
+            BackupImport(
+                DeutschPathBackup(
+                    exportedAtEpochMs = 0L,
+                    completedLessonIds = listOf("u1_l1"),
+                    lessonBestScores = emptyMap(),
+                    dailyActivities = emptyList(),
+                    srsCards = listOf(
+                        SrsCard(
+                            id = "a", vocabId = "a", unitId = "unit_1", frontGerman = "der Tee", backEnglish = "tea", ipa = "",
+                            article = GrammaticalGender.DER, exampleGerman = "", nextReviewEpochDay = 1L,
+                        ),
                     ),
+                    unlockedAchievements = emptyList(),
+                    installedPackIds = emptyList(),
+                    preferences = UserPreferences(),
                 ),
-                unlockedAchievements = emptyList(),
-                installedPackIds = emptyList(),
-                preferences = UserPreferences(),
+                settingsRestored = restoresAll,
+                packsInstalled = restoresAll,
             ),
         )
     }

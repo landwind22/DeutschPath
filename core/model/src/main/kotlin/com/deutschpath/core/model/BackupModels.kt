@@ -49,3 +49,10 @@ data class BackupPreview(
     val srsCardCount: Int,
     val exportedAtEpochMs: Long?,
 )
+
+/** An import that replaced the progress. The settings and the content packs come after that and can still fail. */
+data class BackupImport(
+    val backup: DeutschPathBackup,
+    val settingsRestored: Boolean = true,
+    val packsInstalled: Boolean = true,
+)

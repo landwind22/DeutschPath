@@ -4,6 +4,7 @@ import com.deutschpath.core.model.Achievement
 import com.deutschpath.core.model.AchievementId
 import com.deutschpath.core.model.AiModelSpec
 import com.deutschpath.core.model.AnswerExplanation
+import com.deutschpath.core.model.BackupImport
 import com.deutschpath.core.model.BackupPreview
 import com.deutschpath.core.model.CallPersona
 import com.deutschpath.core.model.CallSessionRecord
@@ -150,7 +151,11 @@ interface ContentPackRepository {
 }
 
 interface UserPreferencesRepository {
+    /** Shows defaults while the settings cannot be read, so that the app stays usable. */
     fun observePreferences(): Flow<UserPreferences>
+
+    /** The settings as they are stored. Fails when they cannot be read, for work that defaults would harm. */
+    suspend fun savedPreferences(): UserPreferences = observePreferences().first()
     suspend fun update(transform: (UserPreferences) -> UserPreferences)
 }
 
@@ -183,7 +188,7 @@ interface ProgressBackupRepository {
     suspend fun exportBackup(): DeutschPathBackup
     /** Reads the file without changing anything. */
     suspend fun previewBackupJson(rawJson: String): Result<BackupPreview>
-    suspend fun importBackupJson(rawJson: String): Result<DeutschPathBackup>
+    suspend fun importBackupJson(rawJson: String): Result<BackupImport>
 
     companion object {
         const val MAX_BACKUP_BYTES = 5 * 1024 * 1024

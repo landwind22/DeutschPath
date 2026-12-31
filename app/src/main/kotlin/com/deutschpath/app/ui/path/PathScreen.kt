@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -838,27 +837,12 @@ private fun RoadmapColumn(
                             contentColor = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            LabCardRow {
-                                Column(modifier = labTextModifier(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = "A1.1 Das Alphabet · Phonics Lab",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Text(
-                                        text = "30 letters, 6 phonics rules, 18-syllable test & 21 words",
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                Button(
-                                    onClick = onOpenAlphabetLab,
-                                    modifier = Modifier
-                                        .align(Alignment.CenterVertically)
-                                        .defaultMinSize(minHeight = 48.dp),
-                                ) {
-                                    Text("Open Lab")
-                                }
-                            }
+                            LabCardContent(
+                                title = "A1.1 Das Alphabet · Phonics Lab",
+                                detail = "30 letters, 6 phonics rules, 18-syllable test & 21 words",
+                                buttonLabel = "Open Lab",
+                                onOpen = onOpenAlphabetLab,
+                            )
                         }
                     }
                     if (onOpenMasteryLab != null) {
@@ -868,27 +852,12 @@ private fun RoadmapColumn(
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            LabCardRow {
-                                Column(modifier = labTextModifier(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = "Mastery Lab · B2–C1 & 90-Day Sprint",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Text(
-                                        text = "24 traps, 24 idioms, 8 cheat sheets & 30 speaking prompts",
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                Button(
-                                    onClick = onOpenMasteryLab,
-                                    modifier = Modifier
-                                        .align(Alignment.CenterVertically)
-                                        .defaultMinSize(minHeight = 48.dp),
-                                ) {
-                                    Text("Open Mastery")
-                                }
-                            }
+                            LabCardContent(
+                                title = "Mastery Lab · B2–C1 & 90-Day Sprint",
+                                detail = "24 traps, 24 idioms, 8 cheat sheets & 30 speaking prompts",
+                                buttonLabel = "Open Mastery",
+                                onOpen = onOpenMasteryLab,
+                            )
                         }
                     }
                 }
@@ -993,31 +962,39 @@ private fun RoadmapColumn(
     }
 }
 
+/** The narrowest the text of a lab card may get, in sp so that it grows with the learner's font size. */
+private val LabTextMinWidth = 128.sp
+
 /** Text beside its button, and the button below the text when the text would get too narrow, as at large font sizes. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LabCardRow(content: @Composable FlowRowScope.() -> Unit) {
+private fun LabCardContent(title: String, detail: String, buttonLabel: String, onOpen: () -> Unit) {
     FlowRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        content = content,
-    )
-}
-
-/** The narrowest the text may get, in sp so that it grows with the learner's font size. */
-private val LabTextMinWidth = 128.sp
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun FlowRowScope.labTextModifier(): Modifier {
-    val minWidth = with(LocalDensity.current) { LabTextMinWidth.toDp() }
-    return Modifier
-        .align(Alignment.CenterVertically)
-        .weight(1f)
-        .widthIn(min = minWidth)
+    ) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.CenterVertically)
+                .weight(1f)
+                .widthIn(min = with(LocalDensity.current) { LabTextMinWidth.toDp() }),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(text = detail, style = MaterialTheme.typography.bodySmall)
+        }
+        Button(
+            onClick = onOpen,
+            modifier = Modifier
+                .align(Alignment.CenterVertically)
+                .defaultMinSize(minHeight = 48.dp),
+        ) {
+            Text(buttonLabel)
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

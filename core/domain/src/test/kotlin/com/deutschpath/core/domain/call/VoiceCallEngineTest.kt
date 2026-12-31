@@ -97,6 +97,43 @@ class VoiceCallEngineTest {
     }
 
     @Test
+    fun `a pick is explained by its question and never by the rules for sentences`() {
+        val stop = Exercise.MultipleChoice(
+            "u14_e2", "l1", "What is 'die Haltestelle'?", "Where you wait for a bus or tram.",
+            germanAudioText = "die Haltestelle", options = listOf("bridge", "transit stop", "mountain", "museum"), correctIndex = 1,
+        )
+        val clip = Exercise.ListeningComprehension(
+            "li", "l1", "Listen", "Catch the place.", audioGerman = "Das Museum ist zu.", englishQuestion = "What is closed?",
+            options = listOf("museum", "station"), correctIndex = 0,
+        )
+        val chips = Exercise.FillInTheBlank(
+            "fb", "l1", "Fill", "Masculine noun.", sentenceTemplate = "Der ___ ist kalt.", blankAnswer = "Tee",
+            wordHints = listOf("Tee", "kaffee"), translation = "The tea is cold.",
+        )
+        listOf(stop to "museum", clip to "museum", chips to "kaffee").forEach { (exercise, pick) ->
+            val explanation = explainUseCase(exercise, pick, isCorrect = false)
+            assertTrue(explanation.whyRuleApplies, exercise.grammarHint in explanation.whyRuleApplies)
+            assertFalse(explanation.toString(), "capital" in explanation.toString().lowercase())
+        }
+    }
+
+    @Test
+    fun `a wrong answer that the learner wrote or built still gets the rule it breaks`() {
+        val blank = Exercise.FillInTheBlank(
+            "fb", "l1", "Fill", "Masculine noun.", sentenceTemplate = "Der ___ ist kalt.", blankAnswer = "Tee", translation = "The tea is cold.",
+        )
+        val sentence = Exercise.SentenceBuild(
+            "sb", "l1", "Build", "The verb is second.", englishPrompt = "Today I drive.", targetGermanTokens = listOf("Heute", "fahre", "ich."), distractorTokens = emptyList(),
+        )
+        assertEquals("Noun capitalization", explainUseCase(blank, "kaffee", isCorrect = false).ruleName)
+        assertEquals("V2 word order (Inversion)", explainUseCase(sentence, "Heute ich fahre.", isCorrect = false).ruleName)
+        assertFalse(
+            "an accepted answer broke no rule",
+            "capital" in explainUseCase(blank.copy(blankAnswer = "Kaffee"), "kaffee", isCorrect = true).toString().lowercase(),
+        )
+    }
+
+    @Test
     fun `voice call engine uses root locale for pet lookup and coffee trigger under turkish locale`() {
         val originalLocale = Locale.getDefault()
         Locale.setDefault(Locale.forLanguageTag("tr-TR"))

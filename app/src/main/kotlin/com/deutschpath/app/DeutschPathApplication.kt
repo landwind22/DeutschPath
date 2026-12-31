@@ -20,7 +20,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @HiltAndroidApp
@@ -54,7 +53,7 @@ class DeutschPathApplication : Application(), Configuration.Provider {
                 appScope.launch {
                     try {
                         studyReminderScheduler.syncOnZoneChangeLatest {
-                            userPreferencesRepository.observePreferences().first()
+                            userPreferencesRepository.savedPreferences()
                         }
                     } catch (ce: CancellationException) {
                         throw ce
@@ -94,7 +93,7 @@ class DeutschPathApplication : Application(), Configuration.Provider {
             }
             try {
                 studyReminderScheduler.syncOnStartupLatest {
-                    userPreferencesRepository.observePreferences().first()
+                    userPreferencesRepository.savedPreferences()
                 }
             } catch (ce: CancellationException) {
                 throw ce

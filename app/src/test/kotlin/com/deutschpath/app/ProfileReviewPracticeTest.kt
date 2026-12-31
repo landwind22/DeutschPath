@@ -28,6 +28,7 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isOff
 import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -43,6 +44,7 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -79,6 +81,7 @@ import com.deutschpath.core.domain.repository.RoadmapData
 import com.deutschpath.core.domain.repository.SpeechRecognizerEngine
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
 import com.deutschpath.core.domain.repository.SrsRepository
+import com.deutschpath.core.domain.repository.StudyReminderScheduler
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import com.deutschpath.core.domain.repository.VoiceCallRepository
 import com.deutschpath.core.domain.usecase.ComputeCefrEstimateUseCase
@@ -92,6 +95,7 @@ import com.deutschpath.core.model.Achievement
 import com.deutschpath.core.model.AiBackendType
 import com.deutschpath.core.model.AiModelKind
 import com.deutschpath.core.model.AiModelSpec
+import com.deutschpath.core.model.BackupImport
 import com.deutschpath.core.model.BackupPreview
 import com.deutschpath.core.model.CefrLevel
 import com.deutschpath.core.model.ContentPack
@@ -281,7 +285,7 @@ class ProfileReviewPracticeTest {
 
     @Test
     @Config(sdk = [34], qualifiers = TALL_PHONE)
-    fun `reminder switch goes off when Android blocks notifications and leads to the settings`() {
+    fun `a reminder that Android blocks says so, leads to the settings and can still be turned off`() {
         val owner = ScreenOwner()
         val vm = profileViewModel(prefs = FakePrefs(UserPreferences(dailyReminderEnabled = true)))
         setRoute(owner) { ProfileRoute(viewModel = vm) }
@@ -292,9 +296,12 @@ class ProfileReviewPracticeTest {
         composeRule.runOnUiThread { owner.comeBack() }
 
         waitFor(hasText("Notifications are off in Android settings, so your reminder cannot reach you."))
-        composeRule.onNodeWithText("Daily Offline Reminder").assertIsOff()
         composeRule.onNodeWithText("Open settings").performClick()
         assertTrue(Settings.ACTION_APP_NOTIFICATION_SETTINGS in startedActions())
+
+        composeRule.onNodeWithText("Daily Offline Reminder").assertIsOn().performClick()
+        waitFor(hasText("Daily Offline Reminder") and isOff())
+        composeRule.onNodeWithText("Notifications are off in Android settings, so your reminder cannot reach you.").assertDoesNotExist()
     }
 
     @Test
@@ -746,6 +753,7 @@ class ProfileReviewPracticeTest {
         preferencesRepository = FakePrefs(),
         getReviewAdvice = GetReviewAdviceUseCase(),
         ttsEngine = tts,
+        savedState = SavedStateHandle(),
     )
 
     private fun practiceViewModel(
@@ -790,7 +798,7 @@ class ProfileReviewPracticeTest {
             aiTutorEngine = aiTutor,
             speechRecognizerEngine = FakeStt(FakeTts()),
             modelOpsCoordinator = LocalModelOperationsCoordinator.createForTest(aiTutor),
-            studyReminderScheduler = unused(),
+            studyReminderScheduler = NoReminders,
             computeCefrEstimate = ComputeCefrEstimateUseCase(),
             exportBackup = ExportBackupUseCase(backups),
             importBackup = ImportBackupUseCase(backups),
@@ -1009,18 +1017,20 @@ class ProfileReviewPracticeTest {
                 Result.failure(IllegalArgumentException("Unexpected JSON token at offset 0"))
             }
 
-        override suspend fun importBackupJson(rawJson: String): Result<DeutschPathBackup> {
+        override suspend fun importBackupJson(rawJson: String): Result<BackupImport> {
             imported += rawJson
             return Result.success(
-                DeutschPathBackup(
-                    exportedAtEpochMs = 0L,
-                    completedLessonIds = listOf("u1_l1", "u1_l2"),
-                    lessonBestScores = emptyMap(),
-                    dailyActivities = emptyList(),
-                    srsCards = emptyList(),
-                    unlockedAchievements = emptyList(),
-                    installedPackIds = emptyList(),
-                    preferences = UserPreferences(),
+                BackupImport(
+                    DeutschPathBackup(
+                        exportedAtEpochMs = 0L,
+                        completedLessonIds = listOf("u1_l1", "u1_l2"),
+                        lessonBestScores = emptyMap(),
+                        dailyActivities = emptyList(),
+                        srsCards = emptyList(),
+                        unlockedAchievements = emptyList(),
+                        installedPackIds = emptyList(),
+                        preferences = UserPreferences(),
+                    ),
                 ),
             )
         }
@@ -1032,6 +1042,13 @@ class ProfileReviewPracticeTest {
 }
 
 /** A dependency that the tested screen must not use: every call to it fails the test. */
+private object NoReminders : StudyReminderScheduler {
+    override fun sync(preferences: UserPreferences) = Unit
+    override fun syncOnStartup(preferences: UserPreferences) = Unit
+    override fun scheduleNextAfterRun(preferences: UserPreferences) = Unit
+    override fun cancel() = Unit
+}
+
 private inline fun <reified T : Any> unused(): T = Proxy.newProxyInstance(
     T::class.java.classLoader,
     arrayOf<Class<*>>(T::class.java),

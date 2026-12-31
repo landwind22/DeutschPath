@@ -224,7 +224,7 @@ class DeutschPathFuzzAndPerfTest {
                 storiesCompleted = 999_999,
                 heartsRemaining = -10,
             )
-            val restored = backupRepo.importBackupJson(prodJson.encodeToString(extreme)).getOrThrow()
+            val restored = backupRepo.importBackupJson(prodJson.encodeToString(extreme)).getOrThrow().backup
             assertEquals(listOf("u1_l1"), restored.completedLessonIds)
             assertEquals(listOf("story_u1"), restored.completedStoryIds)
             assertEquals(100, restored.lessonBestScores["u1_l1"])
@@ -243,7 +243,7 @@ class DeutschPathFuzzAndPerfTest {
             assertEquals(0, card.lapses)
 
             val optionalBackup = extreme.copy(installedPackIds = listOf("pack_a1_core", "pack_a2_bridge", "../evil"))
-            val restoredOptional = backupRepo.importBackupJson(prodJson.encodeToString(optionalBackup)).getOrThrow()
+            val restoredOptional = backupRepo.importBackupJson(prodJson.encodeToString(optionalBackup)).getOrThrow().backup
             assertEquals(listOf("pack_a1_core", "pack_a2_bridge"), restoredOptional.installedPackIds)
             assertEquals(listOf("pack_a2_bridge"), deps.installedPackRequests)
 

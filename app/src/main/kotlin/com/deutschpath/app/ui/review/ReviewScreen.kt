@@ -98,10 +98,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class ReviewUiState(
     val isLoading: Boolean = false,
@@ -152,7 +153,7 @@ class ReviewViewModel @Inject constructor(
     private val preferencesRepository: UserPreferencesRepository,
     private val getReviewAdvice: GetReviewAdviceUseCase,
     private val ttsEngine: SpeechSynthesizerEngine,
-    private val savedState: SavedStateHandle = SavedStateHandle(),
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
     private val queryFlow = MutableStateFlow("")
@@ -163,7 +164,9 @@ class ReviewViewModel @Inject constructor(
     private val sessionFlow = MutableStateFlow(restoredSession())
     private val saveErrorFlow = MutableStateFlow<String?>(null)
     private val scheduler = Sm2Scheduler()
-    private var ratingInFlight = false
+    private val ratingMutex = Mutex()
+    private val cardsBeingRated = mutableSetOf<String>()
+    private val soundUsedFlow = MutableStateFlow(false)
 
     private val dueCardsFlow = todayFlow.flatMapLatest { day -> getDueReviewCards(day) }
     private val dictionaryFlow = combine(
@@ -181,7 +184,8 @@ class ReviewViewModel @Inject constructor(
             genderFlow,
             sessionFlow,
             saveErrorFlow,
-            ttsEngine.state.map { (it as? TtsState.Error)?.message },
+            // The voice is shared, so an error from another screen must not greet the learner here.
+            combine(ttsEngine.state, soundUsedFlow) { tts, used -> (tts as? TtsState.Error)?.message.takeIf { used } },
             ::ReviewExtras,
         ),
         preferencesRepository.observePreferences(),
@@ -235,25 +239,29 @@ class ReviewViewModel @Inject constructor(
     fun previewIntervals(card: SrsCard): Map<ReviewRating, Int> =
         scheduler.previewIntervals(card, todayFlow.value).intervalByRating
 
+    /** The next card can be rated while this one is being saved. A second tap on the same card does nothing. */
     fun rateCard(card: SrsCard, rating: ReviewRating) {
-        if (ratingInFlight) return
-        ratingInFlight = true
+        if (!cardsBeingRated.add(card.id)) return
         viewModelScope.launch {
-            refreshDate()
-            val before = sessionFlow.value
-            try {
-                setSession(before.rated(card.id, rating))
-                submitSrsReview(card, rating, todayFlow.value)
-                saveErrorFlow.value = null
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                Log.e("DeutschPath", "Saving a review failed", e)
-                setSession(before)
-                saveErrorFlow.value = "This rating was not saved. $STORAGE_HINT"
-            } finally {
-                ratingInFlight = false
-            }
+            ratingMutex.withLock { saveRating(card, rating) }
+        }
+    }
+
+    private suspend fun saveRating(card: SrsCard, rating: ReviewRating) {
+        refreshDate()
+        val before = sessionFlow.value
+        try {
+            setSession(before.rated(card.id, rating))
+            submitSrsReview(card, rating, todayFlow.value)
+            saveErrorFlow.value = null
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            Log.e("DeutschPath", "Saving a review failed", e)
+            setSession(before)
+            saveErrorFlow.value = "This rating was not saved. $STORAGE_HINT"
+        } finally {
+            cardsBeingRated -= card.id
         }
     }
 
@@ -273,6 +281,7 @@ class ReviewViewModel @Inject constructor(
     }
 
     fun speak(text: String) {
+        soundUsedFlow.value = true
         viewModelScope.launch {
             ttsEngine.speak(text, preferencesRepository.currentOrDefault().defaultTtsSpeed)
         }

@@ -1,26 +1,41 @@
 package com.deutschpath.app
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.WindowInsets
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.core.graphics.Insets
@@ -30,14 +45,20 @@ import com.deutschpath.app.ui.lesson.LessonFeedback
 import com.deutschpath.app.ui.lesson.LessonPlayerScreen
 import com.deutschpath.app.ui.lesson.LessonPlayerUiState
 import com.deutschpath.app.ui.lesson.LessonSummary
+import com.deutschpath.core.domain.call.ExplainMyAnswerUseCase
 import com.deutschpath.core.domain.lesson.LessonSession
 import com.deutschpath.core.domain.lesson.StepOutcome
 import com.deutschpath.core.model.AnswerExplanation
+import com.deutschpath.core.model.CefrEstimate
 import com.deutschpath.core.model.Exercise
 import com.deutschpath.core.model.Lesson
 import com.deutschpath.core.model.LessonType
+import com.deutschpath.core.model.PronunciationResult
+import com.deutschpath.core.model.SpokenWordTimestamp
 import com.deutschpath.core.model.SttState
 import com.deutschpath.core.model.WordPair
+import com.deutschpath.core.ui.components.CefrReadinessCard
+import com.deutschpath.core.ui.components.PronunciationFeedbackCard
 import com.deutschpath.core.ui.theme.DeutschPathTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -56,8 +77,15 @@ class LessonPlayerScreenTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private var state by mutableStateOf(LessonPlayerUiState())
+    private var fontScale by mutableStateOf(1f)
     private val submitted = mutableListOf<LessonAnswer>()
     private val events = mutableListOf<String>()
+    private val felt = mutableListOf<HapticFeedbackType>()
+    private val haptics = object : HapticFeedback {
+        override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+            felt += hapticFeedbackType
+        }
+    }
 
     private val coffee = Exercise.MultipleChoice("e1", "l1", "Choose coffee", "Use einen", options = listOf("einen Kaffee", "ein Kaffee"), correctIndex = 0)
     private val missed = LessonFeedback(
@@ -68,13 +96,20 @@ class LessonPlayerScreenTest {
         note = "Kaffee is masculine, so ein becomes einen in the accusative.",
     )
 
+    private val onSheet = hasAnyAncestor(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle))
+    private val isChoice = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton)
+
     private fun lessonOf(vararg exercises: Exercise) =
         Lesson("l1", "unit_1", "Greetings", LessonType.VOCABULARY, 1, exercises = exercises.toList())
 
     private fun show(initial: LessonPlayerUiState, fontScale: Float = 1f) {
         state = initial
+        this.fontScale = fontScale
         composeRule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, this.fontScale),
+                LocalHapticFeedback provides haptics,
+            ) {
                 DeutschPathTheme {
                     LessonPlayerScreen(
                         state = state,
@@ -88,6 +123,7 @@ class LessonPlayerScreenTest {
                         onRefillHearts = { events += "refill" },
                         onDisableHearts = { events += "noHearts" },
                         onExplainAnswer = { events += "explain" },
+                        onPairChecked = { events += if (it) "pair" else "mixUp" },
                     )
                 }
             }
@@ -155,6 +191,34 @@ class LessonPlayerScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun `a phone on its side can still read the whole verdict`() {
+        show(playing(coffee, missed))
+        for (scale in listOf(1f, 2f)) {
+            fontScale = scale
+            listOf(missed.title, missed.solutionLabel, missed.solution!!, missed.note, "Explain My Answer", "Continue").forEach { words ->
+                val node = composeRule.onNode(hasText(words) and onSheet, useUnmergedTree = true)
+                    .performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+                assertEquals("\"$words\" at text size $scale is cut off", node.size.height.toFloat(), node.boundsInRoot.height, 1f)
+            }
+        }
+    }
+
+    @Test
+    fun `after the check the learner's own pick is the selected one, right or wrong`() {
+        show(playing(coffee))
+        mapOf("einen Kaffee" to StepOutcome.CORRECT, "ein Kaffee" to StepOutcome.INCORRECT).forEach { (pick, outcome) ->
+            state = playing(coffee)
+            composeRule.onNodeWithText(pick).performClick()
+            state = playing(coffee, LessonFeedback(outcome, "Verdict"))
+            composeRule.onAllNodes(isChoice and isSelected()).assertCountEquals(1)
+            composeRule.onNode(isChoice and hasText(pick)).assertIsSelected()
+            val spoken = composeRule.onNode(isChoice and hasText(pick)).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+            assertTrue(spoken, spoken.startsWith("Your answer"))
+        }
+    }
+
+    @Test
     fun `leaving asks first once there is progress to lose`() {
         show(playing(coffee, missed))
         composeRule.onNodeWithContentDescription("Exit lesson").performClick()
@@ -186,6 +250,45 @@ class LessonPlayerScreenTest {
         composeRule.onNodeWithText("Thank you").performClick()
         composeRule.onNodeWithText("Danke").performClick()
         assertEquals(listOf<LessonAnswer>(LessonAnswer.Pairs(mistakes = 1)), submitted)
+    }
+
+    @Test
+    fun `matching has no Check button and answers every pair, and the verdict answers the last one`() {
+        val match = Exercise.WordMatch("wm", "l1", "Match pairs", "", pairs = listOf(WordPair("Hallo", "Hello"), WordPair("Danke", "Thank you")))
+        show(playing(match))
+        composeRule.onNodeWithText("Check").assertDoesNotExist()
+        listOf("Hallo", "Thank you", "Hallo", "Hello").forEach { composeRule.onNodeWithText(it).performClick() }
+        assertEquals(listOf("mixUp", "pair"), events)
+        assertEquals(listOf(HapticFeedbackType.Reject, HapticFeedbackType.Confirm), felt)
+
+        listOf("Danke", "Thank you").forEach { composeRule.onNodeWithText(it).performClick() }
+        assertEquals(1, submitted.size)
+        assertEquals("the last pair is left to the verdict", 2, events.size)
+        assertEquals(2, felt.size)
+    }
+
+    @Test
+    fun `pairs are not felt when the learner turned haptics off`() {
+        val match = Exercise.WordMatch("wm", "l1", "Match pairs", "", pairs = listOf(WordPair("Hallo", "Hello"), WordPair("Danke", "Thank you")))
+        show(playing(match).copy(hapticsEnabled = false))
+        listOf("Hallo", "Thank you", "Hallo", "Hello").forEach { composeRule.onNodeWithText(it).performClick() }
+        assertEquals(listOf("mixUp", "pair"), events)
+        assertTrue(felt.isEmpty())
+    }
+
+    @Test
+    fun `the options of a question are one group of choices`() {
+        val blank = Exercise.FillInTheBlank(
+            "f", "l1", "Complete", "", sentenceTemplate = "Ich ___ Tee.", blankAnswer = "möchte",
+            wordHints = listOf("möchte", "möchten"), translation = "I would like tea.",
+        )
+        val listening = Exercise.ListeningComprehension("h", "l1", "Listen", "", audioGerman = "Hallo", englishQuestion = "What?", options = listOf("Hello", "Bye"), correctIndex = 0)
+        val group = SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup)
+        show(playing(coffee))
+        listOf(coffee, listening, blank).forEach {
+            state = playing(it)
+            composeRule.onAllNodes(isChoice and hasAnyAncestor(group)).assertCountEquals(2)
+        }
     }
 
     @Test
@@ -232,6 +335,56 @@ class LessonPlayerScreenTest {
         assertEquals(before, composeRule.onNodeWithText("ein Kaffee").fetchSemanticsNode().boundsInRoot)
     }
 
+    /** The mark for right or wrong stands beside the text, so an option that nearly fills its line shows whether it takes room. */
+    @Test
+    fun `an option that fills its line stays where it is when the verdict shows`() {
+        val text = "Ich möchte heute gern einen großen Kaffee mit etwas Milch, bitte."
+        show(playing(coffee))
+        fun options() = composeRule.onAllNodes(isChoice).fetchSemanticsNodes().map { it.positionInRoot to it.size }
+        for (scale in listOf(1f, 2f)) {
+            fontScale = scale
+            for (length in 12..text.length step 2) {
+                val long = coffee.copy(options = listOf(text.take(length), "ein Kaffee"))
+                state = playing(long)
+                val before = options()
+                state = playing(long, LessonFeedback(StepOutcome.INCORRECT, "Not quite"))
+                assertEquals("text size $scale, \"${text.take(length)}\"", before, options())
+            }
+        }
+    }
+
+    @Test
+    fun `the progress bar rests while nothing changes and glides to a new value`() {
+        val lesson = lessonOf(coffee, coffee.copy(id = "e2"), coffee.copy(id = "e3"))
+        val halfway = LessonSession(3).record(StepOutcome.CORRECT).advance()
+        composeRule.mainClock.autoAdvance = false
+        show(LessonPlayerUiState(isLoading = false, lesson = lesson, session = halfway))
+        composeRule.mainClock.advanceTimeBy(5_000)
+        val atRest = screenshot()
+        composeRule.mainClock.advanceTimeBy(370)
+        assertTrue("nothing changed, so nothing moves", atRest.sameAs(screenshot()))
+
+        fun shown() = composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+            .fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+        assertEquals(1 / 3f, shown(), 0.01f)
+        state = state.copy(session = halfway.record(StepOutcome.CORRECT))
+        val glide = List(60) {
+            composeRule.mainClock.advanceTimeByFrame()
+            shown()
+        }
+        assertTrue("it does not jump: $glide", glide.count { it > 0.35f && it < 0.65f } > 2)
+        composeRule.mainClock.advanceTimeBy(5_000)
+        assertEquals(2 / 3f, shown(), 0.01f)
+    }
+
+    private fun screenshot(): Bitmap {
+        composeRule.waitForIdle()
+        return composeRule.runOnUiThread {
+            val view = composeRule.activity.window.decorView
+            Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+        }
+    }
+
     @Test
     @Config(qualifiers = "w914dp-h380dp-land")
     fun `Check stays on the screen of a phone held sideways`() {
@@ -257,12 +410,97 @@ class LessonPlayerScreenTest {
     fun `the microphone button scores while listening and a listening task can be skipped`() {
         val drill = Exercise.SpeakingDrill("s", "l1", "Say it", "", targetGerman = "Hallo", englishMeaning = "Hello", ipaHint = "", phoneticFocus = "")
         show(playing(drill).copy(sttState = SttState.Listening()))
-        composeRule.onNodeWithContentDescription("Stop recording").performClick()
+        composeRule.onNodeWithText("Stop & score").performClick()
         assertEquals(listOf("finish"), events)
 
         state = playing(Exercise.ListeningComprehension("h", "l1", "Listen", "", audioGerman = "Hallo", englishQuestion = "What?", options = listOf("Hello", "Bye"), correctIndex = 0))
         composeRule.onNodeWithText("Can't listen now — skip").performClick()
         assertEquals("skip", events.last())
+    }
+
+    @Test
+    fun `a stopped take shows that it is being scored and can still be skipped`() {
+        val drill = Exercise.SpeakingDrill("s", "l1", "Say it", "", targetGerman = "Hallo", englishMeaning = "Hello", ipaHint = "", phoneticFocus = "")
+        show(playing(drill).copy(sttState = SttState.Listening(), isScoring = true))
+        composeRule.onNodeWithText("Scoring…").assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithText("Listening", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Recording audio level meter active").assertDoesNotExist()
+        composeRule.onNodeWithText("Can't speak now — skip").performClick()
+        assertEquals(listOf("skip"), events)
+    }
+
+    @Test
+    fun `voice control finds the speaking button by the words on it`() {
+        val drill = Exercise.SpeakingDrill("s", "l1", "Say it", "", targetGerman = "Hallo", englishMeaning = "Hello", ipaHint = "", phoneticFocus = "")
+        val tried = PronunciationResult("Hallo", "Ha", 20, emptyList(), emptyList())
+        val ready = playing(drill)
+        show(ready)
+        mapOf(
+            "Tap mic to speak" to ready,
+            "Stop & score" to ready.copy(sttState = SttState.Listening()),
+            "Scoring…" to ready.copy(sttState = SttState.Listening(), isScoring = true),
+            "Try again" to ready.copy(lastPronunciation = tried),
+        ).forEach { (words, shown) ->
+            state = shown
+            val button = composeRule.onNode(hasText(words) and hasClickAction()).fetchSemanticsNode()
+            val spoken = button.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString() ?: words
+            assertTrue("\"$words\" is spoken as \"$spoken\"", spoken.startsWith(words))
+        }
+    }
+
+    /** What the sheet shows for a wrong answer after a tap on Explain My Answer. */
+    private fun explained(exercise: Exercise, pick: String, solution: String?, note: String = exercise.grammarHint) = playing(
+        exercise,
+        LessonFeedback(StepOutcome.INCORRECT, "Not quite", "Correct answer:", solution, note, pick),
+    ).copy(answerExplanation = ExplainMyAnswerUseCase()(exercise, pick, isCorrect = false))
+
+    private fun timesOnSheet(text: String) = composeRule
+        .onAllNodes(hasText(text, substring = true) and onSheet)
+        .fetchSemanticsNodes().size
+
+    @Test
+    fun `an open explanation says each thing once`() {
+        val choice = coffee.copy(grammarHint = "It is masculine.", germanAudioText = "einen Kaffee")
+        val clip = Exercise.ListeningComprehension("h", "l1", "Listen", "Catch the greeting.", audioGerman = "Guten Tag!", englishQuestion = "What?", options = listOf("Good day", "Bye"), correctIndex = 0)
+        val blank = Exercise.FillInTheBlank("f", "l1", "Complete", "Plural verb.", sentenceTemplate = "Wir ___ heute arbeiten.", blankAnswer = "müssen", translation = "We must work today.")
+        val build = Exercise.SentenceBuild("b", "l1", "Build", "The verb is second.", englishPrompt = "I drink tea.", targetGermanTokens = listOf("Ich", "trinke", "Tee."), distractorTokens = emptyList())
+        val match = Exercise.WordMatch("wm", "l1", "Match pairs", "Greetings.", pairs = listOf(WordPair("Hallo", "Hello"), WordPair("Danke", "Thank you")))
+        val drill = Exercise.SpeakingDrill("s", "l1", "Say it", "Soft ch.", targetGerman = "Ich bin hier.", englishMeaning = "I am here.", ipaHint = "[ɪç]", phoneticFocus = "Ich-Laut")
+
+        show(explained(choice, "ein Kaffee", "einen Kaffee"))
+        listOf("It is masculine.", "einen Kaffee").forEach { assertEquals(it, 1, timesOnSheet(it)) }
+        state = explained(clip, "Bye", "Good day")
+        listOf("Catch the greeting.", "Guten Tag!", "Good day").forEach { assertEquals(it, 1, timesOnSheet(it)) }
+        state = explained(blank, "muss", "müssen")
+        listOf("Plural verb.", "Wir müssen heute arbeiten.").forEach { assertEquals(it, 1, timesOnSheet(it)) }
+        assertEquals("the answer, and the sentence around it", 2, timesOnSheet("müssen"))
+        state = explained(build, "Ich Tee trinke.", "Ich trinke Tee.")
+        listOf("The verb is second.", "Ich trinke Tee.").forEach { assertEquals(it, 1, timesOnSheet(it)) }
+        state = explained(match, "", null, note = "These pairs come back once more at the end. Greetings.")
+        listOf("Greetings.", "These pairs come back once more at the end.").forEach { assertEquals(it, 1, timesOnSheet(it)) }
+        state = explained(drill, "Zeitung", "Ich bin hier.", note = "Open your mouth for 'i'.")
+        listOf("Soft ch.", "Ich bin hier.", "Open your mouth for 'i'.").forEach { assertEquals(it, 1, timesOnSheet(it)) }
+    }
+
+    @Test
+    fun `a reason that the explanation leaves out stays on the sheet`() {
+        show(explained(coffee, "ein Kaffee", "einen Kaffee").let { it.copy(answerExplanation = it.answerExplanation!!.copy(whyRuleApplies = "Written by the model.")) })
+        assertEquals(1, timesOnSheet("Use einen"))
+        assertEquals(1, timesOnSheet("Written by the model."))
+    }
+
+    @Test
+    fun `one timed word and one mastered word are not plural`() {
+        composeRule.setContent {
+            DeutschPathTheme {
+                Column {
+                    PronunciationFeedbackCard(PronunciationResult("Hallo", "Hallo", 90, emptyList(), emptyList(), listOf(SpokenWordTimestamp("Hallo", 0.0, 0.5))))
+                    CefrReadinessCard(CefrEstimate("Beginner", "A1.1", 0.1f, completedUnits = 1, totalUnits = 24, masteredWords = 1, nextMilestone = "A1.2"))
+                }
+            }
+        }
+        composeRule.onNodeWithText("1 timed word · 0.5s").assertExists()
+        composeRule.onNodeWithText("1/24 units · 1 mastered word").assertExists()
     }
 
     @Test

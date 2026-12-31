@@ -121,6 +121,7 @@ import com.deutschpath.core.model.Achievement
 import com.deutschpath.core.model.AiEnginePreference
 import com.deutschpath.core.model.AiModelKind
 import com.deutschpath.core.model.AiModelSpec
+import com.deutschpath.core.model.BackupImport
 import com.deutschpath.core.model.BackupPreview
 import com.deutschpath.core.model.CefrEstimate
 import com.deutschpath.core.model.ContentPack
@@ -161,7 +162,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -559,7 +559,7 @@ class ProfileViewModel @Inject constructor(
             withContext(Dispatchers.IO) {
                 preferencesRepository.update(transform)
                 studyReminderScheduler.syncLatest {
-                    preferencesRepository.observePreferences().first()
+                    preferencesRepository.savedPreferences()
                 }
             }
         }
@@ -730,18 +730,20 @@ class ProfileViewModel @Inject constructor(
         pendingImportFlow.value = null
     }
 
+    private fun BackupImport.summary(): String = buildString {
+        append("Restored backup (${count(backup.completedLessonIds.size, "lesson")}, ")
+        append("${count(backup.srsCards.size, "review card")}).")
+        if (!settingsRestored) append(" Your settings were not restored.")
+        if (!packsInstalled) append(" Some content packs were not installed. Install them here in Profile.")
+    }
+
     fun confirmImport() {
         val pending = pendingImportFlow.value ?: return
         pendingImportFlow.value = null
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { importBackup(pending.json) }
-                    .onSuccess {
-                        setLocalStatus(
-                            "Restored backup (${count(it.completedLessonIds.size, "lesson")}, " +
-                                "${count(it.srsCards.size, "review card")}).",
-                        )
-                    }
+                    .onSuccess { setLocalStatus(it.summary()) }
                     .onFailure { reportFailure("The backup was not restored. $STORAGE_HINT", it) }
             } catch (ce: CancellationException) {
                 throw ce
@@ -1715,7 +1717,7 @@ private fun LazyListScope.profileSettingsAndBackupItems(
 
                 ToggleRow(
                     label = "Daily Offline Reminder",
-                    checked = state.preferences.dailyReminderEnabled && notificationsEnabled,
+                    checked = state.preferences.dailyReminderEnabled,
                     onCheckedChange = onToggleDailyReminder,
                 )
                 Text(

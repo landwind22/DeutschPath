@@ -28,7 +28,6 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.time.ZonedDateTime
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.first
 
 @HiltWorker
 class StudyReminderWorker @AssistedInject constructor(
@@ -40,7 +39,7 @@ class StudyReminderWorker @AssistedInject constructor(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = try {
-        val preferences = preferencesRepository.observePreferences().first()
+        val preferences = preferencesRepository.savedPreferences()
         val now = ZonedDateTime.now()
         val today = now.toLocalDate().toEpochDay()
         val activities = progressDao.getDailyActivitiesOnce()

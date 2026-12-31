@@ -11,11 +11,11 @@ import com.deutschpath.core.domain.repository.SrsRepository
 import com.deutschpath.core.domain.speech.GermanPronunciationScorer
 import com.deutschpath.core.domain.srs.Sm2Scheduler
 import com.deutschpath.core.model.AchievementId
+import com.deutschpath.core.model.BackupImport
 import com.deutschpath.core.model.BackupPreview
 import com.deutschpath.core.model.CefrEstimate
 import com.deutschpath.core.model.DailyActivity
 import com.deutschpath.core.model.DailyQuest
-import com.deutschpath.core.model.DeutschPathBackup
 import com.deutschpath.core.model.Exercise
 import com.deutschpath.core.model.GermanText
 import com.deutschpath.core.model.Lesson
@@ -315,7 +315,7 @@ class ImportBackupUseCase(
 ) {
     suspend fun preview(rawJson: String): Result<BackupPreview> = backupRepository.previewBackupJson(rawJson)
 
-    suspend operator fun invoke(rawJson: String): Result<DeutschPathBackup> =
+    suspend operator fun invoke(rawJson: String): Result<BackupImport> =
         backupRepository.importBackupJson(rawJson)
 }
 
