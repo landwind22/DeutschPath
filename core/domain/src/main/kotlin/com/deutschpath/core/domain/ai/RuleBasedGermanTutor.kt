@@ -505,7 +505,8 @@ class RuleBasedGermanTutor {
             // Without a subject in front, "hat der Zug" and "kauft der Mann" may name the subject itself.
             val subjectBefore = words.getOrNull(idx - 1)?.takeIf { verb.joined }?.lower in setOf("ich", "du", "er", "sie", "wir") &&
                 words.getOrNull(idx - 2)?.lower !in prepositions
-            if (!subjectBefore && (verb.lower !in consumptionVerbs || noun.lower in personNouns)) continue
+            // Only "ihr" takes "habt", so what follows is never the subject. "Ihr hat der Mann geholfen" is a dative.
+            if (!subjectBefore && verb.lower != "habt" && (verb.lower !in consumptionVerbs || noun.lower in personNouns)) continue
             issues += GrammarIssue(
                 span = "${verb.text} ${article.text} ${noun.text}",
                 rule = "Accusative case (masculine)",
