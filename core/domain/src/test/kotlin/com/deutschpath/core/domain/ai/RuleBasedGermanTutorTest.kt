@@ -260,6 +260,7 @@ class RuleBasedGermanTutorTest {
             "Heute ihr sind müde." to "Heute seid ihr müde.",
             "Ich gehe mit die schule." to "Ich gehe mit der Schule.",
             "Das ist eine park." to "Das ist ein Park.",
+            "Ihr habt ein Bruder." to "Ihr habt einen Bruder.",
             "Ich gehe durch der Park, um Deutsch zu lernen." to "Ich gehe durch den Park, um Deutsch zu lernen.",
         )
         corrections.forEach { (mistake, corrected) -> assertEquals(corrected, tutor.correctSentence(mistake).corrected) }
@@ -279,6 +280,8 @@ class RuleBasedGermanTutorTest {
             "Er geht, ohne der Frau zu helfen.",
             "Ein Freund von ihr ist nett.",
             "Ihr ist kalt.",
+            "Ihr hat der Mann geholfen.",
+            "Ihr habt einen Bruder.",
             "Bis morgen!",
             "Ich reise gern.",
             "Das ist die Frau, mit der morgen alles beginnt.",
