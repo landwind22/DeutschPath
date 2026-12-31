@@ -417,7 +417,8 @@ class PracticeAndLabsTest {
     @Test
     fun `the slow button names the speed that the next tap brings back`() {
         val prefs = FakePrefs(UserPreferences(defaultTtsSpeed = TtsSpeed.FAST))
-        show { AlphabetLabRoute(onBack = {}, viewModel = AlphabetLabViewModel(tts, srs, progress, prefs)) }
+        val viewModel = AlphabetLabViewModel(tts, srs, progress, prefs)
+        show { AlphabetLabRoute(onBack = {}, viewModel = viewModel) }
 
         waitFor(hasContentDescription("Fast speed active, switch to slow"))
         composeRule.onNodeWithContentDescription("Fast speed active, switch to slow").performClick()
