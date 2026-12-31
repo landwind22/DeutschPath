@@ -97,6 +97,20 @@ class LocalModelManagerTest {
         root.walkTopDown().filter { it.isFile && it.name.endsWith(".tmp") }.toList()
 
     @Test
+    fun `an import killed halfway gives its space back on the next start`() = runTest {
+        val tempRoot = Files.createTempDirectory("dp-model-mgr-sweep").toFile()
+        try {
+            val staleDir = File(tempRoot, "llm").apply { mkdirs() }
+            File(staleDir, "gemma4_e2b_q4.litertlm.stale123.tmp").writeText("orphan")
+            createEngine(tempRoot)
+            testScheduler.runCurrent()
+            assertTrue(listTempFiles(tempRoot).isEmpty())
+        } finally {
+            tempRoot.deleteRecursively()
+        }
+    }
+
+    @Test
     fun `importLocalModel copies file atomically writes sidecar sweeps stale tmp and updates modelCatalog`() = runTest {
         val tempRoot = Files.createTempDirectory("dp-model-mgr-happy").toFile()
         try {

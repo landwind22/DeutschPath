@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -359,6 +360,7 @@ class TinyAsrEngineTest {
                         reads++
                         return 0
                     }
+                    override fun readBuffered(buffer: ShortArray): Int = 0
                     override fun close() = Unit
                 }
             }
@@ -524,6 +526,7 @@ class TinyAsrEngineTest {
                         allowReadExit.await(5, TimeUnit.SECONDS)
                         return -1
                     }
+                    override fun readBuffered(buffer: ShortArray): Int = 0
                     override fun close() = Unit
                 }
             }
@@ -551,6 +554,110 @@ class TinyAsrEngineTest {
             assertEquals(1, threadNames.toSet().size)
             assertFalse(adapter.isAvailable())
             assertFalse(adapter.startListening {})
+        }
+    }
+
+    @Test
+    fun `adapter ends the take after sustained silence when the model commits without an eou event`() = runTest {
+        withTempModelRoot { root ->
+            val runtime = object : TinyAsrNativeRuntime by FakeNativeRuntime() {
+                var pushes = 0
+                override fun pushAudio(sessionPtr: Long, pcmFloat32: FloatArray, sampleCount: Int): String? {
+                    pushes++
+                    return if (pushes == 1) "[{\"type\":\"commit\",\"words\":[{\"text\":\"Tisch\",\"start\":0.1,\"end\":0.4}]}]" else "[]"
+                }
+                override fun finishSession(sessionPtr: Long): String = "[]"
+            }
+            val capture = FakeAudioCapture(List(200) { ShortArray(1600) { 10 } })
+            val adapter = TinyAsrSttAdapter(
+                modelStore = TinyAsrModelStore(root),
+                runtime = runtime,
+                audioCapture = capture,
+                shadowRecorder = FakeShadowRecorder(),
+                nativeDispatcher = StandardTestDispatcher(testScheduler),
+            )
+            val states = mutableListOf<SttState>()
+            assertTrue(adapter.startListening { states += it })
+            assertEquals("Tisch", states.filterIsInstance<SttState.Result>().single().transcript)
+            assertEquals("3.2 s of 0.1 s frames after the word", 33, runtime.pushes)
+        }
+    }
+
+    @Test
+    fun `finishListening stops capture and still returns what was heard`() = runTest {
+        withTempModelRoot { root ->
+            lateinit var adapter: TinyAsrSttAdapter
+            val runtime = object : TinyAsrNativeRuntime by FakeNativeRuntime() {
+                var pushes = 0
+                override fun pushAudio(sessionPtr: Long, pcmFloat32: FloatArray, sampleCount: Int): String? {
+                    pushes++
+                    if (pushes == 2) runBlocking { adapter.finishListening() }
+                    return "[{\"type\":\"partial\",\"text\":\"Guten\"}]"
+                }
+            }
+            adapter = TinyAsrSttAdapter(
+                modelStore = TinyAsrModelStore(root),
+                runtime = runtime,
+                audioCapture = FakeAudioCapture(List(50) { ShortArray(1600) { 10 } }),
+                shadowRecorder = FakeShadowRecorder(),
+                nativeDispatcher = StandardTestDispatcher(testScheduler),
+            )
+            val states = mutableListOf<SttState>()
+            assertTrue(adapter.startListening { states += it })
+            assertEquals(2, runtime.pushes)
+            assertEquals("Tag", states.filterIsInstance<SttState.Result>().single().transcript)
+        }
+    }
+
+    @Test
+    fun `speech recorded while the model was loading still counts when the learner is already done`() = runTest {
+        withTempModelRoot { root ->
+            lateinit var adapter: TinyAsrSttAdapter
+            val runtime = object : TinyAsrNativeRuntime by FakeNativeRuntime() {
+                var pushes = 0
+                override fun loadModels(asrBytes: ByteArray, vadBytes: ByteArray): Long {
+                    runBlocking { adapter.finishListening() }
+                    return 1L
+                }
+                override fun pushAudio(sessionPtr: Long, pcmFloat32: FloatArray, sampleCount: Int): String? {
+                    pushes++
+                    return "[{\"type\":\"partial\",\"text\":\"Tisch\"}]"
+                }
+                override fun finishSession(sessionPtr: Long): String =
+                    if (pushes == 0) "[]" else "[{\"type\":\"commit\",\"words\":[{\"text\":\"Tisch\",\"start\":0.1,\"end\":0.4}]}]"
+            }
+            val recorder = FakeShadowRecorder()
+            adapter = TinyAsrSttAdapter(
+                modelStore = TinyAsrModelStore(root),
+                runtime = runtime,
+                audioCapture = FakeAudioCapture(frames = emptyList(), buffered = List(3) { ShortArray(1600) { 10 } }),
+                shadowRecorder = recorder,
+                nativeDispatcher = StandardTestDispatcher(testScheduler),
+            )
+            val states = mutableListOf<SttState>()
+            assertTrue(adapter.startListening { states += it })
+            assertEquals("Tisch", states.filterIsInstance<SttState.Result>().single().transcript)
+            assertEquals(3 * 1600 * 2, recorder.ingestedBytes?.size)
+        }
+    }
+
+    @Test
+    fun `adapter frees the model after two idle minutes but not before`() = runTest {
+        withTempModelRoot { root ->
+            val runtime = FakeNativeRuntime()
+            val adapter = TinyAsrSttAdapter(
+                modelStore = TinyAsrModelStore(root),
+                runtime = runtime,
+                audioCapture = FakeAudioCapture(List(2) { ShortArray(1600) { 10 } }),
+                shadowRecorder = FakeShadowRecorder(),
+                nativeDispatcher = StandardTestDispatcher(testScheduler),
+            )
+            assertTrue(adapter.startListening {})
+            adapter.stopListening()
+            advanceTimeBy(119_000L)
+            assertEquals(0, runtime.freeModelsCalls)
+            advanceTimeBy(2_000L)
+            assertEquals(1, runtime.freeModelsCalls)
         }
     }
 
@@ -628,11 +735,15 @@ class TinyAsrEngineTest {
 
     private class FakeAudioCapture(
         private val frames: List<ShortArray>,
+        private val buffered: List<ShortArray> = emptyList(),
     ) : TinyAsrAudioCapture {
         var closed = false
         override fun openSession(): TinyAsrAudioSession {
             var index = 0
+            val waiting = buffered.toMutableList()
             return object : TinyAsrAudioSession {
+                override fun readBuffered(buffer: ShortArray): Int =
+                    waiting.removeFirstOrNull()?.also { it.copyInto(buffer) }?.size ?: 0
                 override fun read(buffer: ShortArray): Int {
                     if (index >= frames.size) return -1
                     val src = frames[index++]

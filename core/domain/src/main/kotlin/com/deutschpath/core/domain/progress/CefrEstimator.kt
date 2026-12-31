@@ -63,7 +63,7 @@ class CefrEstimator {
                 completedUnits >= 24 -> Triple(
                     "C1",
                     "Master · Entering C1",
-                    "Review SRS vocabulary to reach 220 mastered words for full C1 fluency.",
+                    "Review vocabulary to reach 220 mastered words for full C1 fluency.",
                 )
                 completedUnits >= 21 -> Triple(
                     "C1",

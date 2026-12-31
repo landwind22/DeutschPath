@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
 import android.os.Build
+import androidx.annotation.RequiresApi
 import com.deutschpath.core.model.AiBackendType
 import com.deutschpath.core.model.AiModelKind
 import com.deutschpath.core.model.AiModelSpec
@@ -47,12 +48,10 @@ class AndroidDeviceMemoryProbe(
         activityManager.getMemoryInfo(info)
         val oomDetected = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             try {
+                val oldestRelevant = System.currentTimeMillis() - OOM_MEMORY_MS
                 activityManager
                     .getHistoricalProcessExitReasons(appContext.packageName, 0, 5)
-                    .any { exit ->
-                        exit.reason == ApplicationExitInfo.REASON_LOW_MEMORY ||
-                            exit.reason == ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE
-                    }
+                    .any { exit -> exit.timestamp >= oldestRelevant && exit.isMemoryKillInUse() }
             } catch (_: Exception) {
                 false
             }
@@ -65,6 +64,20 @@ class AndroidDeviceMemoryProbe(
             isLowRamDevice = activityManager.isLowRamDevice,
             previousOomDetected = oomDetected,
         )
+    }
+
+    /** Android reclaims idle background apps all the time, so only a kill while in use says the budget was too big. */
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun ApplicationExitInfo.isMemoryKillInUse(): Boolean {
+        val overAppLimit = description?.contains("MemoryLimiter") == true
+        val memoryKill = reason == ApplicationExitInfo.REASON_LOW_MEMORY ||
+            reason == ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE
+        return overAppLimit ||
+            (memoryKill && importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE)
+    }
+
+    private companion object {
+        const val OOM_MEMORY_MS = 7L * 24 * 60 * 60 * 1_000
     }
 }
 

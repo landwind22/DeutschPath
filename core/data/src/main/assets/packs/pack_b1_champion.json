@@ -1,6 +1,6 @@
 {
   "packId": "pack_b1_champion",
-  "version": 1,
+  "version": 2,
   "title": "Section 5: Champion B1 (Units 16–18)",
   "description": "Media & society, narrative Präteritum & Genitive, Konjunktiv II, passive voice & relative clauses.",
   "cefrLevel": "B1",
@@ -434,7 +434,9 @@
         "dem"
       ],
       "acceptedSentences": [
-        "Wir diskutieren den Bericht zusammen"
+        "Wir diskutieren den Bericht zusammen",
+        "Wir diskutieren zusammen den Bericht",
+        "Zusammen diskutieren wir den Bericht"
       ]
     },
     {
@@ -630,7 +632,8 @@
         "regnet"
       ],
       "acceptedSentences": [
-        "Als ich ankam regnete es"
+        "Als ich ankam regnete es",
+        "Es regnete, als ich ankam"
       ]
     },
     {
@@ -942,7 +945,8 @@
         "viel"
       ],
       "acceptedSentences": [
-        "Ich hätte gern mehr Zeit"
+        "Ich hätte gern mehr Zeit",
+        "Gern hätte ich mehr Zeit"
       ]
     },
     {
@@ -1409,8 +1413,8 @@
       "english": "after",
       "ipa": "[naːxˈdeːm]",
       "partOfSpeech": "conjunction",
-      "exampleGerman": "Nachdem er aß, ging er.",
-      "exampleEnglish": "After he ate, he left."
+      "exampleGerman": "Nachdem er gegessen hatte, ging er.",
+      "exampleEnglish": "After he had eaten, he left."
     },
     {
       "id": "v17_ging",

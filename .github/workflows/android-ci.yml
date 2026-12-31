@@ -21,74 +21,21 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Set up JDK 17 for JVM toolchain modules
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Set up JDK 21 for Android build
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Accept Android SDK licenses
-        shell: bash
-        run: |
-          set +o pipefail
-          sdk_mgr="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          test -x "$sdk_mgr"
-          yes | "$sdk_mgr" --licenses > /dev/null
-          test "${PIPESTATUS[1]}" -eq 0
-
-      - name: Ensure Android NDK r27+ is installed
-        shell: bash
-        run: |
-          found_ndk=""
-          if [[ -d "$ANDROID_HOME/ndk" ]]; then
-            while IFS= read -r entry; do
-              [[ -d "$entry/toolchains/llvm/prebuilt/linux-x86_64/bin" ]] || continue
-              rev=""
-              if [[ -f "$entry/source.properties" ]]; then
-                rev="$(sed -n 's/^Pkg\.Revision[[:space:]]*=[[:space:]]*//p' "$entry/source.properties" | head -n 1 | tr -d '[:space:]')"
-              fi
-              if [[ -z "$rev" ]]; then
-                rev="$(basename "$entry")"
-              fi
-              major="${rev%%.*}"
-              if [[ "$major" =~ ^[0-9]+$ && "$major" -ge 27 ]]; then
-                found_ndk="$entry"
-              fi
-            done < <(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V)
-          fi
-          if [[ -z "$found_ndk" ]]; then
-            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006"
-            found_ndk="$ANDROID_HOME/ndk/27.1.12297006"
-          fi
-          echo "ANDROID_NDK_HOME=$found_ndk" >> "$GITHUB_ENV"
-
-      - name: Set up Rust toolchain for Android targets
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android
-          components: clippy
+      - name: Set up the Android toolchain
+        uses: ./.github/actions/android-toolchain
 
       - name: Cache TinyASR Cargo build artifacts
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: core/speech/build/tinyasr-cargo-target
           key: ${{ runner.os }}-tinyasr-${{ hashFiles('core/speech/native/tinyasr_static/Cargo.toml', 'core/speech/native/tinyasr_static/Cargo.lock', 'core/speech/native/third_party/tinyasr/Cargo.toml') }}
           restore-keys: |
             ${{ runner.os }}-tinyasr-
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-
       - name: Cache Robolectric Android runtime JARs
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.m2/repository/org/robolectric
           key: ${{ runner.os }}-robolectric-m2-${{ hashFiles('gradle/libs.versions.toml', 'app/build.gradle.kts') }}
@@ -204,12 +151,62 @@ jobs:
           print(f"Verified R8 retained all {len(required_native)} used TinyAsrJniBridge native methods")
           PY
 
+      - name: Check that the release app cannot use the network
+        run: |
+          aapt2="$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -n 1)"
+          permissions="$("$aapt2" dump permissions "$(find app/build/outputs/apk/release -name '*.apk')")"
+          grep 'android.permission.RECORD_AUDIO' <<< "$permissions"
+          if grep 'android.permission.INTERNET' <<< "$permissions"; then
+            echo "A library merged INTERNET into the app. See docs/adr/0002-remove-internet-permission.md"
+            exit 1
+          fi
+
       - name: Upload test and lint reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: verification-reports
           path: |
             **/build/reports/tests/**
             app/build/reports/lint-results-debug.*
+          retention-days: 7
+
+  instrumented:
+    name: Emulator regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up the Android toolchain
+        uses: ./.github/actions/android-toolchain
+
+      - name: Build the app and its instrumented tests
+        run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8"
+
+      - name: Allow KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the regression journey on an emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash .github/scripts/run-instrumented-tests.sh
+
+      - name: Upload emulator results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: emulator-results
+          path: build/emulator-results
           retention-days: 7

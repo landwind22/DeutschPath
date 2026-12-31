@@ -796,6 +796,7 @@ class LocalAiTutorEngineImpl internal constructor(
         modelStorageMutex.withLock {
             ModelCatalog.cleanupRetiredModels(modelsRoot)
             ModelCatalog.canonicalModelEntries(modelsRoot).forEach { (modelId, targetFile) ->
+                targetFile.parentFile?.let { sweepStaleTempFiles(it, targetFile.name) }
                 if (!backupFileFor(targetFile).exists()) return@forEach
                 try {
                     val action = planBackupRecovery(targetFile, deleteBackupIfUnmatched = false)

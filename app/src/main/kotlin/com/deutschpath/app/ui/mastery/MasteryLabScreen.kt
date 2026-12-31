@@ -1,7 +1,6 @@
 package com.deutschpath.app.ui.mastery
 
 import android.Manifest
-import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -44,7 +43,6 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,24 +54,28 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.app.ui.practice.MicDeniedNotice
+import com.deutschpath.app.ui.practice.SpeakingErrorText
+import com.deutschpath.app.ui.practice.SpeakingScoreCard
+import com.deutschpath.app.ui.practice.hasMicPermission
 import com.deutschpath.core.domain.mastery.FalseFriendEntry
 import com.deutschpath.core.domain.mastery.GermanMasteryCompendium
 import com.deutschpath.core.domain.mastery.NativeExpressionEntry
 import com.deutschpath.core.domain.mastery.SpeakingSprintPrompt
 import com.deutschpath.core.domain.repository.SpeechRecognizerEngine
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
+import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import com.deutschpath.core.domain.usecase.EvaluateSpeechAttemptUseCase
 import com.deutschpath.core.model.CefrLevel
 import com.deutschpath.core.model.PronunciationResult
@@ -83,7 +85,6 @@ import com.deutschpath.core.model.TtsState
 import com.deutschpath.core.ui.components.AudioControlsRow
 import com.deutschpath.core.ui.components.GrammarParadigmTable
 import com.deutschpath.core.ui.components.LiveWaveformMeter
-import com.deutschpath.core.ui.components.PronunciationFeedbackCard
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import javax.inject.Inject
@@ -100,6 +101,7 @@ data class MasteryLabUiState(
     val sttState: SttState = SttState.Idle,
     val activeSttEngine: String = "",
     val pronunciationResult: PronunciationResult? = null,
+    val defaultSpeed: TtsSpeed = TtsSpeed.NORMAL,
 )
 
 @HiltViewModel
@@ -107,6 +109,7 @@ class MasteryLabViewModel @Inject constructor(
     private val ttsEngine: SpeechSynthesizerEngine,
     private val sttEngine: SpeechRecognizerEngine,
     private val evaluateSpeechAttempt: EvaluateSpeechAttemptUseCase,
+    preferencesRepository: UserPreferencesRepository,
 ) : ViewModel() {
 
     private val pronunciationFlow = MutableStateFlow<PronunciationResult?>(null)
@@ -148,26 +151,32 @@ class MasteryLabViewModel @Inject constructor(
             activeSttEngine = sttName,
             pronunciationResult = result,
         )
+    }.combine(preferencesRepository.observePreferences()) { state, prefs ->
+        state.copy(defaultSpeed = prefs.defaultTtsSpeed)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MasteryLabUiState())
 
     fun selectPrompt(prompt: SpeakingSprintPrompt) {
         if (currentPrompt.id == prompt.id) return
-        if (awaitingSttResult || uiState.value.sttState is SttState.Listening) {
-            awaitingSttResult = false
-            sttEngine.reset()
-        }
+        abandonListening()
         currentPrompt = prompt
         pronunciationFlow.value = null
     }
 
+    private fun abandonListening() {
+        if (awaitingSttResult || sttEngine.state.value is SttState.Listening) {
+            awaitingSttResult = false
+            sttEngine.reset()
+        }
+    }
+
     fun speak(text: String, speed: TtsSpeed = TtsSpeed.NORMAL) {
+        abandonListening()
         ttsEngine.speak(text, speed)
     }
 
     fun toggleStt() {
-        if (uiState.value.sttState is SttState.Listening) {
-            awaitingSttResult = false
-            sttEngine.stopListening()
+        if (sttEngine.state.value is SttState.Listening) {
+            sttEngine.finishListening()
         } else {
             ttsEngine.stop()
             awaitingSttResult = true
@@ -180,10 +189,6 @@ class MasteryLabViewModel @Inject constructor(
         ttsEngine.stop()
         sttEngine.reset()
     }
-
-    override fun onCleared() {
-        stopAll()
-    }
 }
 
 @Composable
@@ -192,20 +197,8 @@ fun MasteryLabRoute(
     viewModel: MasteryLabViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val lifecycleOwner = LocalLifecycleOwner.current
 
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) {
-                viewModel.stopAll()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.stopAll()
-        }
-    }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.stopAll() }
 
     MasteryLabScreen(
         state = state,
@@ -229,8 +222,13 @@ fun MasteryLabScreen(
     onStopAll: () -> Unit = {},
 ) {
     var activeTab by rememberSaveable { mutableIntStateOf(0) }
-    var slowMode by rememberSaveable { mutableStateOf(false) }
-    val activeSpeed = if (slowMode) TtsSpeed.SLOW else TtsSpeed.NORMAL
+    var slowModeChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val slowMode = slowModeChoice ?: (state.defaultSpeed == TtsSpeed.SLOW)
+    val activeSpeed = when {
+        slowMode -> TtsSpeed.SLOW
+        state.defaultSpeed == TtsSpeed.SLOW -> TtsSpeed.NORMAL
+        else -> state.defaultSpeed
+    }
     val tabs = listOf("Traps", "Idioms", "Charts", "90-Day")
 
     Scaffold(
@@ -244,6 +242,7 @@ fun MasteryLabScreen(
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics { heading() },
                         )
                         if (state.activeTtsEngine.isNotBlank()) {
                             Text(
@@ -264,8 +263,8 @@ fun MasteryLabScreen(
                 actions = {
                     FilterChip(
                         selected = slowMode,
-                        onClick = { slowMode = !slowMode },
-                        label = { Text(if (slowMode) "0.7x" else "1.0x") },
+                        onClick = { slowModeChoice = !slowMode },
+                        label = { Text(activeSpeed.label) },
                         leadingIcon = {
                             Icon(Icons.Rounded.SlowMotionVideo, contentDescription = null, modifier = Modifier.size(16.dp))
                         },
@@ -273,7 +272,11 @@ fun MasteryLabScreen(
                             .padding(end = 8.dp)
                             .defaultMinSize(minHeight = 48.dp)
                             .semantics {
-                                contentDescription = if (slowMode) "Slow speed active" else "Normal speed active"
+                                contentDescription = when (activeSpeed) {
+                                    TtsSpeed.SLOW -> "Slow speed active"
+                                    TtsSpeed.NORMAL -> "Normal speed active"
+                                    TtsSpeed.FAST -> "Fast speed active"
+                                }
                             },
                     )
                 },
@@ -486,6 +489,10 @@ private fun SprintTabContent(
         onSelectPrompt(current)
     }
 
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (context.hasMicPermission()) micDeniedMessage = null
+    }
+
     val micLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -535,13 +542,19 @@ private fun SprintTabContent(
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = englishFirst,
-                        onClick = { englishFirst = true },
+                        onClick = {
+                            englishFirst = true
+                            revealed = false
+                        },
                         label = { Text("EN → DE Speak") },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     )
                     FilterChip(
                         selected = !englishFirst,
-                        onClick = { englishFirst = false },
+                        onClick = {
+                            englishFirst = false
+                            revealed = false
+                        },
                         label = { Text("DE → EN Shadow") },
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                     )
@@ -574,15 +587,21 @@ private fun SprintTabContent(
                         fontWeight = FontWeight.Bold,
                     )
                     if (revealed || !englishFirst) {
+                        Text(current.ipa, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (revealed) {
                         Text(
                             text = if (englishFirst) current.germanTarget else current.englishPrompt,
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
-                        Text(current.ipa, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     } else {
                         Text(
-                            "Speak the German sentence out loud before revealing.",
+                            if (englishFirst) {
+                                "Speak the German sentence out loud before revealing."
+                            } else {
+                                "Repeat the German out loud and think of its meaning before revealing."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -603,11 +622,9 @@ private fun SprintTabContent(
                     LiveWaveformMeter(rmsLevel = rms, isRecording = isListening)
 
                     if (state.sttState is SttState.Error) {
-                        Text(state.sttState.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        SpeakingErrorText(state.sttState.message)
                     }
-                    micDeniedMessage?.let { msg ->
-                        Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }
+                    micDeniedMessage?.let { MicDeniedNotice(it) }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -615,11 +632,7 @@ private fun SprintTabContent(
                     ) {
                         Button(
                             onClick = {
-                                val granted = ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.RECORD_AUDIO,
-                                ) == PackageManager.PERMISSION_GRANTED
-                                if (granted) {
+                                if (context.hasMicPermission()) {
                                     micDeniedMessage = null
                                     onSelectPrompt(current)
                                     onToggleStt()
@@ -661,7 +674,7 @@ private fun SprintTabContent(
                     }
 
                     state.pronunciationResult?.let { result ->
-                        PronunciationFeedbackCard(result = result)
+                        SpeakingScoreCard(result = result)
                     }
                 }
             }

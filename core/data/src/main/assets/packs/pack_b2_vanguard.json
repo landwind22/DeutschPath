@@ -1,6 +1,6 @@
 {
   "packId": "pack_b2_vanguard",
-  "version": 1,
+  "version": 2,
   "title": "Section 6: Vanguard B2 (Units 19–21)",
   "description": "Adjective declension & comparisons, Genitive & Da-/Wo-compounds, reflexives, banking & emergencies.",
   "cefrLevel": "B2",
@@ -284,8 +284,11 @@
       "grammarHint": "After 'ein', neuter must show -es.",
       "relatedVocabIds": [],
       "sentenceTemplate": "Das ist ein gut___ Buch.",
-      "blankAnswer": "gutes",
-      "acceptedAnswers": [],
+      "blankAnswer": "es",
+      "acceptedAnswers": [
+        "gutes",
+        "-es"
+      ],
       "wordHints": [
         "add -es"
       ],
@@ -312,7 +315,8 @@
         "besser"
       ],
       "acceptedSentences": [
-        "Deutsches Brot schmeckt am besten"
+        "Deutsches Brot schmeckt am besten",
+        "Am besten schmeckt deutsches Brot"
       ]
     },
     {
@@ -684,12 +688,12 @@
       "type": "sentence_build",
       "id": "u20_e13",
       "lessonId": "u20_l3",
-      "prompt": "Build: 'He had no time, nevertheless he helped.'",
+      "prompt": "Build: 'Nevertheless, he helped immediately.'",
       "grammarHint": "trotzdem takes Position 1 → V2 verb inversion.",
       "relatedVocabIds": [
         "v20_trotzdem"
       ],
-      "englishPrompt": "He had no time, nevertheless he helped.",
+      "englishPrompt": "Nevertheless, he helped immediately.",
       "targetGermanTokens": [
         "Trotzdem",
         "half",
@@ -702,7 +706,8 @@
         "denn"
       ],
       "acceptedSentences": [
-        "Trotzdem half er sofort"
+        "Trotzdem half er sofort",
+        "Er half trotzdem sofort"
       ]
     },
     {
@@ -815,7 +820,9 @@
       "sentenceTemplate": "Geben Sie Ihre ___ ein.",
       "blankAnswer": "Geheimzahl",
       "acceptedAnswers": [
-        "geheimzahl"
+        "geheimzahl",
+        "PIN",
+        "Geheimnummer"
       ],
       "wordHints": [
         "secret number"

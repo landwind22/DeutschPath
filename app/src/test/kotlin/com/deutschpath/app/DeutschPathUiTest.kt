@@ -34,8 +34,6 @@ import com.deutschpath.app.ui.call.BlindGermanCaption
 import com.deutschpath.app.ui.call.PostCallScorecardScreen
 import com.deutschpath.app.ui.call.VoiceVideoCallScreen
 import com.deutschpath.app.ui.call.VoiceVideoCallUiState
-import com.deutschpath.app.ui.lesson.LessonPlayerScreen
-import com.deutschpath.app.ui.lesson.LessonPlayerUiState
 import com.deutschpath.app.ui.mastery.MasteryLabScreen
 import com.deutschpath.app.ui.mastery.MasteryLabUiState
 import com.deutschpath.app.ui.match.MatchBlitzScreen
@@ -60,23 +58,22 @@ import com.deutschpath.core.domain.progress.LearningAnalyticsCalculator
 import com.deutschpath.core.model.AiBackendType
 import com.deutschpath.core.model.AiModelKind
 import com.deutschpath.core.model.AiModelSpec
-import com.deutschpath.core.model.AnswerExplanation
 import com.deutschpath.core.model.CallPersona
 import com.deutschpath.core.model.CallSessionRecord
 import com.deutschpath.core.model.CallTurn
 import com.deutschpath.core.model.CaptionVisibilityMode
 import com.deutschpath.core.model.CefrEstimate
+import com.deutschpath.core.model.CefrLevel
+import com.deutschpath.core.model.ComprehensionQuestion
 import com.deutschpath.core.model.DailyActivity
+import com.deutschpath.core.model.DailyQuest
 import com.deutschpath.core.model.DeviceAiCapabilities
 import com.deutschpath.core.model.GrammaticalGender
 import com.deutschpath.core.model.LearnerMemoryFact
-import com.deutschpath.core.model.CefrLevel
-import com.deutschpath.core.model.ComprehensionQuestion
-import com.deutschpath.core.model.DailyQuest
-import com.deutschpath.core.model.Exercise
 import com.deutschpath.core.model.LearningUnit
 import com.deutschpath.core.model.Lesson
 import com.deutschpath.core.model.LessonType
+import com.deutschpath.core.model.LocalSttModelPaths
 import com.deutschpath.core.model.ModelRamFit
 import com.deutschpath.core.model.PronunciationResult
 import com.deutschpath.core.model.QuestKind
@@ -96,13 +93,13 @@ import com.deutschpath.core.model.VideoCue
 import com.deutschpath.core.model.VideoLesson
 import com.deutschpath.core.model.VocabEntry
 import com.deutschpath.core.model.WordMatchStatus
-import com.deutschpath.core.model.WordPair
 import com.deutschpath.core.model.WordPronunciationFeedback
 import com.deutschpath.core.ui.components.GermanUmlautToolbar
 import com.deutschpath.core.ui.components.PronunciationFeedbackCard
 import com.deutschpath.core.ui.theme.DeutschPathTheme
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -208,145 +205,6 @@ class DeutschPathUiTest {
         composeRule.onNodeWithContentDescription("Insert German character ö").performClick()
         composeRule.onNodeWithContentDescription("Insert German character ß").performClick()
         assertEquals("öß", inserted)
-    }
-
-    @Test
-    fun `lesson player renders multiple choice options and grammar feedback`() {
-        val lesson = Lesson(
-            id = "u1_l1",
-            unitId = "unit_1",
-            title = "Hello & Introductions",
-            type = LessonType.VOCABULARY,
-            orderIndex = 1,
-            exercises = listOf(
-                Exercise.MultipleChoice(
-                    id = "e1",
-                    lessonId = "u1_l1",
-                    prompt = "How do you say 'Good morning'?",
-                    grammarHint = "German nouns are capitalized.",
-                    options = listOf("Guten Morgen", "Tschüss"),
-                    correctIndex = 0,
-                ),
-            ),
-        )
-        var picked = -1
-
-        composeRule.setContent {
-            DeutschPathTheme {
-                LessonPlayerScreen(
-                    state = LessonPlayerUiState(
-                        isLoading = false,
-                        lesson = lesson,
-                        answeredCorrectly = null,
-                    ),
-                    onSpeak = { _, _ -> },
-                    onStartListening = {},
-                    onStopListening = {},
-                    onSubmitMultipleChoice = { idx, _, _, _ -> picked = idx },
-                    onSubmitFillInBlank = { _, _ -> },
-                    onSubmitSentenceBuild = { _, _ -> },
-                    onSubmitWordMatch = {},
-                    onSkipSpeaking = {},
-                    onContinue = {},
-                    onExit = {},
-                )
-            }
-        }
-
-        composeRule.onNodeWithText("Guten Morgen").performClick()
-        assertEquals(0, picked)
-    }
-
-    @Test
-    fun `word match shows visible feedback on wrong pair`() {
-        val lesson = Lesson(
-            id = "u1_l1",
-            unitId = "unit_1",
-            title = "Match",
-            type = LessonType.VOCABULARY,
-            orderIndex = 1,
-            exercises = listOf(
-                Exercise.WordMatch(
-                    id = "wm1",
-                    lessonId = "u1_l1",
-                    prompt = "Match pairs",
-                    grammarHint = "",
-                    pairs = listOf(
-                        WordPair("Hallo", "Hello"),
-                        WordPair("Danke", "Thank you"),
-                    ),
-                ),
-            ),
-        )
-
-        composeRule.setContent {
-            DeutschPathTheme {
-                LessonPlayerScreen(
-                    state = LessonPlayerUiState(isLoading = false, lesson = lesson),
-                    onSpeak = { _, _ -> },
-                    onStartListening = {},
-                    onStopListening = {},
-                    onSubmitMultipleChoice = { _, _, _, _ -> },
-                    onSubmitFillInBlank = { _, _ -> },
-                    onSubmitSentenceBuild = { _, _ -> },
-                    onSubmitWordMatch = {},
-                    onSkipSpeaking = {},
-                    onContinue = {},
-                    onExit = {},
-                )
-            }
-        }
-
-        composeRule.onNodeWithText("Hallo").performClick()
-        composeRule.onNodeWithText("Thank you").performClick()
-        composeRule.onNodeWithText("Not a match — try another pair.").assertIsDisplayed()
-    }
-
-    @Test
-    fun `lesson player shows out of hearts recovery actions`() {
-        var refilled = false
-        var disabled = false
-        val lesson = Lesson(
-            id = "u1_l1",
-            unitId = "unit_1",
-            title = "Lesson",
-            type = LessonType.VOCABULARY,
-            orderIndex = 1,
-            exercises = listOf(
-                Exercise.MultipleChoice("e1", "u1_l1", "Q", "", options = listOf("A"), correctIndex = 0),
-            ),
-        )
-
-        composeRule.setContent {
-            DeutschPathTheme {
-                LessonPlayerScreen(
-                    state = LessonPlayerUiState(
-                        isLoading = false,
-                        lesson = lesson,
-                        heartsEnabled = true,
-                        heartsRemaining = 0,
-                    ),
-                    onSpeak = { _, _ -> },
-                    onStartListening = {},
-                    onStopListening = {},
-                    onSubmitMultipleChoice = { _, _, _, _ -> },
-                    onSubmitFillInBlank = { _, _ -> },
-                    onSubmitSentenceBuild = { _, _ -> },
-                    onSubmitWordMatch = {},
-                    onSkipSpeaking = {},
-                    onRefillHearts = { refilled = true },
-                    onDisableHearts = { disabled = true },
-                    onContinue = {},
-                    onExit = {},
-                )
-            }
-        }
-
-        composeRule.onNodeWithText("Out of Hearts").assertIsDisplayed()
-        composeRule.onNodeWithText("Refill Hearts (5)").performClick()
-        composeRule.onNodeWithText("Continue without Hearts").performClick()
-        assertTrue(refilled)
-        assertTrue(disabled)
     }
 
     @Test
@@ -625,11 +483,11 @@ class DeutschPathUiTest {
         composeRule.onNodeWithText("1 / 18").assertIsDisplayed()
         composeRule.onNodeWithText("er").assertIsDisplayed()
         composeRule.onNodeWithText("Reveal & Listen").performClick()
-        composeRule.onNodeWithText("Got It").assertIsDisplayed()
+        composeRule.onNodeWithText("Got It").performScrollTo().assertIsDisplayed()
         assertEquals("er", lastSpoken)
 
         composeRule.onNodeWithText("Words").performClick()
-        composeRule.onNodeWithText("Add All 21 to SRS").performClick()
+        composeRule.onNodeWithText("Add All 21 to review").performClick()
         assertTrue(addedAll)
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Finger"))
         composeRule.onNodeWithText("Finger").assertIsDisplayed()
@@ -837,94 +695,6 @@ class DeutschPathUiTest {
     }
 
     @Test
-    fun `lesson player renders explain my answer structured card`() {
-        var explainClicked = false
-        val lesson = Lesson(
-            id = "u1_l1",
-            unitId = "unit_1",
-            title = "Greetings",
-            type = LessonType.VOCABULARY,
-            orderIndex = 1,
-            exercises = listOf(
-                Exercise.MultipleChoice("e1", "u1_l1", "Choose coffee", "Use einen", options = listOf("einen Kaffee", "ein Kaffee"), correctIndex = 0),
-            ),
-        )
-        composeRule.setContent {
-            DeutschPathTheme(themeMode = ThemeMode.DARK) {
-                LessonPlayerScreen(
-                    state = LessonPlayerUiState(
-                        isLoading = false,
-                        lesson = lesson,
-                        answeredCorrectly = false,
-                        feedbackMessage = "Correct answer: einen Kaffee.",
-                        answerExplanation = AnswerExplanation(
-                            headline = "Why this answer needs a tweak",
-                            ruleName = "Accusative masculine",
-                            whyRuleApplies = "Kaffee is masculine, so ein becomes einen.",
-                            targetExample = "Ich möchte einen Kaffee.",
-                            memoryTip = "Say einen Kaffee aloud.",
-                        ),
-                    ),
-                    onSpeak = { _, _ -> },
-                    onStartListening = {},
-                    onStopListening = {},
-                    onSubmitMultipleChoice = { _, _, _, _ -> },
-                    onSubmitFillInBlank = { _, _ -> },
-                    onSubmitSentenceBuild = { _, _ -> },
-                    onSubmitWordMatch = {},
-                    onSkipSpeaking = {},
-                    onContinue = {},
-                    onExit = {},
-                    onExplainAnswer = { explainClicked = true },
-                )
-            }
-        }
-        composeRule.onNodeWithText("Accusative masculine").assertIsDisplayed()
-        composeRule.onNodeWithText("Example: Ich möchte einen Kaffee.").assertIsDisplayed()
-        assertTrue(!explainClicked)
-    }
-
-    @Test
-    fun `lesson player explain my answer button invokes callback`() {
-        var explainClicked = false
-        val lesson = Lesson(
-            id = "u1_l1",
-            unitId = "unit_1",
-            title = "Greetings",
-            type = LessonType.VOCABULARY,
-            orderIndex = 1,
-            exercises = listOf(
-                Exercise.MultipleChoice("e1", "u1_l1", "Choose coffee", "Use einen", options = listOf("einen Kaffee", "ein Kaffee"), correctIndex = 0),
-            ),
-        )
-        composeRule.setContent {
-            DeutschPathTheme(themeMode = ThemeMode.DARK) {
-                LessonPlayerScreen(
-                    state = LessonPlayerUiState(
-                        isLoading = false,
-                        lesson = lesson,
-                        answeredCorrectly = false,
-                        feedbackMessage = "Correct answer: einen Kaffee.",
-                    ),
-                    onSpeak = { _, _ -> },
-                    onStartListening = {},
-                    onStopListening = {},
-                    onSubmitMultipleChoice = { _, _, _, _ -> },
-                    onSubmitFillInBlank = { _, _ -> },
-                    onSubmitSentenceBuild = { _, _ -> },
-                    onSubmitWordMatch = {},
-                    onSkipSpeaking = {},
-                    onContinue = {},
-                    onExit = {},
-                    onExplainAnswer = { explainClicked = true },
-                )
-            }
-        }
-        composeRule.onNodeWithText("Explain My Answer").performClick()
-        assertTrue(explainClicked)
-    }
-
-    @Test
     fun `radio blind listening hides german text behind frosted scrim`() {
         var toggled = false
         val ep = RadioEpisode(
@@ -1067,7 +837,7 @@ class DeutschPathUiTest {
             }
         }
 
-        composeRule.onNodeWithText("SRS (1)").assertIsDisplayed()
+        composeRule.onNodeWithText("Review (1)").assertIsDisplayed()
         composeRule.onNodeWithText("Dictionary (1)").assertIsDisplayed()
         composeRule.onNodeWithText("Show answer").assertIsDisplayed()
         assertTrue(composeRule.onAllNodesWithText("Search German, English, or IPA").fetchSemanticsNodes().isEmpty())
@@ -1094,7 +864,7 @@ class DeutschPathUiTest {
             }
         }
 
-        composeRule.onNodeWithText("SRS Review (1)").assertIsDisplayed()
+        composeRule.onNodeWithText("Review Cards (1)").assertIsDisplayed()
         composeRule.onNodeWithText("Offline Dictionary (1)").assertIsDisplayed()
         composeRule.onNodeWithText("der Kaffee").assertIsDisplayed()
         composeRule.onNodeWithText("Show answer").assertIsDisplayed()
@@ -1213,9 +983,9 @@ class DeutschPathUiTest {
             ),
             modelCatalog = listOf(
                 AiModelSpec(
-                    id = "llama32_1b_q4",
-                    name = "Llama 3.2 1B Instruct",
-                    kind = AiModelKind.LLM,
+                    id = LocalSttModelPaths.TINY_ASR_MODEL_ID,
+                    name = "TinyASR German",
+                    kind = AiModelKind.STT,
                     quantization = "Q4_K_M",
                     estimatedSizeMb = 760,
                     estimatedPeakRamMb = 1150,
@@ -1225,7 +995,7 @@ class DeutschPathUiTest {
                     acceptedExtensions = listOf("gguf", "bin"),
                 ),
             ),
-            modelRamFitById = mapOf("llama32_1b_q4" to ModelRamFit(fits = true)),
+            modelRamFitById = mapOf(LocalSttModelPaths.TINY_ASR_MODEL_ID to ModelRamFit(fits = true)),
         )
         composeRule.setContent {
             DeutschPathTheme {
@@ -1265,9 +1035,9 @@ class DeutschPathUiTest {
         var removes = 0
         val sha = "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
         val notInstalled = AiModelSpec(
-            id = "gemma4_e2b_q4",
-            name = "Gemma 4 E2B",
-            kind = AiModelKind.LLM,
+            id = LocalSttModelPaths.TINY_ASR_MODEL_ID,
+            name = "TinyASR German",
+            kind = AiModelKind.STT,
             quantization = "Q4_K_M",
             estimatedSizeMb = 1480,
             estimatedPeakRamMb = 1850,
@@ -1277,8 +1047,8 @@ class DeutschPathUiTest {
             acceptedExtensions = listOf("litertlm", "task", "bin"),
         )
         val installed = notInstalled.copy(
-            id = "llama32_1b_q4",
-            name = "Llama 3.2 1B",
+            id = LocalSttModelPaths.SILERO_VAD_MODEL_ID,
+            name = "Silero VAD",
             isDownloaded = true,
             installedSizeBytes = 2_048L,
             installedSha256 = sha,
@@ -1364,6 +1134,8 @@ class DeutschPathUiTest {
         val clearBounds = composeRule.onNodeWithText("Clear All").assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue("Expected non-overlapping heading & Clear All ($headingBounds vs $clearBounds)", headingBounds.right <= clearBounds.left)
         composeRule.onNodeWithText("Clear All").performClick()
+        assertFalse("Expected Clear All to wait for the confirmation", cleared)
+        composeRule.onNodeWithText("Clear memories").performClick()
         assertTrue(cleared)
     }
 

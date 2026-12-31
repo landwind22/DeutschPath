@@ -6,14 +6,14 @@ plugins {
     alias(libs.plugins.hilt.android)
 }
 
-fun signingValue(envName: String, propName: String): String? =
+fun releaseValue(envName: String, propName: String): String? =
     providers.environmentVariable(envName).orNull?.takeIf { it.isNotBlank() }
         ?: providers.gradleProperty(propName).orNull?.takeIf { it.isNotBlank() }
 
-val releaseKeystorePath = signingValue("DEUTSCHPATH_KEYSTORE_PATH", "deutschpath.keystorePath")
-val releaseKeystorePassword = signingValue("DEUTSCHPATH_KEYSTORE_PASSWORD", "deutschpath.keystorePassword")
-val releaseKeyAlias = signingValue("DEUTSCHPATH_KEY_ALIAS", "deutschpath.keyAlias")
-val releaseKeyPassword = signingValue("DEUTSCHPATH_KEY_PASSWORD", "deutschpath.keyPassword")
+val releaseKeystorePath = releaseValue("DEUTSCHPATH_KEYSTORE_PATH", "deutschpath.keystorePath")
+val releaseKeystorePassword = releaseValue("DEUTSCHPATH_KEYSTORE_PASSWORD", "deutschpath.keystorePassword")
+val releaseKeyAlias = releaseValue("DEUTSCHPATH_KEY_ALIAS", "deutschpath.keyAlias")
+val releaseKeyPassword = releaseValue("DEUTSCHPATH_KEY_PASSWORD", "deutschpath.keyPassword")
 val hasReleaseSigning = releaseKeystorePath != null
 if (hasReleaseSigning && (
         releaseKeystorePassword == null ||
@@ -37,7 +37,7 @@ android {
         applicationId = "com.deutschpath.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
+        versionCode = releaseValue("DEUTSCHPATH_VERSION_CODE", "deutschpath.versionCode")?.toInt() ?: 1
         versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -102,6 +102,8 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             all {
+                // Real graphics: the simulated ones have no path maths, so a tap inside a shape with unequal corners is lost.
+                it.systemProperty("robolectric.graphicsMode", "NATIVE")
                 it.systemProperty(
                     "robolectric.dependency.repo.url",
                     "https://maven-central.storage-download.googleapis.com/maven2",

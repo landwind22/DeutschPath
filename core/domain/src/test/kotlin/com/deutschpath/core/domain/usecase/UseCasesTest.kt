@@ -1,8 +1,10 @@
 package com.deutschpath.core.domain.usecase
 
+import com.deutschpath.core.domain.ContentPackFixtures
 import com.deutschpath.core.model.AchievementId
 import com.deutschpath.core.model.DailyActivity
 import com.deutschpath.core.model.Exercise
+import com.deutschpath.core.model.GermanText
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -100,10 +102,88 @@ class UseCasesTest {
             acceptedAnswers = listOf("moechte"),
             translation = "I would like a coffee.",
         )
-        assertTrue(uc.evaluateText(ex, "Möchte!"))
-        assertTrue(uc.evaluateText(ex, "moechte"))
-        assertFalse(uc.evaluateText(ex, "mache"))
+        assertEquals(AnswerGrade.CORRECT, uc.gradeText(ex, "Möchte!"))
+        assertEquals(AnswerGrade.CORRECT, uc.gradeText(ex, "moechte"))
+        assertEquals(AnswerGrade.CORRECT, uc.gradeText(ex, "“möchte”…"))
+        assertEquals(AnswerGrade.WRONG, uc.gradeText(ex, "mache"))
+        assertEquals(AnswerGrade.WRONG, uc.gradeText(ex, " … "))
     }
+
+    @Test
+    fun `fill in blank forgives a slip of the keyboard`() {
+        listOf("Kofer" to "Koffer", "komen" to "kommen", "färst" to "fährst", "Verrsicherung" to "Versicherung").forEach { (typed, answer) ->
+            assertEquals("$typed for $answer", AnswerGrade.TYPO, grade(typed, answer))
+        }
+    }
+
+    @Test
+    fun `a typo is matched to the accepted answer the learner meant`() {
+        val exercise = fillIn("Geheimzahl", emptyList()).copy(acceptedAnswers = listOf("Geheimnummer"))
+        assertEquals("Geheimnummer", EvaluateExerciseAnswerUseCase().intendedAnswer(exercise, "Geheimnumer"))
+    }
+
+    @Test
+    fun `fill in blank never forgives another form or another word`() {
+        listOf(
+            "kauften" to "kaufen",
+            "kaufe" to "kaufen",
+            "lernt" to "lernst",
+            "einem" to "einen",
+            "keinen" to "einen",
+            "kleine" to "keine",
+            "mochte" to "möchte",
+            "konnten" to "könnten",
+            "sprachst" to "sprichst",
+            "werden" to "worden",
+            "halten" to "hatten",
+            "is" to "ist",
+        ).forEach { (typed, answer) ->
+            assertEquals("$typed for $answer", AnswerGrade.WRONG, grade(typed, answer))
+        }
+    }
+
+    @Test
+    fun `a hint that is not the answer is wrong however close it is`() {
+        assertEquals(AnswerGrade.WRONG, grade("Kofer", "Koffer", wordHints = listOf("Koffer", "Kofer")))
+    }
+
+    @Test
+    fun `hints are choices only when they contain the answer`() {
+        assertTrue(fillIn("Koffer", wordHints = listOf("Tasche", "koffer")).hintsAreChoices)
+        assertTrue(fillIn("möchte", wordHints = listOf("moechte")).hintsAreChoices)
+        assertFalse(fillIn("fährst", wordHints = listOf("fahren")).hintsAreChoices)
+        assertFalse(fillIn("Koffer").hintsAreChoices)
+    }
+
+    @Test
+    fun `no word of the course is accepted as a typo of another`() {
+        val packs = ContentPackFixtures.packs
+        val words = packs.flatMap { pack ->
+            pack.vocabulary.flatMap { listOf(it.german, it.plural.orEmpty(), it.exampleGerman) } +
+                pack.stories.flatMap { story -> story.lines.map { it.german } } +
+                pack.radioEpisodes.flatMap { episode -> episode.lines.map { it.german } } +
+                pack.videoLessons.flatMap { video -> video.cues.map { it.german } }
+        }.flatMap { it.split(Regex("[^\\p{L}]+")) }.filter { it.isNotBlank() }.toSet()
+        val uc = EvaluateExerciseAnswerUseCase()
+        val confused = packs.flatMap { it.exercises }.filterIsInstance<Exercise.FillInTheBlank>().flatMap { exercise ->
+            words.filter { uc.gradeText(exercise, it) == AnswerGrade.TYPO }.map { "${exercise.id}: $it for ${exercise.blankAnswer}" }
+        }
+        assertEquals(emptyList<String>(), confused)
+    }
+
+    private fun grade(typed: String, answer: String, wordHints: List<String> = emptyList()): AnswerGrade =
+        EvaluateExerciseAnswerUseCase().gradeText(fillIn(answer, wordHints), typed)
+
+    private fun fillIn(answer: String, wordHints: List<String> = emptyList()) = Exercise.FillInTheBlank(
+        id = "e1",
+        lessonId = "l1",
+        prompt = "Complete",
+        grammarHint = "",
+        sentenceTemplate = "___",
+        blankAnswer = answer,
+        wordHints = wordHints,
+        translation = "",
+    )
 
     @Test
     fun `sentence build checks normalized token order`() {
@@ -120,5 +200,36 @@ class UseCasesTest {
         assertTrue(uc.evaluateSentenceBuild(ex, listOf("Ich", "komme", "aus", "Deutschland.")))
         assertFalse(uc.evaluateSentenceBuild(ex, listOf("Ich", "aus", "komme", "Deutschland.")))
         assertEquals(false, uc.evaluateSentenceBuild(ex, emptyList()))
+    }
+
+    @Test
+    fun `other correct word orders of the shipped exercises are accepted`() {
+        val exercises = ContentPackFixtures.packs.flatMap { it.exercises }.filterIsInstance<Exercise.SentenceBuild>().associateBy { it.id }
+        val uc = EvaluateExerciseAnswerUseCase()
+        mapOf(
+            "u6_l2_e3" to "Ich habe heute Brot gekauft",
+            "u5_l2_e4" to "Die Sonne scheint heute",
+            "u13_e8" to "Ich war gestern in München",
+            "u17_e8" to "Es regnete als ich ankam",
+            "u16_e13" to "Wir diskutieren zusammen den Bericht",
+            "u4_l1_e5" to "Ich kaufe Brot und einen Apfel",
+            "u3_l1_e5" to "Bitte einen Tee mit Milch",
+            "u20_e13" to "Er half trotzdem sofort",
+            "u24_e13" to "Mir ist das völlig egal",
+        ).forEach { (id, sentence) ->
+            assertTrue("$id: $sentence", uc.evaluateSentenceBuild(exercises.getValue(id), sentence.split(" ")))
+        }
+    }
+
+    @Test
+    fun `every accepted sentence can be built from the tiles`() {
+        val impossible = ContentPackFixtures.packs.flatMap { it.exercises }.filterIsInstance<Exercise.SentenceBuild>().flatMap { exercise ->
+            val tiles = (exercise.targetGermanTokens + exercise.distractorTokens).flatMap { GermanText.fold(it).split(" ") }
+            exercise.acceptedSentences.filter { sentence ->
+                val needed = GermanText.fold(sentence).split(" ").groupingBy { it }.eachCount()
+                needed.any { (word, count) -> tiles.count { it == word } < count }
+            }.map { "${exercise.id}: $it" }
+        }
+        assertEquals(emptyList<String>(), impossible)
     }
 }

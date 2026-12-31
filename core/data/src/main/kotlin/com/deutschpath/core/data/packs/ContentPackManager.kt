@@ -228,6 +228,16 @@ class ContentPackIngestor @Inject constructor(
     }
 }
 
+internal enum class PackUpgrade { NONE, METADATA_ONLY, REPLACE_CONTENT }
+
+/** A pack that failed but still [hasContent] was installed once and its upgrade failed, so it is tried again. */
+internal fun packUpgrade(stored: ContentPackEntity, catalog: ContentPackEntity, hasContent: Boolean): PackUpgrade = when {
+    stored.installState == PackInstallState.FAILED.name && hasContent -> PackUpgrade.REPLACE_CONTENT
+    stored.version >= catalog.version -> PackUpgrade.NONE
+    stored.installState == PackInstallState.INSTALLED.name -> PackUpgrade.REPLACE_CONTENT
+    else -> PackUpgrade.METADATA_ONLY
+}
+
 @Singleton
 class DatabaseSeeder @Inject constructor(
     private val packDao: PackDao,
@@ -261,25 +271,25 @@ class DatabaseSeeder @Inject constructor(
             for (entry in CATALOG) {
                 if (entry.id == CORE_PACK_ID) continue
                 val existing = packDao.getPack(entry.id) ?: continue
-                if (existing.version < entry.version) {
-                    if (existing.installState == PackInstallState.INSTALLED.name) {
-                        try {
-                            ingestor.ingestFromAssetUnderLock(entry.id, entry.assetFileName)
-                        } catch (ce: CancellationException) {
-                            throw ce
-                        } catch (_: Exception) {
-                            packDao.updatePackState(entry.id, PackInstallState.FAILED.name, 0)
-                            continue
-                        }
+                val upgrade = packUpgrade(existing, entry, hasContent = packDao.hasContent(entry.id))
+                if (upgrade == PackUpgrade.NONE) continue
+                if (upgrade == PackUpgrade.REPLACE_CONTENT) {
+                    try {
+                        ingestor.ingestFromAssetUnderLock(entry.id, entry.assetFileName)
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Exception) {
+                        packDao.updatePackState(entry.id, PackInstallState.FAILED.name, 0)
+                        continue
                     }
-                    packDao.updatePackMetadata(
-                        packId = entry.id,
-                        title = entry.title,
-                        description = entry.description,
-                        version = entry.version,
-                        sizeKb = entry.sizeKb,
-                    )
                 }
+                packDao.updatePackMetadata(
+                    packId = entry.id,
+                    title = entry.title,
+                    description = entry.description,
+                    version = entry.version,
+                    sizeKb = entry.sizeKb,
+                )
             }
         }
     }
@@ -306,7 +316,7 @@ class DatabaseSeeder @Inject constructor(
                 title = "A1 Core: Rookie & Explorer (Units 1–8)",
                 description = "Sections 1–2: greetings, family, café, home, market, cases, directions, clothing & modal verbs — plus 8 stories, 4 Radio shows & 3 video lessons.",
                 cefrLevel = CefrLevel.A1_INTRO.name,
-                version = 2,
+                version = 3,
                 assetFileName = CORE_PACK_ASSET,
                 sizeKb = 166,
                 isBundledCore = true,
@@ -319,7 +329,7 @@ class DatabaseSeeder @Inject constructor(
                 title = "Section 3: Traveler A1–A2 (Units 9–11)",
                 description = "Daily routines, separable verbs, train travel, hotels, cooking & Perfekt past tense — plus 3 stories, 2 Radio shows & 2 video lessons.",
                 cefrLevel = CefrLevel.A1_A2_BRIDGE.name,
-                version = 2,
+                version = 3,
                 assetFileName = BRIDGE_PACK_ASSET,
                 sizeKb = 66,
                 isBundledCore = false,
@@ -332,7 +342,7 @@ class DatabaseSeeder @Inject constructor(
                 title = "Section 4: Navigator A2 Core (Units 12–15)",
                 description = "Health & doctor, workplace calls, dative & two-way prepositions, and subordinate clauses (weil/dass/wenn) — plus 4 stories, 3 Radio shows & 2 videos.",
                 cefrLevel = CefrLevel.A2.name,
-                version = 1,
+                version = 2,
                 assetFileName = NAVIGATOR_PACK_ASSET,
                 sizeKb = 83,
                 isBundledCore = false,
@@ -345,7 +355,7 @@ class DatabaseSeeder @Inject constructor(
                 title = "Section 5: Champion B1 (Units 16–18)",
                 description = "Media & society, narrative Präteritum & Genitive, Konjunktiv II, passive voice & relative clauses — plus 3 stories, 2 Radio shows & 2 videos.",
                 cefrLevel = CefrLevel.B1.name,
-                version = 1,
+                version = 2,
                 assetFileName = CHAMPION_PACK_ASSET,
                 sizeKb = 65,
                 isBundledCore = false,
@@ -371,7 +381,7 @@ class DatabaseSeeder @Inject constructor(
                 title = "Section 6: Vanguard B2 (Units 19–21)",
                 description = "Adjective declension & comparisons, Genitive & Da-/Wo-compounds, reflexives, banking & emergencies — plus 3 stories, 3 Radio shows & 2 videos.",
                 cefrLevel = CefrLevel.B2.name,
-                version = 1,
+                version = 2,
                 assetFileName = VANGUARD_PACK_ASSET,
                 sizeKb = 69,
                 isBundledCore = false,
@@ -384,7 +394,7 @@ class DatabaseSeeder @Inject constructor(
                 title = "Section 7: Master C1 (Units 22–24)",
                 description = "Full passive voice, past Konjunktiv II & Konjunktiv I reported speech, word formation, N-declension & native idioms — plus 3 stories, 3 Radio shows & 2 videos.",
                 cefrLevel = CefrLevel.C1.name,
-                version = 1,
+                version = 2,
                 assetFileName = MASTER_PACK_ASSET,
                 sizeKb = 69,
                 isBundledCore = false,

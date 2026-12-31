@@ -1,6 +1,8 @@
 package com.deutschpath.core.speech
 
 import android.content.Context
+import android.media.AudioManager
+import android.media.AudioRecord
 import com.deutschpath.core.domain.repository.LocalAudioShadowRecorder
 import com.deutschpath.core.domain.repository.LocalModelAdmissionGate
 import com.deutschpath.core.model.LocalSttModelPaths
@@ -22,11 +24,13 @@ import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -43,6 +47,7 @@ import kotlinx.serialization.json.doubleOrNull
 internal interface TinyAsrSttBackend {
     suspend fun isAvailable(): Boolean
     suspend fun startListening(onState: (SttState) -> Unit): Boolean
+    suspend fun finishListening() = Unit
     suspend fun stopListening()
     fun unloadModel()
     fun release()
@@ -61,7 +66,11 @@ internal interface TinyAsrNativeRuntime {
 }
 
 internal interface TinyAsrAudioSession {
+    /** Waits for the next samples. */
     fun read(buffer: ShortArray): Int
+
+    /** Takes samples that are already recorded and returns 0 when there are none. */
+    fun readBuffered(buffer: ShortArray): Int
     fun close()
 }
 
@@ -419,13 +428,18 @@ internal class AndroidTinyAsrAudioCapture(
     override fun openSession(): TinyAsrAudioSession? {
         val (recorder, _) = openPcm16kAudioRecord(
             context = appContext,
-            minBufferFloorBytes = FRAME_SAMPLES * 2 * 2,
+            minBufferFloorBytes = SAMPLE_RATE * 2 * BUFFER_SECONDS,
         ) ?: return null
         return try {
             recorder.startRecording()
+            val focus = AndroidSpeechAudioFocus(appContext, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+            focus.acquire(onLost = {})
             object : TinyAsrAudioSession {
                 override fun read(buffer: ShortArray): Int = recorder.read(buffer, 0, buffer.size)
+                override fun readBuffered(buffer: ShortArray): Int =
+                    recorder.read(buffer, 0, buffer.size, AudioRecord.READ_NON_BLOCKING)
                 override fun close() {
+                    focus.release()
                     runCatching { recorder.stop() }
                     runCatching { recorder.release() }
                 }
@@ -439,6 +453,10 @@ internal class AndroidTinyAsrAudioCapture(
     companion object {
         const val SAMPLE_RATE = 16_000
         const val FRAME_SAMPLES = 1_600
+
+        /** Holds the speech that arrives while the model loads or a slow decode blocks the reader. */
+        private const val BUFFER_SECONDS = 4
+        const val BUFFER_SAMPLES = SAMPLE_RATE * BUFFER_SECONDS
     }
 }
 
@@ -474,7 +492,9 @@ internal class TinyAsrSttAdapter(
     private val engineMutex = Mutex()
     private val stateLock = Any()
     private val listening = AtomicBoolean(false)
+    private val finishRequested = AtomicBoolean(false)
 
+    private var idleUnloadJob: Job? = null
     private var loadedModelsPtr: Long = 0L
     private var loadedFingerprint: ModelFingerprint? = null
     private var pendingUnload: Boolean = false
@@ -496,13 +516,16 @@ internal class TinyAsrSttAdapter(
 
     override suspend fun isAvailable(): Boolean {
         if (synchronized(stateLock) { released }) return false
-        return runtime.isNativeLibraryAvailable() && modelStore.areModelsInstalled()
+        return modelStore.areModelsInstalled() && runtime.isNativeLibraryAvailable()
     }
 
     override suspend fun startListening(onState: (SttState) -> Unit): Boolean {
         if (!isAvailable()) return false
         val mySession = synchronized(stateLock) {
             if (released) return false
+            idleUnloadJob?.cancel()
+            idleUnloadJob = null
+            finishRequested.set(false)
             ++sessionSeq
         }
         return try {
@@ -513,12 +536,13 @@ internal class TinyAsrSttAdapter(
                         if (released || sessionSeq != mySession) return@withLock false
                         unloadEpoch
                     }
-                    val modelsPtr = ensureModelsLoadedLocked() ?: return@withLock false
-                    if (isSessionAbortedLocked(mySession, epochBeforeLoad)) {
+                    val audioSession = audioCapture.openSession() ?: run {
                         drainPendingUnloadLocked()
                         return@withLock false
                     }
-                    val audioSession = audioCapture.openSession() ?: run {
+                    val modelsPtr = ensureModelsLoadedLocked()
+                    if (modelsPtr == null || isSessionAbortedLocked(mySession, epochBeforeLoad)) {
+                        audioSession.close()
                         drainPendingUnloadLocked()
                         return@withLock false
                     }
@@ -555,13 +579,21 @@ internal class TinyAsrSttAdapter(
                     var totalPcmBytes = 0L
                     var sawSpeech = false
                     var zeroReads = 0
+                    var lastText = ""
+                    var samplesSinceNewText = 0
+                    var samplesAfterFinish = 0
                     onState(SttState.Listening(engineName = ENGINE_LABEL))
                     try {
                         while (listening.get() && totalPcmBytes < MAX_CAPTURE_PCM_BYTES) {
                             currentCoroutineContext().ensureActive()
-                            val read = audioSession.read(shortBuf)
+                            // Speech from before the tap can still wait in the buffer, so it is read before the take ends.
+                            val finishing = finishRequested.get()
+                            if (finishing && samplesAfterFinish >= AndroidTinyAsrAudioCapture.BUFFER_SAMPLES) break
+                            val read = if (finishing) audioSession.readBuffered(shortBuf) else audioSession.read(shortBuf)
                             if (read < 0) break
+                            if (finishing) samplesAfterFinish += read
                             if (read == 0) {
+                                if (finishing) break
                                 zeroReads++
                                 if (zeroReads >= MAX_CONSECUTIVE_ZERO_READS) break
                                 delay(ZERO_READ_BACKOFF_MS)
@@ -586,7 +618,14 @@ internal class TinyAsrSttAdapter(
                                     engineName = ENGINE_LABEL,
                                 ),
                             )
-                            if (sawSpeech && update.endOfUtterance) break
+                            if (update.displayText == lastText) {
+                                samplesSinceNewText += samplesToKeep
+                            } else {
+                                lastText = update.displayText
+                                samplesSinceNewText = 0
+                            }
+                            // The model's own silence cutoff commits text without an "eou" event.
+                            if (sawSpeech && (update.endOfUtterance || samplesSinceNewText >= SILENCE_CUTOFF_SAMPLES)) break
                         }
                         if (listening.get()) {
                             val finalUpdate = parser.consume(runtime.finishSession(sessionPtr))
@@ -637,12 +676,27 @@ internal class TinyAsrSttAdapter(
                         audioSession.close()
                         freeSessionSafely(sessionPtr)
                         drainPendingUnloadLocked()
+                        scheduleIdleUnload()
                     }
                 }
             }
         } catch (_: RejectedExecutionException) {
             false
         }
+    }
+
+    private fun scheduleIdleUnload() = synchronized(stateLock) {
+        if (released) return@synchronized
+        idleUnloadJob?.cancel()
+        idleUnloadJob = nativeScope.launch {
+            delay(IDLE_UNLOAD_MS)
+            // startListening() replaces this job under the same lock, so a new take never loses its model.
+            synchronized(stateLock) { if (idleUnloadJob === coroutineContext.job) unloadModel() }
+        }
+    }
+
+    override suspend fun finishListening() {
+        finishRequested.set(true)
     }
 
     override suspend fun stopListening() {
@@ -786,6 +840,8 @@ internal class TinyAsrSttAdapter(
         private const val MAX_CAPTURE_PCM_BYTES =
             AndroidTinyAsrAudioCapture.SAMPLE_RATE.toLong() * 2L * MAX_CAPTURE_SECONDS
         private const val MAX_CONSECUTIVE_ZERO_READS = 100
+        private const val SILENCE_CUTOFF_SAMPLES = AndroidTinyAsrAudioCapture.SAMPLE_RATE * 32 / 10
+        private const val IDLE_UNLOAD_MS = 120_000L
         private const val ZERO_READ_BACKOFF_MS = 5L
     }
 }

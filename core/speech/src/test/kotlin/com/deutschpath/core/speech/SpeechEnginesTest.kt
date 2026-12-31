@@ -8,14 +8,17 @@ import com.deutschpath.core.model.TtsState
 import com.deutschpath.core.model.UserPreferences
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -46,7 +49,7 @@ class SpeechEnginesTest {
             override fun release() = Unit
         }
 
-        val engine = SpeechSynthesizerEngineImpl(mlKit, system, dispatcher)
+        val engine = SpeechSynthesizerEngineImpl(mlKit, system, FakeAudioFocus(), dispatcher)
         advanceUntilIdle()
         assertEquals("ML Kit GenAI TTS (de-DE)", engine.activeEngineName.value)
 
@@ -90,7 +93,7 @@ class SpeechEnginesTest {
             override fun release() = Unit
         }
 
-        val engine = SpeechSynthesizerEngineImpl(mlKit, system, dispatcher)
+        val engine = SpeechSynthesizerEngineImpl(mlKit, system, FakeAudioFocus(), dispatcher)
         advanceUntilIdle()
 
         engine.speak("Erster", TtsSpeed.NORMAL)
@@ -121,7 +124,7 @@ class SpeechEnginesTest {
             override fun release() = Unit
         }
 
-        val engine = SpeechSynthesizerEngineImpl(mlKit, system, dispatcher)
+        val engine = SpeechSynthesizerEngineImpl(mlKit, system, FakeAudioFocus(), dispatcher)
         val received = mutableListOf<com.deutschpath.core.model.TtsEvent>()
         val collector = launch(UnconfinedTestDispatcher(testScheduler)) {
             engine.events.collect { received += it }
@@ -314,7 +317,7 @@ class SpeechEnginesTest {
             override suspend fun startListening(onState: (SttState) -> Unit): Boolean {
                 startCalls++
                 onState(SttState.Listening(engineName = TinyAsrSttAdapter.ENGINE_LABEL))
-                return true
+                awaitCancellation()
             }
             override suspend fun stopListening() {
                 stopCalls++
@@ -423,11 +426,149 @@ class SpeechEnginesTest {
         assertEquals(audioBytes, readLeInt(header, 40).toLong())
     }
 
+    private fun silentMlKitTts() = object : MlKitTtsBackend {
+        override suspend fun probeGermanVoiceAvailability() = false
+        override suspend fun trySpeak(text: String, onState: (TtsState) -> Unit) = false
+        override fun stop() = Unit
+        override fun release() = Unit
+    }
+
+    @Test
+    fun `tts holds audio focus while speaking and gives it back after a short pause`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var callback: ((TtsState) -> Unit)? = null
+        val system = object : SystemTtsBackend {
+            override fun speak(text: String, speed: TtsSpeed, onState: (TtsState) -> Unit) {
+                callback = onState
+            }
+            override fun stop() = Unit
+            override fun release() = Unit
+        }
+        val focus = FakeAudioFocus()
+        val engine = SpeechSynthesizerEngineImpl(silentMlKitTts(), system, focus, dispatcher)
+        engine.speak("Hallo")
+        advanceUntilIdle()
+        assertTrue(focus.held)
+
+        callback!!.invoke(TtsState.Idle)
+        runCurrent()
+        assertTrue("focus is kept between back-to-back lines", focus.held)
+        focus.onLost!!.invoke()
+        assertEquals("the line had already ended", TtsState.Idle, engine.state.value)
+        advanceUntilIdle()
+        assertFalse(focus.held)
+
+        engine.speak("Tschüss")
+        advanceUntilIdle()
+        engine.stop()
+        assertFalse(focus.held)
+
+        focus.onAcquire = { engine.stop() }
+        engine.speak("Bis morgen")
+        advanceUntilIdle()
+        assertFalse("stopped while the focus was being acquired", focus.held)
+    }
+
+    @Test
+    fun `tts reports an error instead of talking over a phone call or after losing focus`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val spoken = mutableListOf<String>()
+        val system = object : SystemTtsBackend {
+            override fun speak(text: String, speed: TtsSpeed, onState: (TtsState) -> Unit) {
+                spoken += text
+                onState(TtsState.Speaking(text = text, engineName = "Android Offline TTS"))
+            }
+            override fun stop() = Unit
+            override fun release() = Unit
+        }
+        val focus = FakeAudioFocus(granted = false)
+        val engine = SpeechSynthesizerEngineImpl(silentMlKitTts(), system, focus, dispatcher)
+        engine.speak("Hallo")
+        advanceUntilIdle()
+        assertTrue(engine.state.value is TtsState.Error)
+        assertTrue(spoken.isEmpty())
+
+        focus.granted = true
+        engine.speak("Hallo")
+        advanceUntilIdle()
+        assertTrue(engine.state.value is TtsState.Speaking)
+        focus.onLost!!.invoke()
+        assertTrue(engine.state.value is TtsState.Error)
+    }
+
+    @Test
+    fun `finishListening delivers the final transcript of the running session`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val prefs = FakePrefsRepo(UserPreferences(sttEnginePreference = SttEnginePreference.ANDROID_OFFLINE))
+        val system = object : SystemSttBackend {
+            var callback: ((SttState) -> Unit)? = null
+            override fun startListening(onState: (SttState) -> Unit) {
+                callback = onState
+                onState(SttState.Listening(partialText = "Guten", engineName = "Android Offline STT"))
+            }
+            override fun finishListening() {
+                callback?.invoke(SttState.Result("Guten Tag", engineName = "Android Offline STT"))
+            }
+            override fun stopListening() {
+                callback = null
+            }
+            override fun release() = Unit
+        }
+        val engine = SpeechRecognizerEngineImpl(prefs, FakeTinyAsrBackend(available = false), FakeMlKitSttBackend(), system, dispatcher, dispatcher)
+        engine.startListening()
+        advanceUntilIdle()
+        engine.finishListening()
+        advanceUntilIdle()
+        assertEquals("Guten Tag", (engine.state.value as SttState.Result).transcript)
+    }
+
+    @Test
+    fun `finishListening falls back to the last partial or an error when the recognizer stays silent`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val prefs = FakePrefsRepo(UserPreferences(sttEnginePreference = SttEnginePreference.ANDROID_OFFLINE))
+        var partial = "Guten Tag "
+        val system = object : SystemSttBackend {
+            override fun startListening(onState: (SttState) -> Unit) {
+                onState(SttState.Listening(partialText = partial, engineName = "Android Offline STT"))
+            }
+            override fun stopListening() = Unit
+            override fun release() = Unit
+        }
+        val engine = SpeechRecognizerEngineImpl(prefs, FakeTinyAsrBackend(available = false), FakeMlKitSttBackend(), system, dispatcher, dispatcher)
+        engine.startListening()
+        advanceUntilIdle()
+        engine.finishListening()
+        advanceUntilIdle()
+        assertEquals("Guten Tag", (engine.state.value as SttState.Result).transcript)
+
+        partial = ""
+        engine.startListening()
+        advanceUntilIdle()
+        engine.finishListening()
+        advanceUntilIdle()
+        assertTrue(engine.state.value is SttState.Error)
+    }
+
     private fun readLeInt(bytes: ByteArray, offset: Int): Int =
         (bytes[offset].toInt() and 0xff) or
             ((bytes[offset + 1].toInt() and 0xff) shl 8) or
             ((bytes[offset + 2].toInt() and 0xff) shl 16) or
             ((bytes[offset + 3].toInt() and 0xff) shl 24)
+
+    private class FakeAudioFocus(var granted: Boolean = true) : SpeechAudioFocus {
+        var held = false
+        var onLost: (() -> Unit)? = null
+        var onAcquire: () -> Unit = {}
+        override fun acquire(onLost: () -> Unit): Boolean {
+            onAcquire()
+            this.onLost = onLost
+            held = granted
+            return granted
+        }
+        override fun release() {
+            held = false
+        }
+    }
 
     private class FakeMlKitSttBackend(
         private val engineName: String = "ML Kit GenAI STT (de-DE)",

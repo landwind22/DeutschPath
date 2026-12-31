@@ -7,6 +7,8 @@ import java.util.Locale
 object StudyReminderSchedule {
     const val DEFAULT_REMINDER_HOUR = 19
     val PRESET_REMINDER_HOURS: List<Int> = listOf(8, 12, 18, 19, 20, 21)
+    private val MAX_NOTIFY_DELAY: Duration = Duration.ofHours(3)
+    private val EARLY_RUN_ALLOWANCE: Duration = Duration.ofMinutes(5)
 
     data class ReminderDecision(
         val shouldNotify: Boolean,
@@ -29,6 +31,16 @@ object StudyReminderSchedule {
             nextTrigger = now.toLocalDate().plusDays(dayOffset).atTime(hour, 0).atZone(now.zone)
         }
         return Duration.between(now, nextTrigger).toMillis().coerceAtLeast(1_000L)
+    }
+
+    /** Android can hold a reminder back for hours, for example overnight, and it would then come at a bad time. */
+    fun isTooLateToNotify(now: ZonedDateTime, targetHour: Int): Boolean {
+        val hour = targetHour.coerceIn(0, 23)
+        val today = now.toLocalDate()
+        val lastTarget = sequenceOf(today.plusDays(1L), today, today.minusDays(1L))
+            .map { it.atTime(hour, 0).atZone(now.zone) }
+            .first { !it.isAfter(now.plus(EARLY_RUN_ALLOWANCE)) }
+        return Duration.between(lastTarget, now) > MAX_NOTIFY_DELAY
     }
 
     fun formatHourLabel(hour: Int): String =

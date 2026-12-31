@@ -41,7 +41,6 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -50,7 +49,10 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -58,9 +60,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.deutschpath.core.domain.phonics.AlphabetLetter
@@ -70,6 +71,7 @@ import com.deutschpath.core.domain.phonics.PhonicsRuleModule
 import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
 import com.deutschpath.core.domain.repository.SrsRepository
+import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import com.deutschpath.core.model.TtsSpeed
 import com.deutschpath.core.model.TtsState
 import com.deutschpath.core.ui.components.AudioControlsRow
@@ -90,6 +92,7 @@ data class AlphabetLabUiState(
     val activeTtsEngine: String = "",
     val srsVocabIds: Set<String> = emptySet(),
     val selfTestCompletedRuns: Int = 0,
+    val defaultSpeed: TtsSpeed = TtsSpeed.NORMAL,
 )
 
 @HiltViewModel
@@ -97,6 +100,7 @@ class AlphabetLabViewModel @Inject constructor(
     private val ttsEngine: SpeechSynthesizerEngine,
     private val srsRepository: SrsRepository,
     private val progressRepository: ProgressRepository,
+    preferencesRepository: UserPreferencesRepository,
 ) : ViewModel() {
 
     private val selfTestRunsFlow = MutableStateFlow(0)
@@ -107,12 +111,14 @@ class AlphabetLabViewModel @Inject constructor(
         ttsEngine.activeEngineName,
         srsRepository.observeAllCards(),
         selfTestRunsFlow,
-    ) { tts, engineName, cards, runs ->
+        preferencesRepository.observePreferences(),
+    ) { tts, engineName, cards, runs, prefs ->
         AlphabetLabUiState(
             isSpeaking = tts is TtsState.Speaking,
             activeTtsEngine = engineName,
             srsVocabIds = cards.map { it.vocabId }.toSet(),
             selfTestCompletedRuns = runs,
+            defaultSpeed = prefs.defaultTtsSpeed,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AlphabetLabUiState())
 
@@ -144,17 +150,16 @@ class AlphabetLabViewModel @Inject constructor(
         recordedCurrentRun = true
         val scorePercent = ((knownCount * 100) / totalCount.coerceAtLeast(1)).coerceIn(0, 100)
         viewModelScope.launch {
-            progressRepository.recordSpeakingAttempt(scorePercent, LocalDate.now().toEpochDay())
+            progressRepository.recordPractice(
+                xpEarned = if (scorePercent >= 70) 8 else 3,
+                epochDay = LocalDate.now().toEpochDay(),
+            )
             selfTestRunsFlow.value += 1
         }
     }
 
     fun resetSelfTestRun() {
         recordedCurrentRun = false
-    }
-
-    override fun onCleared() {
-        ttsEngine.stop()
     }
 }
 
@@ -164,20 +169,8 @@ fun AlphabetLabRoute(
     viewModel: AlphabetLabViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val lifecycleOwner = LocalLifecycleOwner.current
 
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE) {
-                viewModel.stopAudio()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.stopAudio()
-        }
-    }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.stopAudio() }
 
     AlphabetLabScreen(
         state = state,
@@ -203,8 +196,13 @@ fun AlphabetLabScreen(
     modifier: Modifier = Modifier,
 ) {
     var activeTab by rememberSaveable { mutableIntStateOf(0) }
-    var slowMode by rememberSaveable { mutableStateOf(false) }
-    val activeSpeed = if (slowMode) TtsSpeed.SLOW else TtsSpeed.NORMAL
+    var slowModeChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val slowMode = slowModeChoice ?: (state.defaultSpeed == TtsSpeed.SLOW)
+    val activeSpeed = when {
+        slowMode -> TtsSpeed.SLOW
+        state.defaultSpeed == TtsSpeed.SLOW -> TtsSpeed.NORMAL
+        else -> state.defaultSpeed
+    }
     val tabs = listOf("Letters", "Rules", "Test", "Words")
 
     Scaffold(
@@ -213,7 +211,7 @@ fun AlphabetLabScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Das Alphabet · Phonics Lab", style = MaterialTheme.typography.titleMedium)
+                        Text("Das Alphabet · Phonics Lab", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                         if (state.activeTtsEngine.isNotBlank()) {
                             Text(
                                 "Offline TTS: ${state.activeTtsEngine}",
@@ -231,8 +229,8 @@ fun AlphabetLabScreen(
                 actions = {
                     FilterChip(
                         selected = slowMode,
-                        onClick = { slowMode = !slowMode },
-                        label = { Text(if (slowMode) "0.7x" else "1.0x") },
+                        onClick = { slowModeChoice = !slowMode },
+                        label = { Text(activeSpeed.label) },
                         leadingIcon = {
                             Icon(Icons.Rounded.SlowMotionVideo, contentDescription = null, modifier = Modifier.size(16.dp))
                         },
@@ -240,7 +238,11 @@ fun AlphabetLabScreen(
                             .padding(end = 8.dp)
                             .defaultMinSize(minHeight = 48.dp)
                             .semantics {
-                                contentDescription = if (slowMode) "Slow speed active, switch to normal" else "Normal speed active, switch to slow"
+                                contentDescription = when (activeSpeed) {
+                                    TtsSpeed.SLOW -> "Slow speed active, switch to normal"
+                                    TtsSpeed.NORMAL -> "Normal speed active, switch to slow"
+                                    TtsSpeed.FAST -> "Fast speed active, switch to slow"
+                                }
                             },
                     )
                 },
@@ -287,6 +289,7 @@ fun AlphabetLabScreen(
                     )
                     else -> WordsTabContent(
                         srsVocabIds = state.srsVocabIds,
+                        activeSpeed = activeSpeed,
                         onSpeak = onSpeak,
                         onAddWordToSrs = onAddWordToSrs,
                         onAddAllToSrs = onAddAllToSrs,
@@ -360,7 +363,7 @@ private fun LettersTabContent(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     AudioControlsRow(
-                        onPlayNormal = { onSpeak(selected.ttsPrompt, TtsSpeed.NORMAL) },
+                        onPlayNormal = { onSpeak(selected.ttsPrompt, activeSpeed) },
                         onPlaySlow = { onSpeak(selected.ttsPrompt, TtsSpeed.SLOW) },
                         isPlaying = isSpeaking,
                     )
@@ -370,7 +373,7 @@ private fun LettersTabContent(
 
         item(key = "special_letters") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Die Umlaute & Eszett", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Die Umlaute & Eszett", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -391,7 +394,7 @@ private fun LettersTabContent(
 
         item(key = "base_letters") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("A–Z Letter Soundboard", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("A–Z Letter Soundboard", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -419,6 +422,7 @@ private fun LetterTile(
     onClick: () -> Unit,
 ) {
     Surface(
+        selected = isSelected,
         onClick = onClick,
         shape = MaterialTheme.shapes.medium,
         color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -433,20 +437,31 @@ private fun LetterTile(
                 contentDescription = "Letter ${letter.symbol}, ${letter.spokenName}, ${letter.ipa}"
             },
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = letter.symbol,
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                text = letter.ipa,
-                style = MaterialTheme.typography.labelSmall,
-            )
+        Box(contentAlignment = Alignment.Center) {
+            Column(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = letter.symbol,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = letter.ipa,
+                    style = MaterialTheme.typography.labelSmall,
+                )
+            }
+            if (isSelected) {
+                Icon(
+                    Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(3.dp)
+                        .size(14.dp),
+                )
+            }
         }
     }
 }
@@ -494,7 +509,9 @@ private fun PhonicsRuleCard(
                     text = module.title,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() },
                 )
                 Spacer(Modifier.width(8.dp))
                 Surface(
@@ -568,10 +585,11 @@ private fun SelfTestTabContent(
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(44.dp))
-                        Text("Self-Test Complete!", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Text("Self-Test Complete!", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                         Text(
                             "$knownCount / ${items.size} mastered",
                             style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                         )
                         Button(
                             onClick = {
@@ -601,7 +619,7 @@ private fun SelfTestTabContent(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("Read-Aloud Syllable Test", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Read-Aloud Syllable Test", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                         Text("${safeIdx + 1} / ${items.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     }
                     ExpressiveProgressBar(
@@ -663,7 +681,7 @@ private fun SelfTestTabContent(
                                 textAlign = TextAlign.Center,
                             )
                             AudioControlsRow(
-                                onPlayNormal = { onSpeak(current.ttsPrompt, TtsSpeed.NORMAL) },
+                                onPlayNormal = { onSpeak(current.ttsPrompt, activeSpeed) },
                                 onPlaySlow = { onSpeak(current.ttsPrompt, TtsSpeed.SLOW) },
                                 isPlaying = isSpeaking,
                             )
@@ -717,6 +735,7 @@ private fun SelfTestTabContent(
 @Composable
 private fun WordsTabContent(
     srsVocabIds: Set<String>,
+    activeSpeed: TtsSpeed,
     onSpeak: (String, TtsSpeed) -> Unit,
     onAddWordToSrs: (PhonicsAnchorWord) -> Unit,
     onAddAllToSrs: () -> Unit,
@@ -745,9 +764,10 @@ private fun WordsTabContent(
                         text = "${words.size} A1.1 Anchor Words",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
+                        modifier = Modifier.semantics { heading() },
                     )
                     Text(
-                        text = "$addedCount / ${words.size} in SRS deck",
+                        text = "$addedCount / ${words.size} in review deck",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Button(
@@ -763,7 +783,7 @@ private fun WordsTabContent(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(if (allAdded) "All ${words.size} in SRS" else "Add All ${words.size} to SRS")
+                        Text(if (allAdded) "All ${words.size} in review" else "Add All ${words.size} to review")
                     }
                 }
             }
@@ -794,7 +814,7 @@ private fun WordsTabContent(
                             modifier = Modifier.weight(1f),
                         )
                         IconButton(
-                            onClick = { onSpeak(word.displayGerman, TtsSpeed.NORMAL) },
+                            onClick = { onSpeak(word.displayGerman, activeSpeed) },
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.VolumeUp, contentDescription = "Hear ${word.displayGerman}")
@@ -811,7 +831,7 @@ private fun WordsTabContent(
                         ) {
                             Icon(
                                 imageVector = if (inSrs) Icons.Rounded.CheckCircle else Icons.Rounded.Add,
-                                contentDescription = if (inSrs) "In SRS deck" else "Add ${word.german} to SRS",
+                                contentDescription = if (inSrs) "In review deck" else "Add ${word.german} to review",
                                 tint = if (inSrs) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }

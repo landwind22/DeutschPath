@@ -1,9 +1,12 @@
 package com.deutschpath.app.ui.match
 
+import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -38,6 +41,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,18 +58,27 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.app.ui.common.ErrorBar
 import com.deutschpath.core.domain.repository.CurriculumRepository
+import com.deutschpath.core.domain.repository.FeedbackSound
+import com.deutschpath.core.domain.repository.FeedbackSoundPlayer
 import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
+import com.deutschpath.core.domain.repository.UserPreferencesRepository
+import com.deutschpath.core.domain.repository.currentOrDefault
 import com.deutschpath.core.model.TtsSpeed
+import com.deutschpath.core.model.TtsState
 import com.deutschpath.core.model.VocabEntry
+import com.deutschpath.core.ui.components.AnswerOptionState
 import com.deutschpath.core.ui.components.ExpressiveProgressBar
+import com.deutschpath.core.ui.components.TactileTile
 import com.deutschpath.core.ui.theme.LocalDeutschPathColors
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import java.util.Locale
 import javax.inject.Inject
 import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -96,6 +114,10 @@ data class MatchBlitzUiState(
     val selectedEnglishId: String? = null,
     val mismatchFeedback: Boolean = false,
     val earnedXp: Int = 0,
+    val hapticsEnabled: Boolean = false,
+    val loadFailed: Boolean = false,
+    val audioError: String? = null,
+    val saveError: String? = null,
 ) {
     companion object {
         const val MATCH_BLITZ_SECONDS = 60
@@ -108,6 +130,8 @@ class MatchBlitzViewModel @Inject constructor(
     private val curriculumRepository: CurriculumRepository,
     private val progressRepository: ProgressRepository,
     private val ttsEngine: SpeechSynthesizerEngine,
+    private val preferencesRepository: UserPreferencesRepository,
+    private val feedbackSoundPlayer: FeedbackSoundPlayer,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MatchBlitzUiState())
@@ -119,19 +143,46 @@ class MatchBlitzViewModel @Inject constructor(
     private var isPaused = false
     private var loadedUnitId: String? = null
     private var hasLoaded = false
+    private var soundsEnabled = false
     private val rng = Random.Default
+
+    init {
+        viewModelScope.launch {
+            ttsEngine.state.collect { tts ->
+                _uiState.update { it.copy(audioError = (tts as? TtsState.Error)?.message) }
+            }
+        }
+    }
 
     fun start(unitId: String?) {
         if (hasLoaded && loadedUnitId == unitId) return
         loadedUnitId = unitId
         hasLoaded = true
+        _uiState.update { it.copy(isLoading = true, loadFailed = false) }
         viewModelScope.launch {
-            val allVocab = curriculumRepository.observeAllVocab().first()
-            val filtered = if (unitId != null) allVocab.filter { it.unitId == unitId } else emptyList()
-            val source = if (filtered.size >= MatchBlitzUiState.BOARD_SIZE + 1) filtered else allVocab
-            val progress = progressRepository.observeUserProgress().first()
-            vocabPool = deduplicateVocab(source)
-            _uiState.update { it.copy(personalBest = progress.matchBlitzBestScore, isLoading = false) }
+            val preferences = preferencesRepository.currentOrDefault()
+            soundsEnabled = preferences.soundEffectsEnabled
+            try {
+                val allVocab = curriculumRepository.observeAllVocab().first()
+                val filtered = if (unitId != null) allVocab.filter { it.unitId == unitId } else emptyList()
+                val source = if (filtered.size >= MatchBlitzUiState.BOARD_SIZE + 1) filtered else allVocab
+                val progress = progressRepository.observeUserProgress().first()
+                vocabPool = deduplicateVocab(source)
+                _uiState.update {
+                    it.copy(
+                        personalBest = progress.matchBlitzBestScore,
+                        hapticsEnabled = preferences.hapticsEnabled,
+                        isLoading = false,
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w("DeutschPath", "Match Blitz words failed to load", e)
+                hasLoaded = false
+                _uiState.update { it.copy(isLoading = false, loadFailed = true) }
+                return@launch
+            }
             if (vocabPool.isNotEmpty()) {
                 startNewRound()
             }
@@ -157,6 +208,7 @@ class MatchBlitzViewModel @Inject constructor(
                 combo = 0,
                 bestCombo = 0,
                 personalBest = it.personalBest,
+                hapticsEnabled = it.hapticsEnabled,
                 boardPairs = board,
                 leftOrder = board.shuffled(rng),
                 rightOrder = board.shuffled(rng),
@@ -236,6 +288,9 @@ class MatchBlitzViewModel @Inject constructor(
             }
             return
         }
+        if (soundsEnabled) {
+            feedbackSoundPlayer.play(if (germanId == englishId) FeedbackSound.CORRECT else FeedbackSound.INCORRECT)
+        }
         if (germanId == englishId) {
             var dealNextBoard = false
             _uiState.update { current ->
@@ -285,14 +340,29 @@ class MatchBlitzViewModel @Inject constructor(
         recordRoundIfNeeded()
     }
 
-    private fun recordRoundIfNeeded() {
+    /** Leaving mid-round keeps the score. A failed save stays on the screen, so the learner can retry. */
+    fun leave(onLeft: () -> Unit) {
+        val current = _uiState.value
+        if (current.isFinished || current.matchedPairs == 0) {
+            onLeft()
+            return
+        }
+        timerJob?.cancel()
+        timerJob = null
+        recordRoundIfNeeded(onSaved = onLeft)
+    }
+
+    fun retrySave() = recordRoundIfNeeded()
+
+    private fun recordRoundIfNeeded(onSaved: () -> Unit = {}) {
         if (roundRecorded) return
         roundRecorded = true
         val current = _uiState.value
         val xp = (current.matchedPairs * 2 + current.bestCombo).coerceIn(0, 60)
-        _uiState.update { it.copy(earnedXp = xp) }
-        if (current.matchedPairs > 0) {
-            viewModelScope.launch {
+        _uiState.update { it.copy(earnedXp = xp, saveError = null) }
+        if (current.matchedPairs == 0) return
+        viewModelScope.launch {
+            try {
                 withContext(NonCancellable) {
                     progressRepository.recordMatchBlitzResult(
                         matchedPairs = current.matchedPairs,
@@ -300,7 +370,15 @@ class MatchBlitzViewModel @Inject constructor(
                         epochDay = LocalDate.now().toEpochDay(),
                     )
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w("DeutschPath", "Match Blitz round was not saved", e)
+                roundRecorded = false
+                _uiState.update { it.copy(isFinished = true, saveError = "Could not save this round.") }
+                return@launch
             }
+            onSaved()
         }
     }
 
@@ -324,11 +402,6 @@ class MatchBlitzViewModel @Inject constructor(
         if (pool.isEmpty()) return emptyList()
         return pool.shuffled(rng).take(MatchBlitzUiState.BOARD_SIZE.coerceAtMost(pool.size))
     }
-
-    override fun onCleared() {
-        timerJob?.cancel()
-        ttsEngine.stop()
-    }
 }
 
 @Composable
@@ -348,19 +421,20 @@ fun MatchBlitzRoute(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            viewModel.onPause()
-        }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val leave = { viewModel.leave(onLeft = onBack) }
+    BackHandler(enabled = !state.isFinished && state.matchedPairs > 0, onBack = leave)
     MatchBlitzScreen(
         state = state,
-        onBack = onBack,
+        onBack = leave,
         onSelectGerman = viewModel::selectGerman,
         onSelectEnglish = viewModel::selectEnglish,
         onPlayAgain = viewModel::startNewRound,
         onFinishEarly = viewModel::finishEarly,
+        onRetryLoad = { viewModel.start(unitId) },
+        onRetrySave = viewModel::retrySave,
     )
 }
 
@@ -374,13 +448,29 @@ fun MatchBlitzScreen(
     onPlayAgain: () -> Unit,
     onFinishEarly: () -> Unit,
     modifier: Modifier = Modifier,
+    onRetryLoad: () -> Unit = {},
+    onRetrySave: () -> Unit = {},
 ) {
     val semantic = LocalDeutschPathColors.current
+    val haptics = LocalHapticFeedback.current
+
+    LaunchedEffect(state.matchedPairs) {
+        if (state.hapticsEnabled && state.matchedPairs > 0) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+    LaunchedEffect(state.mismatchFeedback) {
+        if (state.hapticsEnabled && state.mismatchFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Match Blitz", style = MaterialTheme.typography.titleMedium) },
+                title = {
+                    Text(
+                        "Match Blitz",
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                },
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
@@ -403,6 +493,7 @@ fun MatchBlitzScreen(
                 },
             )
         },
+        bottomBar = { state.audioError?.let { ErrorBar(it) } },
         modifier = modifier,
     ) { padding ->
         if (state.isLoading) {
@@ -430,10 +521,18 @@ fun MatchBlitzScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        "No vocabulary words loaded yet.",
+                        if (state.loadFailed) "Could not load your words." else "No vocabulary words loaded yet.",
                         style = MaterialTheme.typography.titleMedium,
                         textAlign = TextAlign.Center,
                     )
+                    if (state.loadFailed) {
+                        OutlinedButton(
+                            onClick = onRetryLoad,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        ) {
+                            Text("Try again")
+                        }
+                    }
                     Button(
                         onClick = onBack,
                         modifier = Modifier.defaultMinSize(minHeight = 48.dp),
@@ -453,24 +552,22 @@ fun MatchBlitzScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 StatChip(
                     icon = Icons.Rounded.Timer,
                     label = "${state.remainingSeconds}s",
-                    modifier = Modifier.weight(1f),
                 )
                 StatChip(
                     icon = Icons.Rounded.Bolt,
                     label = "${state.matchedPairs} matched",
-                    modifier = Modifier.weight(1f),
                 )
                 StatChip(
                     icon = Icons.Rounded.EmojiEvents,
                     label = "Best ${state.personalBest}",
-                    modifier = Modifier.weight(1f),
                 )
             }
 
@@ -493,7 +590,12 @@ fun MatchBlitzScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Icon(Icons.Rounded.EmojiEvents, contentDescription = null, modifier = Modifier.size(40.dp))
-                        Text("Zeit ist um!", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (state.remainingSeconds == 0) "Zeit ist um!" else "Runde beendet!",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.semantics { heading() },
+                        )
                         Text(
                             "${state.matchedPairs} pairs matched · Best combo ${state.bestCombo}×",
                             style = MaterialTheme.typography.bodyLarge,
@@ -502,6 +604,19 @@ fun MatchBlitzScreen(
                             "+${state.earnedXp} XP earned · Personal best: ${state.personalBest}",
                             style = MaterialTheme.typography.titleSmall,
                         )
+                        state.saveError?.let { err ->
+                            Text(
+                                err,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                            OutlinedButton(
+                                onClick = onRetrySave,
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) {
+                                Text("Save again")
+                            }
+                        }
                         Spacer(Modifier.height(6.dp))
                         Button(
                             onClick = onPlayAgain,
@@ -543,6 +658,7 @@ fun MatchBlitzScreen(
                         "Not a match — try another pair.",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 } else {
                     Text(
@@ -622,39 +738,18 @@ private fun MatchWordTile(
     isPaused: Boolean,
     onClick: () -> Unit,
 ) {
-    val semantic = LocalDeutschPathColors.current
-    Surface(
-        onClick = onClick,
-        enabled = !isMatched && !isPaused,
-        shape = MaterialTheme.shapes.medium,
-        color = when {
-            isMatched -> semantic.successContainer.copy(alpha = 0.55f)
-            isSelected -> MaterialTheme.colorScheme.primaryContainer
-            else -> MaterialTheme.colorScheme.surfaceContainerLow
+    TactileTile(
+        text = text,
+        state = when {
+            isMatched -> AnswerOptionState.CORRECT
+            isSelected -> AnswerOptionState.SELECTED
+            else -> AnswerOptionState.IDLE
         },
-        border = BorderStroke(
-            width = if (isSelected) 2.dp else 1.dp,
-            color = when {
-                isMatched -> semantic.success
-                isSelected -> MaterialTheme.colorScheme.primary
-                else -> MaterialTheme.colorScheme.outlineVariant
-            },
-        ),
+        enabled = !isMatched && !isPaused,
+        stateLabel = "Matched".takeIf { isMatched },
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 64.dp),
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp),
-        ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                color = if (isMatched) semantic.onSuccessContainer else MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
+    )
 }

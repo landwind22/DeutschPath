@@ -1,6 +1,7 @@
 package com.deutschpath.core.domain.usecase
 
 import com.deutschpath.core.domain.ai.RuleBasedGermanTutor
+import com.deutschpath.core.domain.progress.ActivityAchievements
 import com.deutschpath.core.domain.progress.CefrEstimator
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.ProgressBackupRepository
@@ -10,21 +11,23 @@ import com.deutschpath.core.domain.repository.SrsRepository
 import com.deutschpath.core.domain.speech.GermanPronunciationScorer
 import com.deutschpath.core.domain.srs.Sm2Scheduler
 import com.deutschpath.core.model.AchievementId
+import com.deutschpath.core.model.BackupPreview
 import com.deutschpath.core.model.CefrEstimate
 import com.deutschpath.core.model.DailyActivity
 import com.deutschpath.core.model.DailyQuest
 import com.deutschpath.core.model.DeutschPathBackup
 import com.deutschpath.core.model.Exercise
-import com.deutschpath.core.model.GrammaticalGender
+import com.deutschpath.core.model.GermanText
+import com.deutschpath.core.model.Lesson
 import com.deutschpath.core.model.PronunciationResult
 import com.deutschpath.core.model.QuestKind
 import com.deutschpath.core.model.ReviewRating
 import com.deutschpath.core.model.SpokenWordTimestamp
 import com.deutschpath.core.model.SrsCard
-import com.deutschpath.core.model.VocabEntry
+import com.deutschpath.core.model.UserProgress
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 
 class GetRoadmapUseCase(
     private val curriculumRepository: CurriculumRepository,
@@ -32,28 +35,30 @@ class GetRoadmapUseCase(
     operator fun invoke(): Flow<RoadmapData> = curriculumRepository.observeRoadmap()
 }
 
+/** [TYPO] counts as correct, but the learner should see the right spelling. */
+enum class AnswerGrade { CORRECT, TYPO, WRONG }
+
 class EvaluateExerciseAnswerUseCase {
-    fun evaluateText(exercise: Exercise.FillInTheBlank, userInput: String): Boolean {
-        val normalized = normalizeInput(userInput)
-        if (normalized.isBlank()) return false
-        val accepted = (listOf(exercise.blankAnswer) + exercise.acceptedAnswers)
-            .map(::normalizeInput)
-            .toSet()
-        return normalized in accepted
+    fun gradeText(exercise: Exercise.FillInTheBlank, userInput: String): AnswerGrade {
+        val given = GermanText.fold(userInput)
+        return when {
+            given.isBlank() -> AnswerGrade.WRONG
+            given in exercise.acceptedForms -> AnswerGrade.CORRECT
+            exercise.wordHints.any { GermanText.fold(it) == given } -> AnswerGrade.WRONG
+            intendedAnswer(exercise, userInput) != null -> AnswerGrade.TYPO
+            else -> AnswerGrade.WRONG
+        }
     }
+
+    /** The accepted answer that the learner misspelled, or null when the input is not a typo of any of them. */
+    fun intendedAnswer(exercise: Exercise.FillInTheBlank, userInput: String): String? =
+        (listOf(exercise.blankAnswer) + exercise.acceptedAnswers).firstOrNull { SpellingTolerance.isTypo(userInput, it) }
 
     fun evaluateSentenceBuild(exercise: Exercise.SentenceBuild, assembledTokens: List<String>): Boolean {
-        val assembled = normalizeInput(assembledTokens.joinToString(" "))
-        val target = normalizeInput(exercise.targetGermanTokens.joinToString(" "))
-        val accepted = (listOf(target) + exercise.acceptedSentences.map(::normalizeInput)).toSet()
-        return assembled in accepted
+        val accepted = exercise.acceptedSentences + exercise.targetGermanTokens.joinToString(" ")
+        val assembled = GermanText.fold(assembledTokens.joinToString(" "))
+        return accepted.any { GermanText.fold(it) == assembled }
     }
-
-    private fun normalizeInput(value: String): String =
-        value.trim()
-            .lowercase()
-            .replace(Regex("[.,!?;:\"'„“]"), "")
-            .replace(Regex("\\s+"), " ")
 }
 
 class EvaluateAchievementsUseCase {
@@ -76,10 +81,7 @@ class EvaluateAchievementsUseCase {
     ): List<AchievementId> {
         val candidates = mutableListOf<AchievementId>()
         if (lessonsCompleted >= 1) candidates += AchievementId.FIRST_LESSON
-        if (currentStreakDays >= 3) candidates += AchievementId.STREAK_3
-        if (currentStreakDays >= 7) candidates += AchievementId.STREAK_7
-        if (srsCardsCount >= 25) candidates += AchievementId.VOCAB_25
-        if (srsCardsCount >= 50) candidates += AchievementId.VOCAB_50
+        candidates += ActivityAchievements.reached(currentStreakDays, srsCardsCount)
         if (bestSpeakingScore >= 90) candidates += AchievementId.FIRST_SPEAKING_90
         if (storiesCompleted >= 1) candidates += AchievementId.FIRST_STORY
         if (radioCompletedCount >= 1) candidates += AchievementId.FIRST_RADIO
@@ -106,39 +108,73 @@ class EvaluateAchievementsUseCase {
     }
 }
 
+/** [xpEarned] is the XP really added, which is less than the lesson's reward when the lesson is replayed. */
+data class LessonCompletion(
+    val xpEarned: Int,
+    val newlyUnlocked: List<AchievementId>,
+    val streakDays: Int,
+    val streakExtended: Boolean,
+)
+
 class CompleteLessonUseCase(
     private val curriculumRepository: CurriculumRepository,
     private val progressRepository: ProgressRepository,
     private val srsRepository: SrsRepository,
     private val evaluateAchievementsUseCase: EvaluateAchievementsUseCase,
 ) {
+    /**
+     * [streakAtStart] and [unlockedAtStart] are from the moment the lesson was opened. A speaking drill inside the lesson
+     * already counts as activity, so reading them at the end would hide the streak day and awards that the lesson earned.
+     */
     suspend operator fun invoke(
         unitId: String,
         lessonId: String,
         scorePercent: Int,
         baseXp: Int,
+        missedVocabIds: Set<String>,
         todayEpochDay: Long,
-    ): List<AchievementId> {
-        val bonusXp = if (scorePercent >= 90) 10 else 0
+        streakAtStart: Int,
+        unlockedAtStart: Set<AchievementId>,
+    ): LessonCompletion {
+        val lesson = curriculumRepository.observeLesson(lessonId).first()
+        val xpEarned = when {
+            lesson?.isCompleted == true -> ProgressRepository.REPLAY_LESSON_XP
+            scorePercent >= 90 -> baseXp + ACCURACY_BONUS_XP
+            else -> baseXp
+        }
+        // Before the lesson is recorded, so that a retry after a failure still pays the full XP.
+        scheduleReviews(lesson, unitId, missedVocabIds, todayEpochDay)
         progressRepository.recordLessonCompletion(
             lessonId = lessonId,
             unitId = unitId,
             scorePercent = scorePercent,
-            xpEarned = baseXp + bonusXp,
+            xpEarned = xpEarned,
             epochDay = todayEpochDay,
         )
 
-        val unitVocab = curriculumRepository.observeVocabForUnit(unitId).first()
-        if (unitVocab.isNotEmpty()) {
-            srsRepository.upsertCardsForVocab(unitVocab, todayEpochDay)
+        return try {
+            val progress = progressRepository.observeUserProgress().first()
+            LessonCompletion(
+                xpEarned = xpEarned,
+                newlyUnlocked = unlockAchievements(progress, unlockedAtStart, todayEpochDay),
+                streakDays = progress.currentStreakDays,
+                streakExtended = progress.currentStreakDays > streakAtStart,
+            )
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            // The lesson is saved, and reporting a failure would make the learner record it twice.
+            // The next lesson unlocks any achievement that is missing now.
+            LessonCompletion(xpEarned, newlyUnlocked = emptyList(), streakDays = streakAtStart, streakExtended = false)
         }
+    }
 
+    private suspend fun unlockAchievements(
+        progress: UserProgress,
+        unlockedAtStart: Set<AchievementId>,
+        todayEpochDay: Long,
+    ): List<AchievementId> {
         val roadmap = curriculumRepository.observeRoadmap().first()
-        val progress = progressRepository.observeUserProgress().first()
-        val unlocked = progressRepository.observeAchievements().first()
-            .filter { it.isUnlocked }
-            .map { it.id }
-            .toSet()
         val allCards = srsRepository.observeAllCards().first()
         val completedUnitIds = roadmap.units
             .filter { unit -> unit.lessons.isNotEmpty() && unit.lessons.all { it.isCompleted } }
@@ -154,7 +190,7 @@ class CompleteLessonUseCase(
         val optionalPacks = roadmap.packs.count { !it.isBundledCore && it.installState == com.deutschpath.core.model.PackInstallState.INSTALLED }
 
         val newlyUnlocked = evaluateAchievementsUseCase.findNewlyUnlocked(
-            alreadyUnlocked = unlocked,
+            alreadyUnlocked = unlockedAtStart,
             lessonsCompleted = progress.lessonsCompletedCount,
             currentStreakDays = progress.currentStreakDays,
             srsCardsCount = allCards.size,
@@ -174,6 +210,30 @@ class CompleteLessonUseCase(
             progressRepository.unlockAchievement(achievement, todayEpochDay)
         }
         return newlyUnlocked
+    }
+
+    /** The words of this lesson come up tomorrow and the missed ones today. */
+    private suspend fun scheduleReviews(
+        lesson: Lesson?,
+        unitId: String,
+        missedVocabIds: Set<String>,
+        todayEpochDay: Long,
+    ) {
+        val lessonVocabIds = lesson?.exercises.orEmpty().flatMap { it.relatedVocabIds }.toSet()
+        val lessonWords = if (lessonVocabIds.isEmpty()) {
+            curriculumRepository.observeVocabForUnit(unitId).first()
+        } else {
+            curriculumRepository.observeAllVocab().first().filter { it.id in lessonVocabIds }
+        }
+        srsRepository.upsertCardsForVocab(
+            vocabEntries = lessonWords.filterNot { it.id in missedVocabIds },
+            firstDueEpochDay = todayEpochDay + 1L,
+        )
+        srsRepository.markMissed(missedVocabIds, todayEpochDay)
+    }
+
+    private companion object {
+        const val ACCURACY_BONUS_XP = 10
     }
 }
 
@@ -196,9 +256,13 @@ class SubmitSrsReviewUseCase(
     ): SrsCard {
         val updated = scheduler.schedule(card, rating, todayEpochDay)
         srsRepository.saveCard(updated)
-        val xp = if (rating == ReviewRating.AGAIN) 2 else 5
-        progressRepository.recordSrsReview(todayEpochDay, xp)
+        // "Again" leaves the card in today's queue, so counting it would reward tapping it over and over.
+        if (rating != ReviewRating.AGAIN) progressRepository.recordSrsReview(todayEpochDay, RECALL_XP)
         return updated
+    }
+
+    private companion object {
+        const val RECALL_XP = 5
     }
 }
 
@@ -215,26 +279,6 @@ class EvaluateSpeechAttemptUseCase(
         val result = scorer.score(targetGerman, transcript, wordTimestamps)
         progressRepository.recordSpeakingAttempt(result.score, todayEpochDay)
         return result
-    }
-}
-
-class SearchDictionaryUseCase(
-    private val curriculumRepository: CurriculumRepository,
-) {
-    operator fun invoke(
-        query: String,
-        genderFilter: GrammaticalGender? = null,
-    ): Flow<List<VocabEntry>> = curriculumRepository.observeAllVocab().map { entries ->
-        val trimmed = query.trim().lowercase()
-        entries.filter { entry ->
-            val genderMatches = genderFilter == null || entry.article == genderFilter
-            val queryMatches = trimmed.isEmpty() ||
-                entry.german.lowercase().contains(trimmed) ||
-                entry.english.lowercase().contains(trimmed) ||
-                entry.ipa.lowercase().contains(trimmed) ||
-                entry.displayGerman.lowercase().contains(trimmed)
-            genderMatches && queryMatches
-        }
     }
 }
 
@@ -260,6 +304,8 @@ class ExportBackupUseCase(
 class ImportBackupUseCase(
     private val backupRepository: ProgressBackupRepository,
 ) {
+    suspend fun preview(rawJson: String): Result<BackupPreview> = backupRepository.previewBackupJson(rawJson)
+
     suspend operator fun invoke(rawJson: String): Result<DeutschPathBackup> =
         backupRepository.importBackupJson(rawJson)
 }
@@ -312,7 +358,7 @@ class ComputeDailyQuestsUseCase {
                 epochDay = epochDay,
                 kind = QuestKind.IMMERSION_ACTIVITY,
                 title = "3 reviews or drills",
-                subtitle = "Strengthen SRS memory, Radio, Video, or Speaking",
+                subtitle = "Strengthen your memory, Radio, Video, or Speaking",
                 current = practice,
                 target = 3,
                 rewardXp = 15,

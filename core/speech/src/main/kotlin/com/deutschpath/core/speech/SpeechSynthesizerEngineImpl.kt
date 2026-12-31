@@ -3,6 +3,7 @@ package com.deutschpath.core.speech
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioTrack
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -21,6 +22,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -31,6 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -58,6 +61,7 @@ internal interface SystemTtsBackend {
 class SpeechSynthesizerEngineImpl internal constructor(
     private val mlKitTts: MlKitTtsBackend,
     private val systemTts: SystemTtsBackend,
+    private val audioFocus: SpeechAudioFocus,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : SpeechSynthesizerEngine {
 
@@ -67,6 +71,7 @@ class SpeechSynthesizerEngineImpl internal constructor(
     ) : this(
         mlKitTts = MlKitGenAiTtsAdapter(),
         systemTts = AndroidSystemTtsAdapter(context),
+        audioFocus = AndroidSpeechAudioFocus(context, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK),
     )
 
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
@@ -106,14 +111,21 @@ class SpeechSynthesizerEngineImpl internal constructor(
         val prevJob = synchronized(jobLock) {
             speakJob.also { speakJob = null }
         }
+        val ended = AtomicBoolean(false)
         val emitState: (TtsState) -> Unit = { newState ->
-            if (sessionSeq.get() == mySession) {
-                _state.value = newState
-                when (newState) {
-                    TtsState.Idle -> _events.tryEmit(TtsEvent.Completed(mySession))
-                    is TtsState.Error -> _events.tryEmit(TtsEvent.Failed(mySession, newState.message))
-                    is TtsState.Speaking -> Unit
+            synchronized(jobLock) {
+                if (sessionSeq.get() == mySession) {
+                    _state.value = newState
+                    when (newState) {
+                        TtsState.Idle -> _events.tryEmit(TtsEvent.Completed(mySession))
+                        is TtsState.Error -> _events.tryEmit(TtsEvent.Failed(mySession, newState.message))
+                        is TtsState.Speaking -> Unit
+                    }
                 }
+            }
+            if (newState !is TtsState.Speaking) {
+                ended.set(true)
+                releaseFocusAfterPause(mySession)
             }
         }
         val job = scope.launch {
@@ -123,6 +135,24 @@ class SpeechSynthesizerEngineImpl internal constructor(
                 mlKitTts.stop()
                 systemTts.stop()
                 if (sessionSeq.get() != mySession) return@withLock
+            }
+            if (sessionSeq.get() != mySession) return@launch
+            val hasFocus = audioFocus.acquire(
+                onLost = {
+                    // The focus outlives the line by a moment. Losing it then is no fault the learner should see.
+                    if (!ended.get()) emitState(TtsState.Error("Playback stopped because another app started using audio."))
+                    mlKitTts.stop()
+                    systemTts.stop()
+                },
+            )
+            if (sessionSeq.get() != mySession) {
+                // stop() came while the focus was being acquired, so nothing else would release it.
+                audioFocus.release()
+                return@launch
+            }
+            if (!hasFocus) {
+                emitState(TtsState.Error("Another app is using audio right now. Try again in a moment."))
+                return@launch
             }
             if (speed == TtsSpeed.NORMAL && mlKitTts.trySpeak(cleaned, emitState)) {
                 if (sessionSeq.get() == mySession) {
@@ -145,20 +175,33 @@ class SpeechSynthesizerEngineImpl internal constructor(
     }
 
     override fun stop() {
-        sessionSeq.incrementAndGet()
         val prevJob = synchronized(jobLock) {
+            sessionSeq.incrementAndGet()
+            _state.value = TtsState.Idle
             speakJob.also { speakJob = null }
         }
         prevJob?.cancel()
         mlKitTts.stop()
         systemTts.stop()
-        _state.value = TtsState.Idle
+        audioFocus.release()
+    }
+
+    /** Lines read back to back keep the focus, so background music does not pump up and down between them. */
+    private fun releaseFocusAfterPause(session: Long) {
+        scope.launch {
+            delay(FOCUS_LINGER_MS)
+            if (sessionSeq.get() == session) audioFocus.release()
+        }
     }
 
     override fun release() {
         stop()
         mlKitTts.release()
         systemTts.release()
+    }
+
+    private companion object {
+        const val FOCUS_LINGER_MS = 700L
     }
 }
 
@@ -341,115 +384,144 @@ private class AndroidSystemTtsAdapter(
     context: Context,
 ) : SystemTtsBackend, TextToSpeech.OnInitListener {
 
+    private class Request(val text: String, val speed: TtsSpeed, val onState: (TtsState) -> Unit)
+
+    private val appContext = context.applicationContext
     private val stateLock = Any()
-    private var tts: TextToSpeech? = TextToSpeech(context.applicationContext, this)
     private var ready = false
-    private var pendingSpeak: Triple<String, TtsSpeed, (TtsState) -> Unit>? = null
+    private var initError: String? = null
+    private var pending: Request? = null
+    private var active: Request? = null
     private var activeUtteranceId: String? = null
-    private var currentText: String = ""
-    private var currentCallback: ((TtsState) -> Unit)? = null
+    private var tts: TextToSpeech? = null
 
     override fun onInit(status: Int) {
-        if (status != TextToSpeech.SUCCESS) {
-            val cb = synchronized(stateLock) {
+        val engine = synchronized(stateLock) { tts }
+        val error = when {
+            status != TextToSpeech.SUCCESS || engine == null -> "No German text-to-speech engine is available on this device."
+            engine.setLanguage(Locale.GERMANY) < TextToSpeech.LANG_AVAILABLE ->
+                "German voice missing. Install the offline German (de-DE) voice in Android text-to-speech settings."
+            else -> null
+        }
+        if (error != null) {
+            val waiting = synchronized(stateLock) {
                 ready = false
-                currentCallback
+                initError = error
+                pending.also { pending = null }
             }
-            cb?.invoke(TtsState.Error("German TTS engine unavailable on this device."))
+            waiting?.onState?.invoke(TtsState.Error(error))
             return
         }
-        val engine = synchronized(stateLock) { tts } ?: return
-        val langResult = engine.setLanguage(Locale.GERMANY)
-        if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
-            val cb = synchronized(stateLock) {
-                ready = false
-                currentCallback
-            }
-            cb?.invoke(TtsState.Error("Install the offline German (de-DE) voice in Android Settings."))
-            return
-        }
-        val offlineGermanVoice = engine.voices
+        checkNotNull(engine)
+        engine.voices
             ?.filter { it.locale.language == Locale.GERMAN.language && !it.isNetworkConnectionRequired }
             ?.maxByOrNull { it.quality }
-        if (offlineGermanVoice != null) {
-            engine.voice = offlineGermanVoice
-        }
-        engine.setOnUtteranceProgressListener(
-            object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {
-                    val snapshot = activeSnapshot(utteranceId) ?: return
-                    snapshot.second(TtsState.Speaking(text = snapshot.first, engineName = "Android Offline TTS"))
-                }
-
-                override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
-                    val snapshot = activeSnapshot(utteranceId) ?: return
-                    snapshot.second(
-                        TtsState.Speaking(
-                            text = snapshot.first,
-                            activeStart = start,
-                            activeEnd = end,
-                            engineName = "Android Offline TTS",
-                        ),
-                    )
-                }
-
-                override fun onDone(utteranceId: String?) {
-                    val snapshot = activeSnapshot(utteranceId, clear = true) ?: return
-                    snapshot.second(TtsState.Idle)
-                }
-
-                @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) {
-                    onError(utteranceId, TextToSpeech.ERROR)
-                }
-
-                override fun onError(utteranceId: String?, errorCode: Int) {
-                    val snapshot = activeSnapshot(utteranceId, clear = true) ?: return
-                    snapshot.second(TtsState.Error("Audio playback failed (code $errorCode)."))
-                }
-            },
-        )
-        val pending = synchronized(stateLock) {
+            ?.let { engine.voice = it }
+        engine.setAudioAttributes(AndroidSpeechAudioFocus.SPEECH_ATTRIBUTES)
+        engine.setOnUtteranceProgressListener(progressListener)
+        val waiting = synchronized(stateLock) {
             ready = true
-            pendingSpeak.also { pendingSpeak = null }
+            initError = null
+            pending.also { pending = null }
         }
-        pending?.let { (text, speed, onState) -> speak(text, speed, onState) }
+        waiting?.let { speak(it.text, it.speed, it.onState) }
     }
 
-    private fun activeSnapshot(utteranceId: String?, clear: Boolean = false): Pair<String, (TtsState) -> Unit>? =
+    private val progressListener = object : UtteranceProgressListener() {
+        override fun onStart(utteranceId: String?) {
+            val request = activeRequest(utteranceId) ?: return
+            request.onState(TtsState.Speaking(text = request.text, engineName = ENGINE_LABEL))
+        }
+
+        override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
+            val request = activeRequest(utteranceId) ?: return
+            request.onState(
+                TtsState.Speaking(
+                    text = request.text,
+                    activeStart = start,
+                    activeEnd = end,
+                    engineName = ENGINE_LABEL,
+                ),
+            )
+        }
+
+        override fun onDone(utteranceId: String?) {
+            activeRequest(utteranceId, clear = true)?.onState?.invoke(TtsState.Idle)
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun onError(utteranceId: String?) {
+            onError(utteranceId, TextToSpeech.ERROR)
+        }
+
+        override fun onError(utteranceId: String?, errorCode: Int) {
+            activeRequest(utteranceId, clear = true)
+                ?.onState
+                ?.invoke(TtsState.Error("Audio playback failed (code $errorCode)."))
+        }
+    }
+
+    // After every field: TextToSpeech may call onInit from inside its own constructor.
+    init {
+        createEngine()
+    }
+
+    /** Holds the lock so an onInit on another thread cannot run before [tts] is set. */
+    private fun createEngine() = synchronized(stateLock) {
+        tts = TextToSpeech(appContext, this)
+    }
+
+    private fun activeRequest(utteranceId: String?, clear: Boolean = false): Request? =
         synchronized(stateLock) {
             if (utteranceId == null || utteranceId != activeUtteranceId) return@synchronized null
-            val cb = currentCallback ?: return@synchronized null
-            val text = currentText
-            if (clear) {
-                activeUtteranceId = null
+            active.also {
+                if (clear) {
+                    activeUtteranceId = null
+                    active = null
+                }
             }
-            text to cb
         }
 
     override fun speak(text: String, speed: TtsSpeed, onState: (TtsState) -> Unit) {
+        val request = Request(text, speed, onState)
         val utteranceId = UUID.randomUUID().toString()
+        var retryInit = false
         val engine = synchronized(stateLock) {
-            currentText = text
-            currentCallback = onState
-            val instance = tts ?: return@synchronized null
             if (!ready) {
-                pendingSpeak = Triple(text, speed, onState)
-                return
+                pending = request
+                retryInit = initError != null
+                initError = null
+                null
+            } else {
+                active = request
+                activeUtteranceId = utteranceId
+                tts
             }
-            activeUtteranceId = utteranceId
-            instance
-        } ?: run {
-            onState(TtsState.Error("TTS engine is not initialized."))
+        }
+        if (retryInit) {
+            // The learner may have installed the voice since the last failure.
+            val old = synchronized(stateLock) { tts.also { tts = null } }
+            runCatching { old?.shutdown() }
+            createEngine()
             return
         }
+        if (engine == null) return
         engine.setSpeechRate(speed.multiplier)
-        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId) != TextToSpeech.SUCCESS) {
+            synchronized(stateLock) {
+                ready = false
+                initError = "speak failed"
+            }
+            activeRequest(utteranceId, clear = true)
+                ?.onState
+                ?.invoke(TtsState.Error("Audio playback failed. Tap again to retry."))
+        }
     }
 
     override fun stop() {
         val engine = synchronized(stateLock) {
-            pendingSpeak = null
+            pending = null
+            active = null
             activeUtteranceId = null
             tts
         }
@@ -459,14 +531,18 @@ private class AndroidSystemTtsAdapter(
     override fun release() {
         val engine = synchronized(stateLock) {
             ready = false
-            pendingSpeak = null
+            pending = null
+            active = null
             activeUtteranceId = null
-            currentCallback = null
             tts.also { tts = null }
         }
         runCatching {
             engine?.stop()
             engine?.shutdown()
         }
+    }
+
+    private companion object {
+        const val ENGINE_LABEL = "Android Offline TTS"
     }
 }

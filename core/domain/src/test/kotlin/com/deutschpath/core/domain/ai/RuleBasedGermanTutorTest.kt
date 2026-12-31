@@ -166,4 +166,74 @@ class RuleBasedGermanTutorTest {
             Locale.setDefault(originalLocale)
         }
     }
+
+    @Test
+    fun `accepts correct german that looks like a mistake`() {
+        val correct = listOf(
+            "Sie ist eine zuverlässige Kollegin.",
+            "Sie hat eine Tochter.",
+            "Man sagt, sie habe Geld.",
+            "Sagen Sie, ist das Zimmer frei?",
+            "Es sind drei Kinder hier.",
+            "Wenn ich sie habe, bin ich froh.",
+            "Ein Freund von ihr ist nett.",
+            "Ihr ist kalt.",
+            "Das muss ich haben!",
+            "Ich wohne in der Stadt.",
+            "Ich gebe der Frau das Buch.",
+            "Das Auto der Frau ist rot.",
+            "Die Brötchen sind frisch.",
+            "Das ist für die Brötchen.",
+            "Hat der Mann Zeit?",
+            "Heute hat ein Arzt angerufen.",
+            "Was für ein Mann ist das?",
+            "Ich bleibe, um der Frau zu helfen.",
+            "Leute, die Kaffee trinken, schlafen schlecht.",
+            "Ist das Kaffee?",
+            "Wir können uns morgen treffen.",
+            "Ich reise gern.",
+            "Pass auf, er ist weg!",
+            "Morgen! Ich bin Anna.",
+            "Ich bin voll müde.",
+            "Man soll nie 'Ich bin voll' sagen.",
+            "Ich bleibe, weil ich lerne und arbeite.",
+            "Mein Mann und ich haben zwei Kinder.",
+            "Mein Bruder und ich sind müde.",
+            "Seine Frau und er haben ein Haus.",
+            "Möchten Sie nicht einen Kaffee trinken?",
+            "Kannst du nicht einen Moment warten?",
+            "Hier Ihr Kaffee, bitte.",
+        )
+        correct.forEach { sentence ->
+            val result = tutor.correctSentence(sentence)
+            assertTrue("'$sentence' is correct but became '${result.corrected}'", result.isCorrect)
+        }
+    }
+
+    @Test
+    fun `still corrects real mistakes next to the accepted forms`() {
+        val corrections = mapOf(
+            "Sie bin nett." to "Sie sind nett.",
+            "Wir hat Zeit." to "Wir haben Zeit.",
+            "Er hat ein Bruder." to "Er hat einen Bruder.",
+            "Maria trinkt ein Kaffee." to "Maria trinkt einen Kaffee.",
+            "Die Mann ist nett." to "Der Mann ist nett.",
+            "Wo ist das Bahnhof?" to "Wo ist der Bahnhof?",
+            "Das ist eine Tisch." to "Das ist ein Tisch.",
+            "Guten morgen!" to "Guten Morgen!",
+            "Die reise ist lang." to "Die Reise ist lang.",
+            "Ich bin voll." to "Ich bin satt.",
+            "Und ich haben Zeit." to "Und ich habe Zeit.",
+            "Ich heiße Tom und ich ist müde." to "Ich heiße Tom und ich bin müde.",
+            "Ich habe nicht ein Auto." to "Ich habe kein Auto.",
+        )
+        corrections.forEach { (mistake, corrected) ->
+            assertEquals(corrected, tutor.correctSentence(mistake).corrected)
+        }
+    }
+
+    @Test
+    fun `a correction leaves other words with the same spelling alone`() {
+        assertEquals("Ich bin müde und er ist hier.", tutor.correctSentence("Ich ist müde und er ist hier.").corrected)
+    }
 }

@@ -1,10 +1,13 @@
 package com.deutschpath.app.ui.path
 
 import android.util.Log
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,10 +29,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.BusinessCenter
@@ -47,6 +52,7 @@ import androidx.compose.material.icons.rounded.LocalCafe
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Restaurant
@@ -58,18 +64,24 @@ import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.WavingHand
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,21 +91,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.app.ui.common.STORAGE_HINT
 import com.deutschpath.core.domain.progress.StreakCalculator
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.ProgressRepository
@@ -108,7 +122,6 @@ import com.deutschpath.core.model.DailyActivity
 import com.deutschpath.core.model.DailyQuest
 import com.deutschpath.core.model.LearningUnit
 import com.deutschpath.core.model.Lesson
-import com.deutschpath.core.model.LessonType
 import com.deutschpath.core.model.PackInstallState
 import com.deutschpath.core.model.Section
 import com.deutschpath.core.model.SrsCard
@@ -116,16 +129,23 @@ import com.deutschpath.core.model.UserPreferences
 import com.deutschpath.core.model.UserProgress
 import com.deutschpath.core.ui.components.ExpressiveLoadingSpinner
 import com.deutschpath.core.ui.components.ExpressiveProgressBar
+import com.deutschpath.core.ui.components.TactileButton
 import com.deutschpath.core.ui.theme.LocalDeutschPathColors
 import com.deutschpath.core.ui.theme.SectionPalette
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -144,7 +164,24 @@ data class PathUiState(
     val completedVideoIds: Set<String> = emptySet(),
     val completedStoryIds: Set<String> = emptySet(),
     val seedError: String? = null,
-)
+) {
+    /** First unlocked, incomplete lesson along the path. Every "you are here" cue reads this one value. */
+    val currentLesson: Lesson? = units.asSequence()
+        .filter { it.isUnlocked }
+        .flatMap { it.lessons.asSequence() }
+        .firstOrNull { !it.isCompleted }
+
+    val isFirstRun: Boolean
+        get() = progress.totalXp == 0 && units.firstOrNull()?.lessons?.isNotEmpty() == true
+
+    val isStreakAtRisk: Boolean
+        get() = progress.currentStreakDays > 0 && todayXp == 0
+
+    fun unlockHint(unit: LearningUnit): String {
+        val previous = units.getOrNull(units.indexOfFirst { it.id == unit.id } - 1) ?: unit
+        return "Finish Unit ${previous.orderIndex} first"
+    }
+}
 
 @HiltViewModel
 class PathViewModel @Inject constructor(
@@ -157,6 +194,8 @@ class PathViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val seedErrorFlow = MutableStateFlow<String?>(null)
+    private val failures = Channel<String>(Channel.BUFFERED)
+    val messages: Flow<String> = failures.receiveAsFlow()
 
     init {
         retrySeed()
@@ -179,11 +218,18 @@ class PathViewModel @Inject constructor(
     fun claimQuest(quest: DailyQuest) {
         if (!quest.isCompleted || quest.isClaimed) return
         viewModelScope.launch {
-            progressRepository.claimDailyQuest(
-                questId = quest.id,
-                rewardXp = quest.rewardXp,
-                epochDay = quest.epochDay,
-            )
+            try {
+                progressRepository.claimDailyQuest(
+                    questId = quest.id,
+                    rewardXp = quest.rewardXp,
+                    epochDay = quest.epochDay,
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.e("DeutschPath", "Claiming a quest failed", e)
+                failures.send("Your reward was not saved. $STORAGE_HINT")
+            }
         }
     }
 
@@ -221,7 +267,8 @@ class PathViewModel @Inject constructor(
             claimedQuestIds = extras.claimedQuestIds,
         )
         PathUiState(
-            isLoading = false,
+            // Room emits empty tables while the bundled curriculum is still being seeded.
+            isLoading = core.roadmap.units.isEmpty() && extras.seedError == null,
             sections = core.roadmap.sections,
             units = core.roadmap.units,
             progress = core.progress,
@@ -236,7 +283,7 @@ class PathViewModel @Inject constructor(
             completedStoryIds = extras.completedStoryIds,
             seedError = extras.seedError,
         )
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = PathUiState(),
@@ -288,6 +335,7 @@ fun PathRoute(
         onStartCall = onStartCall,
         onClaimQuest = viewModel::claimQuest,
         onRetrySeed = viewModel::retrySeed,
+        messages = viewModel.messages,
     )
 }
 
@@ -308,31 +356,45 @@ fun PathScreen(
     onStartCall: ((personaName: String, topicId: String?) -> Unit)? = null,
     onClaimQuest: (DailyQuest) -> Unit = {},
     onRetrySeed: () -> Unit = {},
+    messages: Flow<String> = emptyFlow(),
 ) {
+    // Null follows the current lesson, so the open unit moves along with the learner.
     var selectedUnitId by rememberSaveable { mutableStateOf<String?>(null) }
+    var isSelectionCollapsed by rememberSaveable { mutableStateOf(false) }
+    var hasScrolledToCurrent by rememberSaveable { mutableStateOf(false) }
     var showSectionSheet by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val haptics = LocalHapticFeedback.current
 
-    val selectedUnit = state.units.firstOrNull { it.id == selectedUnitId }
-        ?: state.units.firstOrNull { u -> u.isUnlocked && u.lessons.any { !it.isCompleted } }
+    val currentUnitId = state.currentLesson?.unitId
+    val selectedUnit = state.units.firstOrNull { it.id == (selectedUnitId ?: currentUnitId) }
+        ?: state.units.firstOrNull { it.id == currentUnitId }
         ?: state.units.firstOrNull()
 
     val hasLabsEntry = onOpenAlphabetLab != null || onOpenMasteryLab != null || onStartCall != null
-    val sectionScrollIndices = remember(state.sections, state.units, state.progress.totalXp, state.dailyQuests, hasLabsEntry) {
-        val unitsBySection = state.units.groupBy { it.sectionId }
-        val firstUnit = state.units.firstOrNull()
-        val hasFirstRun = state.progress.totalXp == 0 && firstUnit?.lessons?.isNotEmpty() == true
-        var cursor = 1
-        if (hasFirstRun) cursor += 1
-        if (state.dailyQuests.isNotEmpty()) cursor += 1
-        if (hasLabsEntry) cursor += 1
-        buildMap {
-            state.sections.forEach { section ->
-                put(section.id, cursor)
-                cursor += 1 + unitsBySection[section.id].orEmpty().size
-            }
+    val itemIndices = remember(state, hasLabsEntry) { roadmapItemIndices(state, hasLabsEntry) }
+    val currentUnitIndex = currentUnitId?.let { itemIndices[it] }
+
+    LaunchedEffect(currentUnitIndex != null) {
+        if (currentUnitIndex == null || hasScrolledToCurrent) return@LaunchedEffect
+        hasScrolledToCurrent = true
+        if (currentUnitId != state.units.firstOrNull()?.id) listState.scrollToUnit(currentUnitIndex, animate = false)
+    }
+
+    val showMessage: (String) -> Unit = { message ->
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
         }
+    }
+    LaunchedEffect(messages) { messages.collect(showMessage) }
+    val onLockedTap: (LearningUnit) -> Unit = { unit -> showMessage(state.unlockHint(unit)) }
+    val claimQuest: (DailyQuest) -> Unit = { quest ->
+        if (state.preferences.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        onClaimQuest(quest)
+        showMessage("${quest.rewardXp} XP claimed")
     }
 
     BoxWithConstraints(
@@ -391,7 +453,9 @@ fun PathScreen(
                     state = state,
                     listState = listState,
                     selectedUnitId = selectedUnit?.id,
-                    onSelectUnit = { selectedUnitId = it.id },
+                    onSelectUnit = { unit -> selectedUnitId = unit.id.takeUnless { it == currentUnitId } },
+                    onLockedTap = onLockedTap,
+                    onShowMessage = showMessage,
                     onStartLesson = onStartLesson,
                     onOpenGuidebook = onOpenGuidebook,
                     onOpenStory = onOpenStory,
@@ -403,7 +467,7 @@ fun PathScreen(
                     onStartCall = onStartCall,
                     onOpenProfile = onOpenProfile,
                     onOpenSections = { showSectionSheet = true },
-                    onClaimQuest = onClaimQuest,
+                    onClaimQuest = claimQuest,
                     showInlineLessons = false,
                     modifier = Modifier
                         .weight(1.1f)
@@ -412,6 +476,7 @@ fun PathScreen(
                 selectedUnit?.let { unit ->
                     UnitDetailPane(
                         unit = unit,
+                        state = state,
                         palette = LocalDeutschPathColors.current.paletteFor(unit.sectionId),
                         onStartLesson = onStartLesson,
                         onOpenGuidebook = onOpenGuidebook,
@@ -419,6 +484,7 @@ fun PathScreen(
                         onOpenRoleplay = onOpenRoleplay,
                         onOpenRadio = onOpenRadio,
                         onOpenVideo = onOpenVideo,
+                        onLockedTap = { onLockedTap(unit) },
                         modifier = Modifier
                             .weight(0.9f)
                             .fillMaxHeight()
@@ -430,10 +496,17 @@ fun PathScreen(
             RoadmapColumn(
                 state = state,
                 listState = listState,
-                selectedUnitId = selectedUnit?.id,
+                selectedUnitId = selectedUnit?.id?.takeUnless { isSelectionCollapsed },
                 onSelectUnit = { unit ->
-                    selectedUnitId = if (selectedUnitId == unit.id) null else unit.id
+                    if (unit.id == selectedUnit?.id) {
+                        isSelectionCollapsed = !isSelectionCollapsed
+                    } else {
+                        selectedUnitId = unit.id.takeUnless { it == currentUnitId }
+                        isSelectionCollapsed = false
+                    }
                 },
+                onLockedTap = onLockedTap,
+                onShowMessage = showMessage,
                 onStartLesson = onStartLesson,
                 onOpenGuidebook = onOpenGuidebook,
                 onOpenStory = onOpenStory,
@@ -445,13 +518,26 @@ fun PathScreen(
                 onStartCall = onStartCall,
                 onOpenProfile = onOpenProfile,
                 onOpenSections = { showSectionSheet = true },
-                onClaimQuest = onClaimQuest,
+                onClaimQuest = claimQuest,
                 showInlineLessons = true,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp),
             )
         }
+
+        RoadmapOverlay(
+            listState = listState,
+            currentUnitIndex = currentUnitIndex,
+            snackbarHostState = snackbarHostState,
+            onJumpToCurrent = { index ->
+                scope.launch { listState.scrollToUnit(index, animate = true) }
+            },
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth(if (isWide) 0.55f else 1f)
+                .padding(horizontal = 16.dp),
+        )
     }
 
     if (showSectionSheet) {
@@ -468,7 +554,7 @@ fun PathScreen(
                 units = state.units,
                 availableOptionalPackCount = state.availableOptionalPackCount,
                 onSelectSection = { sectionId ->
-                    val idx = sectionScrollIndices[sectionId] ?: 0
+                    val idx = itemIndices[sectionId] ?: 0
                     scope.launch {
                         sheetState.hide()
                         showSectionSheet = false
@@ -487,12 +573,77 @@ fun PathScreen(
     }
 }
 
+private const val PRIMARY_ACTION_INDEX = 1
+private const val SECTION_HEADER = "section_header"
+
+/** List position of every section header and unit by id. Mirrors the item order in [RoadmapColumn]. */
+private fun roadmapItemIndices(state: PathUiState, hasLabsEntry: Boolean): Map<String, Int> {
+    val unitsBySection = state.units.groupBy { it.sectionId }
+    var cursor = PRIMARY_ACTION_INDEX
+    if (state.isFirstRun || state.currentLesson != null) cursor++
+    if (state.dailyQuests.isNotEmpty()) cursor++
+    if (hasLabsEntry) cursor++
+    return buildMap {
+        state.sections.forEach { section ->
+            put(section.id, cursor++)
+            unitsBySection[section.id].orEmpty().forEach { unit -> put(unit.id, cursor++) }
+        }
+    }
+}
+
+/** Puts a unit right below the pinned section header. The header has a size only once it is on screen, hence two passes. */
+private suspend fun LazyListState.scrollToUnit(index: Int, animate: Boolean) {
+    repeat(2) {
+        val headerSize = layoutInfo.visibleItemsInfo.firstOrNull { it.contentType == SECTION_HEADER }?.size ?: 0
+        if (animate) animateScrollToItem(index, -headerSize) else scrollToItem(index, -headerSize)
+    }
+}
+
+/** Floats over the bottom of the list: the way back to the current unit, and short messages. */
+@Composable
+private fun RoadmapOverlay(
+    listState: LazyListState,
+    currentUnitIndex: Int?,
+    snackbarHostState: SnackbarHostState,
+    onJumpToCurrent: (index: Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // The main button at the top already leads to the current lesson, so the jump button waits until that has gone too.
+    val showJumpButton by remember(listState, currentUnitIndex) {
+        derivedStateOf {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            currentUnitIndex != null &&
+                visible.isNotEmpty() &&
+                visible.none { it.index == PRIMARY_ACTION_INDEX || it.index == currentUnitIndex }
+        }
+    }
+    Column(modifier = modifier) {
+        AnimatedVisibility(
+            visible = showJumpButton,
+            enter = fadeIn() + scaleIn(),
+            exit = fadeOut() + scaleOut(),
+            modifier = Modifier
+                .align(Alignment.End)
+                .padding(bottom = 16.dp),
+        ) {
+            ExtendedFloatingActionButton(onClick = { currentUnitIndex?.let(onJumpToCurrent) }) {
+                Icon(Icons.Rounded.MyLocation, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Jump to current")
+            }
+        }
+        SnackbarHost(hostState = snackbarHostState)
+    }
+}
+
 @Composable
 private fun RoadmapColumn(
     state: PathUiState,
     listState: LazyListState,
     selectedUnitId: String?,
     onSelectUnit: (LearningUnit) -> Unit,
+    onLockedTap: (LearningUnit) -> Unit,
+    onShowMessage: (String) -> Unit,
     onStartLesson: (unitId: String, lessonId: String) -> Unit,
     onOpenGuidebook: (unitId: String) -> Unit,
     onOpenStory: (storyId: String) -> Unit,
@@ -514,7 +665,7 @@ private fun RoadmapColumn(
     LazyColumn(
         state = listState,
         modifier = modifier,
-        contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item(key = "hud") {
@@ -527,7 +678,8 @@ private fun RoadmapColumn(
 
         val firstUnit = state.units.firstOrNull()
         val firstLesson = firstUnit?.lessons?.firstOrNull()
-        if (state.progress.totalXp == 0 && firstUnit != null && firstLesson != null) {
+        val currentLesson = state.currentLesson
+        if (state.isFirstRun && firstUnit != null && firstLesson != null) {
             item(key = "first_run_cta") {
                 Surface(
                     shape = MaterialTheme.shapes.large,
@@ -548,17 +700,28 @@ private fun RoadmapColumn(
                             text = "Start with greetings, polite Sie vs. du, and German sounds in under 4 minutes — 100% offline.",
                             style = MaterialTheme.typography.bodyMedium,
                         )
-                        Button(
+                        TactileButton(
                             onClick = { onStartLesson(firstUnit.id, firstLesson.id) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                             Text("Start Lesson 1: ${firstLesson.title}")
                         }
                     }
+                }
+            }
+        } else if (currentLesson != null) {
+            item(key = "continue_cta") {
+                TactileButton(
+                    onClick = { onStartLesson(currentLesson.unitId, currentLesson.id) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Text(
+                        text = "Continue: ${currentLesson.title}",
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -642,8 +805,8 @@ private fun RoadmapColumn(
                     if (onOpenAlphabetLab != null) {
                         Surface(
                             shape = MaterialTheme.shapes.large,
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Row(
@@ -662,7 +825,7 @@ private fun RoadmapColumn(
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
-                                FilledTonalButton(
+                                Button(
                                     onClick = onOpenAlphabetLab,
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                 ) {
@@ -694,7 +857,7 @@ private fun RoadmapColumn(
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
-                                FilledTonalButton(
+                                Button(
                                     onClick = onOpenMasteryLab,
                                     modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                                 ) {
@@ -710,7 +873,7 @@ private fun RoadmapColumn(
         state.sections.forEach { section ->
             val sectionUnits = unitsBySection[section.id].orEmpty()
             val palette = semantic.paletteFor(section.id)
-            item(key = "section_${section.id}") {
+            stickyHeader(key = "section_${section.id}", contentType = SECTION_HEADER) {
                 SectionBanner(
                     section = section,
                     units = sectionUnits,
@@ -729,6 +892,8 @@ private fun RoadmapColumn(
                     UnitPathNodeCard(
                         unit = unit,
                         palette = palette,
+                        currentLessonId = currentLesson?.id,
+                        storyDone = unit.storyId in state.completedStoryIds,
                         isSelected = unit.id == selectedUnitId,
                         onSelect = { onSelectUnit(unit) },
                         onOpenGuidebook = { onOpenGuidebook(unit.id) },
@@ -740,12 +905,14 @@ private fun RoadmapColumn(
                                 onStartLesson(unit.id, nextLesson.id)
                             }
                         },
-                        expandedLessons = showInlineLessons && unit.id == selectedUnitId,
+                        showInlineLessons = showInlineLessons,
                         onStartLesson = onStartLesson,
+                        onLockedTap = { onLockedTap(unit) },
                     )
                     UnitSteppingStoneTrail(
                         unit = unit,
                         palette = palette,
+                        currentLessonId = currentLesson?.id,
                         storyDone = unit.storyId in state.completedStoryIds,
                         radioDone = unit.radioId in state.completedRadioIds,
                         videoDone = unit.videoId in state.completedVideoIds,
@@ -754,6 +921,8 @@ private fun RoadmapColumn(
                         onOpenRoleplay = onOpenRoleplay,
                         onOpenRadio = onOpenRadio,
                         onOpenVideo = onOpenVideo,
+                        onLockedTap = { onLockedTap(unit) },
+                        onShowMessage = onShowMessage,
                     )
                 }
             }
@@ -858,12 +1027,13 @@ private fun RoadmapHud(
                 MetricPill(
                     icon = Icons.Rounded.LocalFireDepartment,
                     value = "${state.progress.currentStreakDays}",
-                    contentDesc = if (state.progress.streakFreezeProtected) {
-                        "${state.progress.currentStreakDays} day streak, protected by streak freeze"
-                    } else {
-                        "${state.progress.currentStreakDays} day streak"
+                    contentDesc = buildString {
+                        append("${state.progress.currentStreakDays} day streak")
+                        if (state.progress.streakFreezeProtected) append(", protected by streak freeze")
+                        if (state.isStreakAtRisk) append(", not extended yet today")
                     },
-                    tint = semantic.streakTint,
+                    tint = if (state.todayXp > 0) semantic.streakTint else MaterialTheme.colorScheme.onSurfaceVariant,
+                    badge = Icons.Rounded.AcUnit.takeIf { state.progress.streakFreezeProtected },
                     onClick = onOpenProfile,
                 )
                 MetricPill(
@@ -882,6 +1052,13 @@ private fun RoadmapHud(
                         onClick = onOpenProfile,
                     )
                 }
+            }
+            if (state.isStreakAtRisk) {
+                Text(
+                    text = "Practise today to keep your ${state.progress.currentStreakDays}-day streak",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
             }
         }
 
@@ -985,7 +1162,9 @@ private fun DailyQuestsCard(
                         )
                         quest.isCompleted -> Button(
                             onClick = { onClaim(quest) },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .semantics { contentDescription = "Claim ${quest.rewardXp} XP" },
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                         ) {
                             Text("+${quest.rewardXp}")
@@ -1015,6 +1194,7 @@ private fun MetricPill(
     contentDesc: String,
     tint: Color,
     onClick: () -> Unit,
+    badge: ImageVector? = null,
 ) {
     Surface(
         onClick = onClick,
@@ -1036,6 +1216,14 @@ private fun MetricPill(
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+            badge?.let {
+                Icon(
+                    imageVector = it,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
@@ -1054,35 +1242,50 @@ private fun SectionBanner(
         color = palette.container,
         contentColor = palette.onContainer,
         border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.25f)),
-        modifier = Modifier.fillMaxWidth(),
+        // The opaque strip hides the units that scroll past the rounded corners while the banner is pinned.
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(vertical = 6.dp),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = palette.accent,
-                    contentColor = palette.onAccent,
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = palette.accent,
+                        contentColor = palette.onAccent,
+                    ) {
+                        Text(
+                            text = section.cefrLevel.code,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
                     Text(
-                        text = section.cefrLevel.code,
-                        style = MaterialTheme.typography.labelSmall,
+                        text = section.title,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics { heading() },
                     )
                 }
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = section.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
                 Text(
                     text = section.subtitle,
                     style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(Modifier.width(10.dp))
@@ -1102,254 +1305,6 @@ private fun SectionBanner(
     }
 }
 
-private enum class StoneKind { LESSON, STORY, RADIO, VIDEO, ROLEPLAY, TROPHY }
-
-private data class SteppingStone(
-    val id: String,
-    val label: String,
-    val contentDesc: String,
-    val kind: StoneKind,
-    val icon: ImageVector,
-    val isCompleted: Boolean,
-    val isCurrent: Boolean,
-    val isUnlocked: Boolean,
-    val onClick: (() -> Unit)?,
-)
-
-@Composable
-private fun UnitSteppingStoneTrail(
-    unit: LearningUnit,
-    palette: SectionPalette,
-    storyDone: Boolean,
-    radioDone: Boolean,
-    videoDone: Boolean,
-    onStartLesson: (lessonId: String) -> Unit,
-    onOpenStory: (storyId: String) -> Unit,
-    onOpenRoleplay: ((scenarioId: String) -> Unit)?,
-    onOpenRadio: ((episodeId: String) -> Unit)?,
-    onOpenVideo: ((videoId: String) -> Unit)?,
-) {
-    val firstIncompleteIdx = unit.lessons.indexOfFirst { !it.isCompleted }
-    val allLessonsDone = unit.lessons.isNotEmpty() && firstIncompleteIdx == -1
-
-    val stones = buildList {
-        unit.lessons.forEachIndexed { idx, lesson ->
-            val icon = when (lesson.type) {
-                LessonType.VOCABULARY -> Icons.Rounded.Star
-                LessonType.GRAMMAR -> Icons.AutoMirrored.Rounded.MenuBook
-                LessonType.LISTENING_SPEAKING -> Icons.Rounded.Headphones
-                LessonType.REVIEW -> Icons.Rounded.CheckCircle
-            }
-            val shortLabel = when (lesson.type) {
-                LessonType.VOCABULARY -> "Vocab"
-                LessonType.GRAMMAR -> "Grammar"
-                LessonType.LISTENING_SPEAKING -> "Listen"
-                LessonType.REVIEW -> "Review"
-            }
-            add(
-                SteppingStone(
-                    id = lesson.id,
-                    label = shortLabel,
-                    contentDesc = "${lesson.title}${if (lesson.isCompleted) ", completed" else ""}",
-                    kind = StoneKind.LESSON,
-                    icon = if (lesson.isCompleted) Icons.Rounded.CheckCircle else icon,
-                    isCompleted = lesson.isCompleted,
-                    isCurrent = unit.isUnlocked && idx == firstIncompleteIdx,
-                    isUnlocked = unit.isUnlocked || lesson.isCompleted,
-                    onClick = { onStartLesson(lesson.id) },
-                ),
-            )
-        }
-        unit.storyId?.let { sid ->
-            add(
-                SteppingStone(
-                    id = "stone_story_$sid",
-                    label = "Story",
-                    contentDesc = "Unit ${unit.orderIndex} reading story${if (storyDone) ", completed" else ""}",
-                    kind = StoneKind.STORY,
-                    icon = if (storyDone) Icons.Rounded.CheckCircle else Icons.Rounded.AutoStories,
-                    isCompleted = storyDone,
-                    isCurrent = false,
-                    isUnlocked = unit.isUnlocked,
-                    onClick = { onOpenStory(sid) },
-                ),
-            )
-        }
-        val radioId = unit.radioId
-        if (radioId != null && onOpenRadio != null) {
-            add(
-                SteppingStone(
-                    id = "stone_radio_$radioId",
-                    label = "Radio",
-                    contentDesc = "Unit ${unit.orderIndex} DeutschRadio episode${if (radioDone) ", completed" else ""}",
-                    kind = StoneKind.RADIO,
-                    icon = if (radioDone) Icons.Rounded.CheckCircle else Icons.Rounded.Radio,
-                    isCompleted = radioDone,
-                    isCurrent = false,
-                    isUnlocked = unit.isUnlocked,
-                    onClick = { onOpenRadio(radioId) },
-                ),
-            )
-        }
-        val videoId = unit.videoId
-        if (videoId != null && onOpenVideo != null) {
-            add(
-                SteppingStone(
-                    id = "stone_video_$videoId",
-                    label = "Video",
-                    contentDesc = "Unit ${unit.orderIndex} video lesson${if (videoDone) ", completed" else ""}",
-                    kind = StoneKind.VIDEO,
-                    icon = if (videoDone) Icons.Rounded.CheckCircle else Icons.Rounded.Videocam,
-                    isCompleted = videoDone,
-                    isCurrent = false,
-                    isUnlocked = unit.isUnlocked,
-                    onClick = { onOpenVideo(videoId) },
-                ),
-            )
-        }
-        val roleplayId = unit.roleplayId
-        if (roleplayId != null && onOpenRoleplay != null) {
-            add(
-                SteppingStone(
-                    id = "stone_roleplay_$roleplayId",
-                    label = "Roleplay",
-                    contentDesc = "Unit ${unit.orderIndex} roleplay adventure",
-                    kind = StoneKind.ROLEPLAY,
-                    icon = Icons.Rounded.Forum,
-                    isCompleted = false,
-                    isCurrent = false,
-                    isUnlocked = unit.isUnlocked,
-                    onClick = { onOpenRoleplay(roleplayId) },
-                ),
-            )
-        }
-        add(
-            SteppingStone(
-                id = "stone_trophy_${unit.id}",
-                label = if (allLessonsDone) "Mastered" else "Unit ${unit.orderIndex}",
-                contentDesc = if (allLessonsDone) "Unit ${unit.orderIndex} mastered" else "Unit ${unit.orderIndex} trophy locked",
-                kind = StoneKind.TROPHY,
-                icon = Icons.Rounded.EmojiEvents,
-                isCompleted = allLessonsDone,
-                isCurrent = false,
-                isUnlocked = allLessonsDone,
-                onClick = null,
-            ),
-        )
-    }
-
-    val biasPattern = listOf(0f, -0.5f, -0.78f, 0f, 0.78f, 0.5f)
-    val rowHeight = 82.dp
-    val nodeSize = 56.dp
-    val totalHeight = rowHeight * stones.size
-    val density = LocalDensity.current
-
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(totalHeight),
-    ) {
-        val maxShiftDp = (maxWidth * 0.24f).coerceAtMost(84.dp)
-        val centerXPx = with(density) { (maxWidth / 2).toPx() }
-        val rowHeightPx = with(density) { rowHeight.toPx() }
-        val maxShiftPx = with(density) { maxShiftDp.toPx() }
-        val lineColor = if (unit.isUnlocked) palette.pathLine else MaterialTheme.colorScheme.outlineVariant
-
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val path = Path()
-            stones.indices.forEach { i ->
-                val x = centerXPx + biasPattern[i % biasPattern.size] * maxShiftPx
-                val y = rowHeightPx * i + with(density) { (nodeSize / 2).toPx() }
-                if (i == 0) {
-                    path.moveTo(x, y)
-                } else {
-                    val prevX = centerXPx + biasPattern[(i - 1) % biasPattern.size] * maxShiftPx
-                    val prevY = rowHeightPx * (i - 1) + with(density) { (nodeSize / 2).toPx() }
-                    val midY = (prevY + y) / 2f
-                    path.cubicTo(prevX, midY, x, midY, x, y)
-                }
-            }
-            drawPath(
-                path = path,
-                color = lineColor,
-                style = Stroke(width = with(density) { 4.dp.toPx() }, cap = StrokeCap.Round),
-            )
-        }
-
-        Column(modifier = Modifier.fillMaxSize()) {
-            stones.forEachIndexed { idx, stone ->
-                val shiftDp = maxShiftDp * biasPattern[idx % biasPattern.size]
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(rowHeight),
-                    contentAlignment = Alignment.TopCenter,
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .offset(x = shiftDp)
-                            .width(88.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        val containerColor = when {
-                            stone.isCompleted -> palette.accent
-                            stone.isCurrent -> palette.container
-                            stone.isUnlocked -> MaterialTheme.colorScheme.surfaceContainerLow
-                            else -> MaterialTheme.colorScheme.surfaceContainerHighest
-                        }
-                        val contentColor = when {
-                            stone.isCompleted -> palette.onAccent
-                            stone.isCurrent -> palette.onContainer
-                            stone.isUnlocked -> palette.accent
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                        val borderColor = when {
-                            stone.isCurrent -> palette.accent
-                            stone.isCompleted -> palette.accent
-                            stone.isUnlocked -> palette.accent.copy(alpha = 0.45f)
-                            else -> MaterialTheme.colorScheme.outlineVariant
-                        }
-                        val clickable = stone.isUnlocked && stone.onClick != null
-                        Surface(
-                            onClick = { stone.onClick?.invoke() },
-                            enabled = clickable,
-                            shape = CircleShape,
-                            color = containerColor,
-                            contentColor = contentColor,
-                            border = BorderStroke(if (stone.isCurrent) 3.dp else 2.dp, borderColor),
-                            shadowElevation = if (stone.isCurrent) 4.dp else 1.dp,
-                            modifier = Modifier
-                                .size(nodeSize)
-                                .semantics { contentDescription = stone.contentDesc },
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = if (!stone.isUnlocked && stone.kind == StoneKind.LESSON) {
-                                        Icons.Rounded.Lock
-                                    } else {
-                                        stone.icon
-                                    },
-                                    contentDescription = null,
-                                    modifier = Modifier.size(24.dp),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = stone.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (stone.isUnlocked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun SectionSwitcherSheetContent(
     sections: List<Section>,
@@ -1364,6 +1319,7 @@ private fun SectionSwitcherSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1422,24 +1378,35 @@ private fun SectionSwitcherSheetContent(
 private fun UnitPathNodeCard(
     unit: LearningUnit,
     palette: SectionPalette,
+    currentLessonId: String?,
+    storyDone: Boolean,
     isSelected: Boolean,
+    showInlineLessons: Boolean,
     onSelect: () -> Unit,
     onOpenGuidebook: () -> Unit,
     onOpenStory: () -> Unit,
     onStartNextLesson: () -> Unit,
-    expandedLessons: Boolean,
     onStartLesson: (unitId: String, lessonId: String) -> Unit,
+    onLockedTap: () -> Unit,
 ) {
     val semantic = LocalDeutschPathColors.current
     val completedCount = unit.lessons.count { it.isCompleted }
     val totalCount = unit.lessons.size.coerceAtLeast(1)
     val fraction = completedCount.toFloat() / totalCount.toFloat()
     val allDone = unit.lessons.isNotEmpty() && completedCount == unit.lessons.size
+    val selection = when {
+        showInlineLessons -> if (isSelected) "Expanded" else "Collapsed"
+        else -> if (isSelected) "Selected" else "Not selected"
+    }
 
     Surface(
+        onClick = onSelect,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onSelect),
+            .semantics {
+                role = Role.Button
+                stateDescription = if (unit.isUnlocked) selection else "$selection, locked"
+            },
         shape = MaterialTheme.shapes.large,
         color = if (isSelected) {
             MaterialTheme.colorScheme.surfaceContainerHigh
@@ -1497,6 +1464,7 @@ private fun UnitPathNodeCard(
                         text = "Unit ${unit.orderIndex} · ${unit.titleGerman}",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics { heading() },
                     )
                     Text(
                         text = unit.title,
@@ -1511,41 +1479,38 @@ private fun UnitPathNodeCard(
                 }
             }
 
-            if (expandedLessons) {
+            if (showInlineLessons && isSelected) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     unit.lessons.forEach { lesson ->
                         LessonRowItem(
                             lesson = lesson,
                             accentColor = palette.accent,
-                            enabled = unit.isUnlocked || lesson.isCompleted,
-                            onClick = { onStartLesson(unit.id, lesson.id) },
+                            state = unit.stepState(lesson.isCompleted, isCurrent = lesson.id == currentLessonId),
+                            onOpen = { onStartLesson(unit.id, lesson.id) },
+                            onLockedTap = onLockedTap,
                         )
                     }
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         OutlinedButton(
                             onClick = onOpenGuidebook,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp),
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Guidebook")
                         }
                         if (unit.storyId != null) {
-                            OutlinedButton(
-                                onClick = onOpenStory,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp),
-                            ) {
-                                Icon(Icons.Rounded.AutoStories, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Story")
-                            }
+                            UnitContentButton(
+                                label = "Story",
+                                icon = Icons.Rounded.AutoStories,
+                                state = unit.stepState(storyDone),
+                                onOpen = onOpenStory,
+                                onLockedTap = onLockedTap,
+                            )
                         }
                     }
                 }
@@ -1580,9 +1545,38 @@ private fun UnitPathNodeCard(
     }
 }
 
+/** Opens a unit's story, episode, video or roleplay, and says what is missing while the unit is locked. */
+@Composable
+private fun UnitContentButton(
+    label: String,
+    icon: ImageVector,
+    state: StepState,
+    onOpen: () -> Unit,
+    onLockedTap: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isLocked = state == StepState.LOCKED
+    OutlinedButton(
+        onClick = if (isLocked) onLockedTap else onOpen,
+        colors = if (isLocked) {
+            ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            ButtonDefaults.outlinedButtonColors()
+        },
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .semantics { stateDescription = state.label },
+    ) {
+        Icon(if (isLocked) Icons.Rounded.Lock else icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(label)
+    }
+}
+
 @Composable
 private fun UnitDetailPane(
     unit: LearningUnit,
+    state: PathUiState,
     palette: SectionPalette,
     onStartLesson: (unitId: String, lessonId: String) -> Unit,
     onOpenGuidebook: (unitId: String) -> Unit,
@@ -1590,6 +1584,7 @@ private fun UnitDetailPane(
     onOpenRoleplay: ((scenarioId: String) -> Unit)?,
     onOpenRadio: ((episodeId: String) -> Unit)?,
     onOpenVideo: ((videoId: String) -> Unit)?,
+    onLockedTap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -1614,6 +1609,7 @@ private fun UnitDetailPane(
                         text = unit.titleGerman,
                         style = MaterialTheme.typography.headlineMedium,
                         color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics { heading() },
                     )
                     Text(
                         text = unit.description,
@@ -1648,47 +1644,43 @@ private fun UnitDetailPane(
                         Text("Guidebook")
                     }
                     unit.storyId?.let { storyId ->
-                        OutlinedButton(
-                            onClick = { onOpenStory(storyId) },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Icon(Icons.Rounded.AutoStories, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Read Story")
-                        }
+                        UnitContentButton(
+                            label = "Read Story",
+                            icon = Icons.Rounded.AutoStories,
+                            state = unit.stepState(storyId in state.completedStoryIds),
+                            onOpen = { onOpenStory(storyId) },
+                            onLockedTap = onLockedTap,
+                        )
                     }
-                    val detailRadioId = unit.radioId
-                    if (detailRadioId != null && onOpenRadio != null) {
-                        OutlinedButton(
-                            onClick = { onOpenRadio(detailRadioId) },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Icon(Icons.Rounded.Radio, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Radio")
-                        }
+                    val radioId = unit.radioId
+                    if (radioId != null && onOpenRadio != null) {
+                        UnitContentButton(
+                            label = "Radio",
+                            icon = Icons.Rounded.Radio,
+                            state = unit.stepState(radioId in state.completedRadioIds),
+                            onOpen = { onOpenRadio(radioId) },
+                            onLockedTap = onLockedTap,
+                        )
                     }
-                    val detailVideoId = unit.videoId
-                    if (detailVideoId != null && onOpenVideo != null) {
-                        OutlinedButton(
-                            onClick = { onOpenVideo(detailVideoId) },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Icon(Icons.Rounded.Videocam, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Video")
-                        }
+                    val videoId = unit.videoId
+                    if (videoId != null && onOpenVideo != null) {
+                        UnitContentButton(
+                            label = "Video",
+                            icon = Icons.Rounded.Videocam,
+                            state = unit.stepState(videoId in state.completedVideoIds),
+                            onOpen = { onOpenVideo(videoId) },
+                            onLockedTap = onLockedTap,
+                        )
                     }
-                    val detailRoleplayId = unit.roleplayId
-                    if (detailRoleplayId != null && onOpenRoleplay != null) {
-                        OutlinedButton(
-                            onClick = { onOpenRoleplay(detailRoleplayId) },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        ) {
-                            Icon(Icons.Rounded.Forum, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Roleplay")
-                        }
+                    val roleplayId = unit.roleplayId
+                    if (roleplayId != null && onOpenRoleplay != null) {
+                        UnitContentButton(
+                            label = "Roleplay",
+                            icon = Icons.Rounded.Forum,
+                            state = unit.stepState(isCompleted = false),
+                            onOpen = { onOpenRoleplay(roleplayId) },
+                            onLockedTap = onLockedTap,
+                        )
                     }
                 }
             }
@@ -1696,8 +1688,9 @@ private fun UnitDetailPane(
                 LessonRowItem(
                     lesson = lesson,
                     accentColor = palette.accent,
-                    enabled = unit.isUnlocked || lesson.isCompleted,
-                    onClick = { onStartLesson(unit.id, lesson.id) },
+                    state = unit.stepState(lesson.isCompleted, isCurrent = lesson.id == state.currentLesson?.id),
+                    onOpen = { onStartLesson(unit.id, lesson.id) },
+                    onLockedTap = onLockedTap,
                 )
             }
         }
@@ -1708,23 +1701,31 @@ private fun UnitDetailPane(
 private fun LessonRowItem(
     lesson: Lesson,
     accentColor: Color,
-    enabled: Boolean,
-    onClick: () -> Unit,
+    state: StepState,
+    onOpen: () -> Unit,
+    onLockedTap: () -> Unit,
 ) {
     val semantic = LocalDeutschPathColors.current
     Surface(
-        onClick = onClick,
-        enabled = enabled,
+        onClick = if (state == StepState.LOCKED) onLockedTap else onOpen,
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 56.dp),
+            .defaultMinSize(minHeight = 56.dp)
+            .semantics {
+                role = Role.Button
+                stateDescription = state.label
+            },
         shape = MaterialTheme.shapes.medium,
-        color = if (lesson.isCompleted) {
-            semantic.successContainer.copy(alpha = 0.65f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLowest
+        color = when (state) {
+            StepState.COMPLETED -> semantic.successContainer.copy(alpha = 0.65f)
+            StepState.LOCKED -> MaterialTheme.colorScheme.surfaceContainerHigh
+            StepState.CURRENT, StepState.AVAILABLE -> MaterialTheme.colorScheme.surfaceContainerLowest
         },
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = if (state == StepState.CURRENT) {
+            BorderStroke(2.dp, accentColor)
+        } else {
+            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        },
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1732,9 +1733,17 @@ private fun LessonRowItem(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(
-                imageVector = if (lesson.isCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.PlayArrow,
+                imageVector = when (state) {
+                    StepState.COMPLETED -> Icons.Rounded.CheckCircle
+                    StepState.LOCKED -> Icons.Rounded.Lock
+                    StepState.CURRENT, StepState.AVAILABLE -> Icons.Rounded.PlayArrow
+                },
                 contentDescription = null,
-                tint = if (lesson.isCompleted) semantic.success else accentColor,
+                tint = when (state) {
+                    StepState.COMPLETED -> semantic.success
+                    StepState.LOCKED -> MaterialTheme.colorScheme.onSurfaceVariant
+                    StepState.CURRENT, StepState.AVAILABLE -> accentColor
+                },
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(

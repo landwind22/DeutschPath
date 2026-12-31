@@ -270,9 +270,60 @@ class RuleBasedGermanTutor {
         "brauche", "brauchst", "braucht", "brauchen",
     )
 
+    /** Only people buy, eat or drink, so any other noun after these verbs is their object, whatever stands before the verb. */
+    private val consumptionVerbs = setOf(
+        "trinke", "trinkst", "trinkt", "trinken",
+        "esse", "isst", "essen",
+        "kaufe", "kaufst", "kauft", "kaufen",
+        "möchte", "möchtest", "möchten",
+    )
+    private val personNouns = setOf(
+        "mann", "vater", "bruder", "sohn", "freund", "koch", "arzt", "chef", "kollege", "nachbar", "mensch", "kunde", "herr",
+    )
+
+    /** Forms that look like a mismatch but are correct German: Konjunktiv I, "es sind drei Kinder", dative "ihr ist kalt". */
+    private val alsoCorrectForms = mapOf(
+        "er" to setOf("habe"),
+        "sie" to setOf("habe", "sind", "haben"),
+        "es" to setOf("habe", "sind", "haben"),
+        "ihr" to setOf("ist", "hat"),
+    )
+    private val clauseOpeners = setOf("und", "oder", "aber", "denn", "dass", "weil", "ob", "obwohl", "wenn", "als", "da", "falls")
+
+    /** Plural equals singular, so "die Zimmer" and "der Zimmer" are correct. */
+    private val nounsWithUnchangedPlural = setOf(
+        "kuchen", "käse", "löffel", "teller", "koffer", "schlüssel", "pullover", "computer", "drucker", "artikel",
+        "geldbeutel", "rücken", "euro", "morgen", "brötchen", "zimmer", "fenster", "messer", "theater", "gemüse",
+    )
+
+    /** Lower case is also correct for these: "bis morgen", "ich reise", "er ist weg". */
+    private val nounsThatAreAlsoOtherWords = setOf(
+        "morgen", "reise", "miete", "arm", "weg", "regen", "husten", "rücken", "koch", "pass", "plan", "park", "platz",
+        "film", "rat", "presse", "schule", "sonne", "salz", "ziel", "preis", "löffel", "wand", "beweis", "vertrag",
+        "frühstück", "kleid",
+    )
+    private val nounMarkers = setOf(
+        "der", "die", "den", "dem", "des",
+        "ein", "eine", "einen", "einem", "einer", "eines",
+        "kein", "keine", "keinen", "keinem", "keiner",
+        "mein", "meine", "meinen", "meinem", "meiner",
+        "dein", "deine", "deinen", "deinem", "deiner",
+        "im", "am", "beim", "zum", "zur", "vom", "guten", "schönen", "jeden", "diesen",
+    )
+    private val sentenceEnd = setOf('.', '!', '?')
+    private val quoteMarks = setOf('"', '\'', '„', '“', '”', '‚', '‘', '’', '«', '»')
+    private val zuInfinitiveRegex = Regex("(?iu)\\bzu\\s+\\p{L}+n\\b|\\p{L}zu\\p{L}+n\\b")
+
     private val frontedAdverbs = setOf("heute", "morgen", "gestern", "hier", "dort", "jetzt", "oft")
     private val accusativePreps = setOf("durch", "für", "gegen", "ohne", "um")
     private val dativePreps = setOf("mit", "bei", "nach", "seit", "von", "zu", "aus")
+    private val dativeArticles = setOf("der", "dem", "den", "einer", "einem", "keiner", "keinem")
+    private val prepositions = accusativePreps + dativePreps + setOf(
+        "an", "auf", "in", "über", "unter", "vor", "hinter", "neben", "zwischen", "wegen", "trotz", "während", "laut",
+        "außerhalb", "innerhalb", "statt", "anstatt", "ab", "außer", "gegenüber", "bis", "entlang", "dank",
+    )
+    private val subjectJoiners = setOf("und", "oder", "noch", "auch")
+    private val pluralVerbs = setOf("haben", "sind", "habt", "seid")
     private val subjectPronouns = setOf("ich", "du", "er", "sie", "es", "wir", "ihr")
     private val wordRegex = Regex("[\\p{L}]+")
     private val clauseAuxiliaryAndModalVerbs = setOf(
@@ -355,8 +406,11 @@ class RuleBasedGermanTutor {
     }
 
     private fun fixNegation(input: String, issues: MutableList<GrammarIssue>): String {
-        val regex = Regex("\\bnicht\\s+(einen|eine|ein)\\b", RegexOption.IGNORE_CASE)
+        val regex = Regex("\\bnicht\\s+(einen|eine|ein)\\b(?!\\s+einzig)", RegexOption.IGNORE_CASE)
         val match = regex.find(input) ?: return input
+        if (input.contains("sondern", ignoreCase = true)) return input
+        // "Möchten Sie nicht einen Kaffee?" is a polite offer, not a negated noun.
+        if (input.drop(match.range.last + 1).firstOrNull { it in ".!?" } == '?') return input
         val replacement = "k${match.groupValues[1].lowercase(Locale.ROOT)}"
         issues += GrammarIssue(
             span = match.value,
@@ -368,180 +422,185 @@ class RuleBasedGermanTutor {
     }
 
     private fun fixVerbConjugation(input: String, issues: MutableList<GrammarIssue>): String {
-        var corrected = input
-        val words = wordRegex.findAll(corrected).toList()
+        val words = wordsOf(input)
+        val edits = mutableListOf<Edit>()
         for (idx in 0 until words.size - 1) {
-            val subject = words[idx].value
-            val subjectKey = if (subject == "Sie") "Sie" else subject.lowercase(Locale.ROOT)
-            val verb = words[idx + 1].value.lowercase(Locale.ROOT)
+            val subject = words[idx]
+            val verb = words[idx + 1]
+            if (!verb.joined || !isClauseSubject(words, idx)) continue
+            val subjectKey = if (subject.text == "Sie") "Sie" else subject.lower
+            if (verb.lower in alsoCorrectForms[subjectKey].orEmpty()) continue
+            // At the start of a sentence "Sie" can also be "she".
+            if (subject.text == "Sie" && startsClause(input, subject) && verb.lower in setOf("ist", "hat", "habe")) continue
+            // "Mein Mann und ich haben": two people share one plural verb.
+            val before = words.getOrNull(idx - 1)?.takeIf { subject.joined }
+            if (before != null && before.lower in subjectJoiners && !startsClause(input, before) && verb.lower in pluralVerbs) continue
+            // "Das muss ich haben": the infinitive belongs to the modal verb.
+            if (verb.lower == "haben" && words.take(idx).any { it.lower in clauseAuxiliaryAndModalVerbs }) continue
 
-            val expectedSein = seinForms[subjectKey]
-            if (expectedSein != null && verb in seinForms.values && verb != expectedSein && !(subjectKey == "sie" && verb == "sind")) {
+            for ((infinitive, forms) in listOf("sein" to seinForms, "haben" to habenForms)) {
+                val expected = forms[subjectKey] ?: continue
+                if (verb.lower !in forms.values || verb.lower == expected) continue
                 issues += GrammarIssue(
-                    span = "$subject ${words[idx + 1].value}",
-                    rule = "Verb conjugation (sein)",
-                    suggestion = "$subject $expectedSein",
-                    explanation = "With '$subject', 'sein' conjugates to '$expectedSein'.",
+                    span = "${subject.text} ${verb.text}",
+                    rule = "Verb conjugation ($infinitive)",
+                    suggestion = "${subject.text} $expected",
+                    explanation = "With '${subject.text}', '$infinitive' conjugates to '$expected'.",
                 )
-                corrected = replaceWholeToken(corrected, words[idx + 1].value, expectedSein)
-            }
-
-            val expectedHaben = habenForms[subjectKey]
-            if (expectedHaben != null && verb in habenForms.values && verb != expectedHaben && !(subjectKey == "sie" && verb == "haben")) {
-                issues += GrammarIssue(
-                    span = "$subject ${words[idx + 1].value}",
-                    rule = "Verb conjugation (haben)",
-                    suggestion = "$subject $expectedHaben",
-                    explanation = "With '$subject', 'haben' conjugates to '$expectedHaben'.",
-                )
-                corrected = replaceWholeToken(corrected, words[idx + 1].value, expectedHaben)
+                edits += Edit(verb.range, expected)
             }
         }
-        return corrected
+        return applyEdits(input, edits)
+    }
+
+    /** False when the pronoun is an object or a dative, as in "weil ich sie habe" or "ein Freund von ihr ist nett". */
+    private fun isClauseSubject(words: List<Word>, idx: Int): Boolean {
+        val pronoun = words[idx]
+        val before = words.getOrNull(idx - 1)?.takeIf { pronoun.joined } ?: return true
+        return when (pronoun.lower) {
+            "ihr" -> before.lower in clauseOpeners
+            "sie", "es" -> before.lower !in subjectPronouns && before.lower !in prepositions &&
+                (idx == 1 || before.text.first().isLowerCase())
+            else -> true
+        }
     }
 
     private fun fixAccusativeMasculine(input: String, issues: MutableList<GrammarIssue>): String {
-        var corrected = input
-        val tokens = wordRegex.findAll(corrected).toList()
-        for (idx in 0 until tokens.size - 2) {
-            val verb = tokens[idx].value.lowercase(Locale.ROOT)
-            val article = tokens[idx + 1].value.lowercase(Locale.ROOT)
-            val nounLower = tokens[idx + 2].value.lowercase(Locale.ROOT)
-            val gender = knownNounGenders[nounLower]
-            if (verb in accusativeVerbs && gender == GrammaticalGender.DER && (article == "der" || article == "ein" || article == "kein")) {
-                val fixedArticle = when (article) {
-                    "der" -> "den"
-                    "ein" -> "einen"
-                    else -> "keinen"
-                }
-                val nounDisplay = nounLower.replaceFirstChar { it.uppercaseChar() }
-                issues += GrammarIssue(
-                    span = "${tokens[idx].value} ${tokens[idx + 1].value} ${tokens[idx + 2].value}",
-                    rule = "Accusative case (masculine)",
-                    suggestion = "${tokens[idx].value} $fixedArticle $nounDisplay",
-                    explanation = "'$nounDisplay' is masculine (der). As a direct object, '$article' becomes '$fixedArticle'.",
-                )
-                corrected = corrected.replace(
-                    Regex("\\b${Regex.escape(tokens[idx].value)}\\s+${Regex.escape(tokens[idx + 1].value)}\\s+${Regex.escape(tokens[idx + 2].value)}\\b"),
-                    "${tokens[idx].value} $fixedArticle $nounDisplay",
-                )
+        val words = wordsOf(input)
+        val edits = mutableListOf<Edit>()
+        for (idx in 0 until words.size - 2) {
+            val (verb, article, noun) = words.subList(idx, idx + 3)
+            if (!article.joined || !noun.joined || isCompoundPart(input, noun)) continue
+            if (verb.lower !in accusativeVerbs || knownNounGenders[noun.lower] != GrammaticalGender.DER) continue
+            val fixedArticle = when (article.lower) {
+                "der" -> "den"
+                "ein" -> "einen"
+                "kein" -> "keinen"
+                else -> continue
             }
+            // Without a subject in front, "hat der Zug" and "kauft der Mann" may name the subject itself.
+            val subjectBefore = words.getOrNull(idx - 1)?.takeIf { verb.joined }?.lower in setOf("ich", "du", "er", "sie", "wir") &&
+                words.getOrNull(idx - 2)?.lower !in prepositions
+            if (!subjectBefore && (verb.lower !in consumptionVerbs || noun.lower in personNouns)) continue
+            issues += GrammarIssue(
+                span = "${verb.text} ${article.text} ${noun.text}",
+                rule = "Accusative case (masculine)",
+                suggestion = "${verb.text} $fixedArticle ${noun.capitalized}",
+                explanation = "'${noun.capitalized}' is masculine (der). As a direct object, '${article.lower}' becomes '$fixedArticle'.",
+            )
+            edits += Edit(article.range.first..noun.range.last, "$fixedArticle ${noun.capitalized}")
         }
-        return corrected
+        return applyEdits(input, edits)
     }
 
     private fun fixGenderAgreement(input: String, issues: MutableList<GrammarIssue>): String {
-        var corrected = input
-        val tokens = wordRegex.findAll(corrected).toList()
-        for (idx in 0 until tokens.size - 1) {
-            val prevWord = tokens.getOrNull(idx - 1)?.value?.lowercase(Locale.ROOT)
-            if (prevWord in accusativeVerbs || prevWord in dativePreps || prevWord in accusativePreps) continue
-            val article = tokens[idx].value.lowercase(Locale.ROOT)
-            val noun = tokens[idx + 1].value
-            val gender = knownNounGenders[noun.lowercase(Locale.ROOT)] ?: continue
-            val capitalizedNoun = noun.replaceFirstChar { it.uppercaseChar() }
-            if (article in setOf("der", "die", "das") && article != gender.article) {
-                issues += GrammarIssue(
-                    span = "${tokens[idx].value} $noun",
-                    rule = "Grammatical gender",
-                    suggestion = "${gender.article} $capitalizedNoun",
-                    explanation = "'$capitalizedNoun' takes the article '${gender.article}' (${gender.label}).",
+        val words = wordsOf(input)
+        val edits = mutableListOf<Edit>()
+        for (idx in 0 until words.size - 1) {
+            val article = words[idx]
+            val noun = words[idx + 1]
+            if (!noun.joined || isCompoundPart(input, noun) || isOtherWord(noun)) continue
+            val before = words.getOrNull(idx - 1)?.takeIf { article.joined }?.lower
+            // After these the article may be accusative or dative, which the case rules check.
+            if (before in accusativeVerbs || before in prepositions) continue
+            val gender = knownNounGenders[noun.lower] ?: continue
+            val (rule, expected, explanation) = when {
+                article.lower in setOf("der", "die", "das") && article.lower != gender.article &&
+                    !canBeCorrectArticle(input, words, idx, gender) -> Triple(
+                    "Grammatical gender",
+                    gender.article,
+                    "'${noun.capitalized}' takes the article '${gender.article}' (${gender.label}).",
                 )
-                corrected = corrected.replace(
-                    Regex("\\b${Regex.escape(tokens[idx].value)}\\s+${Regex.escape(noun)}\\b"),
-                    "${gender.article} $capitalizedNoun",
+                article.lower == "eine" && gender != GrammaticalGender.DIE -> Triple(
+                    "Indefinite article gender",
+                    "ein",
+                    "Use 'ein' (not 'eine') with ${gender.label.lowercase(Locale.ROOT)} nouns like '${noun.capitalized}'.",
                 )
-            } else if (article == "eine" && gender != GrammaticalGender.DIE) {
-                issues += GrammarIssue(
-                    span = "${tokens[idx].value} $noun",
-                    rule = "Indefinite article gender",
-                    suggestion = "ein $capitalizedNoun",
-                    explanation = "Use 'ein' (not 'eine') with ${gender.label.lowercase(Locale.ROOT)} nouns like '$capitalizedNoun'.",
+                article.lower == "ein" && gender == GrammaticalGender.DIE -> Triple(
+                    "Indefinite article gender",
+                    "eine",
+                    "Use 'eine' with feminine nouns like '${noun.capitalized}'.",
                 )
-                corrected = corrected.replace(
-                    Regex("\\b${Regex.escape(tokens[idx].value)}\\s+${Regex.escape(noun)}\\b"),
-                    "ein $capitalizedNoun",
-                )
-            } else if (article == "ein" && gender == GrammaticalGender.DIE) {
-                issues += GrammarIssue(
-                    span = "${tokens[idx].value} $noun",
-                    rule = "Indefinite article gender",
-                    suggestion = "eine $capitalizedNoun",
-                    explanation = "Use 'eine' with feminine nouns like '$capitalizedNoun'.",
-                )
-                corrected = corrected.replace(
-                    Regex("\\b${Regex.escape(tokens[idx].value)}\\s+${Regex.escape(noun)}\\b"),
-                    "eine $capitalizedNoun",
-                )
+                else -> continue
             }
+            val suggestion = "$expected ${noun.capitalized}"
+            issues += GrammarIssue(
+                span = "${article.text} ${noun.text}",
+                rule = rule,
+                suggestion = suggestion,
+                explanation = explanation,
+            )
+            edits += Edit(
+                article.range.first..noun.range.last,
+                if (article.text.first().isUpperCase()) suggestion.replaceFirstChar { it.uppercaseChar() } else suggestion,
+            )
         }
-        return corrected
+        return applyEdits(input, edits)
+    }
+
+    /** True when der/die/das does not match the noun's gender but the phrase can still be correct German. */
+    private fun canBeCorrectArticle(text: String, words: List<Word>, idx: Int, gender: GrammaticalGender): Boolean {
+        val article = words[idx]
+        val noun = words[idx + 1]
+        // Dative and genitive: "ich helfe der Frau", "das Auto der Frau".
+        if (article.lower == "der" && gender == GrammaticalGender.DIE) return true
+        if (article.lower != "das" && noun.lower in nounsWithUnchangedPlural) return true
+        // Relative pronoun: "Leute, die Kaffee trinken".
+        if (text.substring(0, article.range.first).trimEnd().endsWith(',')) return true
+        if (isTitleWithName(words, idx + 1)) return true
+        if (article.lower != "das") return false
+        // Demonstrative: "Ist das Kaffee?", "Für mich ist das Sport", "Ich weiß, dass das Arbeit ist".
+        val before = words.getOrNull(idx - 1)?.takeIf { article.joined } ?: return false
+        return when (before.lower) {
+            "ist", "sind", "war", "waren" ->
+                words.getOrNull(idx - 2)?.lower !in setOf("wo", "wie", "das", "dies", "hier", "da", "dort", "er", "sie", "es")
+            "was", "warum", "wann" -> true
+            else -> before.lower in clauseOpeners || startsClause(text, before)
+        }
     }
 
     private fun fixNounCapitalization(input: String, issues: MutableList<GrammarIssue>): String {
-        var corrected = input
-        wordRegex.findAll(corrected).toList().forEach { match ->
-            val token = match.value
-            val lower = token.lowercase(Locale.ROOT)
-            if (lower in knownNounGenders && token.first().isLowerCase() && !(lower == "morgen" && match.range.first == 0)) {
-                val capitalized = token.replaceFirstChar { it.uppercaseChar() }
-                issues += GrammarIssue(
-                    span = token,
-                    rule = "Noun capitalization",
-                    suggestion = capitalized,
-                    explanation = "In German, all nouns are always capitalized: '$capitalized'.",
-                )
-                corrected = replaceWholeToken(corrected, token, capitalized)
+        val words = wordsOf(input)
+        val edits = mutableListOf<Edit>()
+        words.forEachIndexed { idx, word ->
+            val gender = knownNounGenders[word.lower] ?: return@forEachIndexed
+            if (word.text.first().isUpperCase() || isCompoundPart(input, word)) return@forEachIndexed
+            if (word.lower in nounsThatAreAlsoOtherWords) {
+                val marker = words.getOrNull(idx - 1)?.takeIf { word.joined } ?: return@forEachIndexed
+                val isRelativePronoun = input.substring(0, marker.range.first).trimEnd().endsWith(',')
+                val isPlural = marker.lower == "die" && gender != GrammaticalGender.DIE
+                if (marker.lower !in nounMarkers || isRelativePronoun || isPlural) return@forEachIndexed
             }
+            issues += GrammarIssue(
+                span = word.text,
+                rule = "Noun capitalization",
+                suggestion = word.capitalized,
+                explanation = "In German, all nouns are always capitalized: '${word.capitalized}'.",
+            )
+            edits += Edit(word.range, word.capitalized)
         }
-        return corrected
+        return applyEdits(input, edits)
     }
 
     private fun fixV2WordOrder(input: String, issues: MutableList<GrammarIssue>): String {
-        val tokens = wordRegex.findAll(input).toList()
-        if (tokens.size < 3) return input
-        val first = tokens[0].value.lowercase(Locale.ROOT)
-        val second = tokens[1].value.lowercase(Locale.ROOT)
-        val third = tokens[2].value
-        if (first !in frontedAdverbs || second !in subjectPronouns) return input
+        val words = wordsOf(input)
+        if (words.size < 3) return input
+        val (adverb, subject, verb) = words
+        if (!subject.joined || !verb.joined) return input
+        if (adverb.lower !in frontedAdverbs || subject.lower !in subjectPronouns) return input
+        // "Hier Ihr Kaffee, bitte." has a noun there, not a verb.
+        if (verb.text.first().isUpperCase()) return input
         issues += GrammarIssue(
-            span = "${tokens[0].value} ${tokens[1].value} $third",
+            span = "${adverb.text} ${subject.text} ${verb.text}",
             rule = "V2 word order (Inversion)",
-            suggestion = "${tokens[0].value} $third ${tokens[1].value}",
-            explanation = "In German main clauses, the conjugated verb stays in position 2. When starting with '${tokens[0].value}', invert the subject and verb.",
+            suggestion = "${adverb.text} ${verb.text} ${subject.text}",
+            explanation = "In German main clauses, the conjugated verb stays in position 2. When starting with '${adverb.text}', invert the subject and verb.",
         )
-        return input.replace(
-            Regex("^${Regex.escape(tokens[0].value)}\\s+${Regex.escape(tokens[1].value)}\\s+${Regex.escape(third)}"),
-            "${tokens[0].value} $third ${tokens[1].value}",
-        )
+        return input.replaceRange(subject.range.first..verb.range.last, "${verb.text} ${subject.text}")
     }
 
-    private fun fixDativePrepositionArticle(input: String, issues: MutableList<GrammarIssue>): String {
-        var corrected = input
-        val tokens = wordRegex.findAll(corrected).toList()
-        for (idx in 0 until tokens.size - 2) {
-            val prep = tokens[idx].value.lowercase(Locale.ROOT)
-            if (prep !in dativePreps) continue
-            val article = tokens[idx + 1].value.lowercase(Locale.ROOT)
-            val nounLower = tokens[idx + 2].value.lowercase(Locale.ROOT)
-            val gender = knownNounGenders[nounLower] ?: continue
-            val expectedArticle = resolvePrepositionArticle(article, gender, isDative = true) ?: continue
-            if (article != expectedArticle) {
-                val nounDisplay = nounLower.replaceFirstChar { it.uppercaseChar() }
-                issues += GrammarIssue(
-                    span = "${tokens[idx].value} ${tokens[idx + 1].value} ${tokens[idx + 2].value}",
-                    rule = "Dative preposition ($prep)",
-                    suggestion = "${tokens[idx].value} $expectedArticle $nounDisplay",
-                    explanation = "After '$prep', always use the dative case: '$article' becomes '$expectedArticle' for '$nounDisplay'.",
-                )
-                corrected = corrected.replace(
-                    Regex("\\b${Regex.escape(tokens[idx].value)}\\s+${Regex.escape(tokens[idx + 1].value)}\\s+${Regex.escape(tokens[idx + 2].value)}\\b"),
-                    "${tokens[idx].value} $expectedArticle $nounDisplay",
-                )
-            }
-        }
-        return corrected
-    }
+    private fun fixDativePrepositionArticle(input: String, issues: MutableList<GrammarIssue>): String =
+        fixPrepositionArticle(input, issues, dativePreps, isDative = true)
 
     private fun resolvePrepositionArticle(
         article: String,
@@ -579,6 +638,7 @@ class RuleBasedGermanTutor {
         val tempMatches = Regex("\\bich\\s+bin\\s+(heiß|kalt)\\b", RegexOption.IGNORE_CASE)
             .findAll(corrected).toList().asReversed()
         for (match in tempMatches) {
+            if (isQuoted(corrected, match.range.first)) continue
             val adj = match.groupValues[1].lowercase(Locale.ROOT)
             val startsSentence = isSentenceStart(corrected, match.range.first)
             val replacement = if (startsSentence) "Mir ist $adj" else "mir ist $adj"
@@ -590,9 +650,11 @@ class RuleBasedGermanTutor {
             )
             corrected = corrected.replaceRange(match.range, replacement)
         }
-        val fullMatches = Regex("\\bich\\s+bin\\s+voll\\b", RegexOption.IGNORE_CASE)
+        // "Ich bin voll müde" is colloquial for "really tired", so "voll" must end the phrase.
+        val fullMatches = Regex("\\bich\\s+bin\\s+voll\\b(?!\\s+(?!und\\b|aber\\b)\\p{L})", RegexOption.IGNORE_CASE)
             .findAll(corrected).toList().asReversed()
         for (match in fullMatches) {
+            if (isQuoted(corrected, match.range.first)) continue
             val startsSentence = isSentenceStart(corrected, match.range.first)
             val replacement = if (startsSentence) "Ich bin satt" else "ich bin satt"
             issues += GrammarIssue(
@@ -606,38 +668,60 @@ class RuleBasedGermanTutor {
         return corrected
     }
 
+    /** A sentence quotes a phrase to talk about it, often as the example of what not to say. */
+    private fun isQuoted(text: String, index: Int): Boolean =
+        text.substring(0, index).trimEnd().lastOrNull() in quoteMarks
+
     private fun isSentenceStart(text: String, index: Int): Boolean {
-        if (index == 0) return true
-        val prefix = text.substring(0, index).trimEnd()
-        return prefix.isEmpty() || prefix.endsWith(".") || prefix.endsWith("!") || prefix.endsWith("?")
+        val last = text.substring(0, index).trimEnd().lastOrNull()
+        return last == null || last in sentenceEnd
     }
 
-    private fun fixAccusativePrepositionArticle(input: String, issues: MutableList<GrammarIssue>): String {
-        var corrected = input
-        val tokens = wordRegex.findAll(corrected).toList()
-        for (idx in 0 until tokens.size - 2) {
-            val prep = tokens[idx].value.lowercase(Locale.ROOT)
-            if (prep !in accusativePreps) continue
-            val article = tokens[idx + 1].value.lowercase(Locale.ROOT)
-            val nounLower = tokens[idx + 2].value.lowercase(Locale.ROOT)
-            val gender = knownNounGenders[nounLower] ?: continue
-            val expectedArticle = resolvePrepositionArticle(article, gender, isDative = false) ?: continue
-            if (article != expectedArticle) {
-                val nounDisplay = nounLower.replaceFirstChar { it.uppercaseChar() }
-                issues += GrammarIssue(
-                    span = "${tokens[idx].value} ${tokens[idx + 1].value} ${tokens[idx + 2].value}",
-                    rule = "Accusative preposition ($prep)",
-                    suggestion = "${tokens[idx].value} $expectedArticle $nounDisplay",
-                    explanation = "After '$prep', always use accusative: '$article' becomes '$expectedArticle' for '$nounDisplay'.",
-                )
-                corrected = corrected.replace(
-                    Regex("\\b${Regex.escape(tokens[idx].value)}\\s+${Regex.escape(tokens[idx + 1].value)}\\s+${Regex.escape(tokens[idx + 2].value)}\\b"),
-                    "${tokens[idx].value} $expectedArticle $nounDisplay",
-                )
-            }
+    /** Also after a colon, a dash or a quotation mark, where German may capitalize the next word. */
+    private fun startsClause(text: String, word: Word): Boolean =
+        isSentenceStart(text, word.range.first) || !text.substring(0, word.range.first).trimEnd().last().let { it.isLetterOrDigit() || it == ',' }
+
+    private fun fixAccusativePrepositionArticle(input: String, issues: MutableList<GrammarIssue>): String =
+        fixPrepositionArticle(input, issues, accusativePreps, isDative = false)
+
+    private fun fixPrepositionArticle(
+        input: String,
+        issues: MutableList<GrammarIssue>,
+        governing: Set<String>,
+        isDative: Boolean,
+    ): String {
+        val words = wordsOf(input)
+        val edits = mutableListOf<Edit>()
+        for (idx in 0 until words.size - 2) {
+            val (prep, article, noun) = words.subList(idx, idx + 3)
+            if (prep.lower !in governing || !article.joined || !noun.joined) continue
+            if (isCompoundPart(input, noun) || isOtherWord(noun) || isTitleWithName(words, idx + 2)) continue
+            val gender = knownNounGenders[noun.lower] ?: continue
+            val expected = resolvePrepositionArticle(article.lower, gender, isDative) ?: continue
+            if (article.lower == expected || isCorrectPlural(article.lower, noun.lower, isDative)) continue
+            // "Was für ein Mann ist das?" keeps the case of the noun phrase.
+            if (prep.lower == "für" && words.getOrNull(idx - 1)?.lower == "was") continue
+            // "um der Frau zu helfen": the infinitive decides the case, not "um".
+            if (article.lower in dativeArticles && !isDative && zuInfinitiveRegex.containsMatchIn(input.substring(noun.range.last + 1))) continue
+            val (rule, case) = if (isDative) "Dative" to "the dative case" else "Accusative" to "accusative"
+            issues += GrammarIssue(
+                span = "${prep.text} ${article.text} ${noun.text}",
+                rule = "$rule preposition (${prep.lower})",
+                suggestion = "${prep.text} $expected ${noun.capitalized}",
+                explanation = "After '${prep.lower}', always use $case: '${article.lower}' becomes '$expected' for '${noun.capitalized}'.",
+            )
+            edits += Edit(article.range.first..noun.range.last, "$expected ${noun.capitalized}")
         }
-        return corrected
+        return applyEdits(input, edits)
     }
+
+    /** "für die Zimmer" and "mit den Brötchen" are plurals. Most nouns add -n in the dative plural, so "mit den Zimmer" is not. */
+    private fun isCorrectPlural(article: String, noun: String, isDative: Boolean): Boolean =
+        noun in nounsWithUnchangedPlural && if (isDative) {
+            article in setOf("den", "keinen") && noun.endsWith("n")
+        } else {
+            article in setOf("die", "keine")
+        }
 
     private fun checkWeilVerbPosition(input: String, issues: MutableList<GrammarIssue>): String {
         val match = weilClauseRegex.find(input) ?: return input
@@ -649,6 +733,11 @@ class RuleBasedGermanTutor {
         val lastToken = rest.substringAfterLast(' ').lowercase(Locale.ROOT)
         if (lastToken in clauseAuxiliaryAndModalVerbs) return input
         if (verbLower in clauseLexicalInfinitives && lastToken in clauseMotionFiniteVerbs) return input
+        val nextToken = rest.substringBefore(' ').lowercase(Locale.ROOT)
+        // The clause already ended with this verb: "weil ich lerne und arbeite", "weil ich arbeiten muss und dann schlafe".
+        if (nextToken in setOf("und", "oder") || (verbLower in clauseLexicalInfinitives && nextToken in clauseAuxiliaryAndModalVerbs)) return input
+        // A noun, not a verb: "dass ihr Essen gut schmeckt".
+        if (verb.first().isUpperCase() && verb.drop(1).any { it.isLowerCase() }) return input
         val rewritten = "${match.groupValues[1]} $subject $rest $verb"
         issues += GrammarIssue(
             span = match.value.trim(),
@@ -1175,6 +1264,35 @@ class RuleBasedGermanTutor {
         )
     }
 
-    private fun replaceWholeToken(source: String, target: String, replacement: String): String =
-        source.replace(Regex("\\b${Regex.escape(target)}\\b"), replacement)
+    private fun wordsOf(text: String): List<Word> {
+        var end = -1
+        return wordRegex.findAll(text).map { match ->
+            val joined = end >= 0 && text.substring(end, match.range.first).isBlank()
+            end = match.range.last + 1
+            Word(match.value, match.range, joined)
+        }.toList()
+    }
+
+    private fun applyEdits(text: String, edits: List<Edit>): String =
+        edits.sortedByDescending { it.range.first }.fold(text) { acc, edit -> acc.replaceRange(edit.range, edit.replacement) }
+
+    /** "Kaffee" in "die Kaffee-Maschine" does not decide the article. */
+    private fun isCompoundPart(text: String, word: Word): Boolean =
+        text.getOrNull(word.range.last + 1) == '-' || text.getOrNull(word.range.first - 1) == '-'
+
+    private fun isOtherWord(word: Word): Boolean =
+        word.lower in nounsThatAreAlsoOtherWords && word.text.first().isLowerCase()
+
+    /** "Frau Müller" takes no article, so the word in front of it belongs to another phrase. */
+    private fun isTitleWithName(words: List<Word>, idx: Int): Boolean =
+        words[idx].lower in setOf("herr", "frau") &&
+            words.getOrNull(idx + 1)?.let { it.joined && it.text.first().isUpperCase() } == true
+
+    /** [joined] is true when only whitespace separates this word from the one before it, so no rule pairs words across punctuation. */
+    private class Word(val text: String, val range: IntRange, val joined: Boolean) {
+        val lower: String = text.lowercase(Locale.ROOT)
+        val capitalized: String get() = lower.replaceFirstChar { it.uppercaseChar() }
+    }
+
+    private class Edit(val range: IntRange, val replacement: String)
 }

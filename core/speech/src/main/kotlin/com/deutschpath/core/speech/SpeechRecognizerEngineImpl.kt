@@ -2,6 +2,7 @@ package com.deutschpath.core.speech
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -36,24 +37,29 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal interface MlKitSttBackend {
     suspend fun isAvailable(): Boolean
     fun resolvedEngineName(): String = "ML Kit GenAI STT (de-DE)"
     suspend fun startListening(onState: (SttState) -> Unit): Boolean
+    suspend fun finishListening() = Unit
     suspend fun stopListening()
     fun release()
 }
 
 internal interface SystemSttBackend {
     fun startListening(onState: (SttState) -> Unit)
+    fun finishListening() = Unit
     fun stopListening()
     fun release()
 }
@@ -185,8 +191,10 @@ class SpeechRecognizerEngineImpl internal constructor(
         }
         _state.value = SttState.Listening(partialText = "", engineName = _activeEngineName.value)
         val emitState: (SttState) -> Unit = { newState ->
-            if (sessionSeq.get() == mySession) {
-                _state.value = newState
+            synchronized(jobLock) {
+                if (sessionSeq.get() == mySession) {
+                    _state.value = newState
+                }
             }
         }
         val job = scope.launch {
@@ -207,14 +215,20 @@ class SpeechRecognizerEngineImpl internal constructor(
                 } finally {
                     activeTinyAsrSessionSeq.compareAndSet(mySession, 0L)
                 }
-                if (succeeded) return@launch
+                if (succeeded) {
+                    settleIfStillListening(mySession)
+                    return@launch
+                }
             }
             if (sessionSeq.get() != mySession) return@launch
             if (preference != SttEnginePreference.ANDROID_OFFLINE && mlKitAdapter.isAvailable()) {
                 if (sessionSeq.get() != mySession) return@launch
                 _activeEngineName.value = mlKitAdapter.resolvedEngineName()
                 val succeeded = mlKitAdapter.startListening(emitState)
-                if (succeeded) return@launch
+                if (succeeded) {
+                    settleIfStillListening(mySession)
+                    return@launch
+                }
             }
             if (sessionSeq.get() != mySession) return@launch
             _activeEngineName.value = ANDROID_ENGINE_NAME
@@ -233,15 +247,45 @@ class SpeechRecognizerEngineImpl internal constructor(
         }
     }
 
+    override fun finishListening() {
+        val mySession = sessionSeq.get()
+        if (_state.value !is SttState.Listening) return
+        scope.launch {
+            sessionMutex.withLock {
+                if (sessionSeq.get() != mySession) return@launch
+                tinyAsrAdapter.finishListening()
+                mlKitAdapter.finishListening()
+                withContext(mainDispatcher) { androidAdapter.finishListening() }
+            }
+            delay(if (activeTinyAsrSessionSeq.get() == mySession) TINY_ASR_FINALIZE_TIMEOUT_MS else FINALIZE_TIMEOUT_MS)
+            settleIfStillListening(mySession)
+        }
+    }
+
+    /** A recognizer may end without a final result. Use the last partial then, so the mic never sticks on. */
+    private fun settleIfStillListening(session: Long) {
+        synchronized(jobLock) {
+            val last = _state.value
+            if (last !is SttState.Listening || !sessionSeq.compareAndSet(session, session + 1L)) return
+            _state.value = if (last.partialText.isNotBlank()) {
+                SttState.Result(transcript = last.partialText.trim(), engineName = last.engineName)
+            } else {
+                SttState.Error("No speech detected.")
+            }
+        }
+        scope.launch { stopAllAdaptersLocked(expectedSeq = session + 1L) }
+    }
+
     override fun stopListening() {
-        val stopSeq = sessionSeq.incrementAndGet()
+        val stopSeq: Long
         val prevJob = synchronized(jobLock) {
+            stopSeq = sessionSeq.incrementAndGet()
+            if (_state.value is SttState.Listening) {
+                _state.value = SttState.Idle
+            }
             listenJob.also { listenJob = null }
         }
         prevJob?.cancel()
-        if (_state.value is SttState.Listening) {
-            _state.value = SttState.Idle
-        }
         scope.launch {
             stopAllAdaptersLocked(expectedSeq = stopSeq)
         }
@@ -270,6 +314,10 @@ class SpeechRecognizerEngineImpl internal constructor(
 
     private companion object {
         const val ANDROID_ENGINE_NAME = "Android Offline STT (de-DE)"
+        const val FINALIZE_TIMEOUT_MS = 2_500L
+
+        /** TinyASR may still be loading its model when the learner taps done. */
+        const val TINY_ASR_FINALIZE_TIMEOUT_MS = 10_000L
     }
 }
 
@@ -316,7 +364,7 @@ private class MlKitGenAiSttAdapter : MlKitSttBackend {
                     preferredMode = mode
                 }.build()
                 client = SpeechRecognition.getClient(options)
-                val status = client.checkStatus()
+                val status = withTimeoutOrNull(STATUS_TIMEOUT_MS) { client.checkStatus() }
                 if (status == FeatureStatus.AVAILABLE && !released) {
                     recognizer = client
                     activeMode = mode
@@ -352,7 +400,10 @@ private class MlKitGenAiSttAdapter : MlKitSttBackend {
             val request = SpeechRecognizerRequest.Builder().apply {
                 audioSource = AudioSource.fromMic()
             }.build()
-            client.startRecognition(request).collect { response ->
+            client.startRecognition(request).transformWhile { response ->
+                emit(response)
+                response !is SpeechRecognizerResponse.FinalTextResponse
+            }.collect { response ->
                 when (response) {
                     is SpeechRecognizerResponse.PartialTextResponse -> {
                         latestPartial = response.text
@@ -376,6 +427,7 @@ private class MlKitGenAiSttAdapter : MlKitSttBackend {
                     else -> Unit
                 }
             }
+            runCatching { client.stopRecognition() }
             true
         } catch (ce: CancellationException) {
             runCatching { client.stopRecognition() }
@@ -384,6 +436,8 @@ private class MlKitGenAiSttAdapter : MlKitSttBackend {
             false
         }
     }
+
+    override suspend fun finishListening() = stopListening()
 
     override suspend fun stopListening() {
         runCatching { recognizer?.stopRecognition() }
@@ -399,6 +453,7 @@ private class MlKitGenAiSttAdapter : MlKitSttBackend {
 
     private companion object {
         const val UNAVAILABLE_COOLDOWN_MS = 30_000L
+        const val STATUS_TIMEOUT_MS = 6_000L
     }
 }
 
@@ -408,6 +463,19 @@ private class AndroidOfflineSttAdapter(
     private var recognizer: AndroidSpeechRecognizer? = null
     private var latestPartial = ""
     private var activeCallback: ((SttState) -> Unit)? = null
+    private var onDeviceLacksGerman = false
+
+    /** The on-device recognizer never sends audio away. The default one only prefers to stay offline. */
+    private fun createRecognizer(): AndroidSpeechRecognizer =
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            !onDeviceLacksGerman &&
+            AndroidSpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+        ) {
+            AndroidSpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+        } else {
+            AndroidSpeechRecognizer.createSpeechRecognizer(context)
+        }
 
     override fun startListening(onState: (SttState) -> Unit) {
         activeCallback = onState
@@ -415,7 +483,7 @@ private class AndroidOfflineSttAdapter(
             onState(SttState.Error("Speech recognition service unavailable on this device. You can type your response instead."))
             return
         }
-        val client = recognizer ?: AndroidSpeechRecognizer.createSpeechRecognizer(context).also {
+        val client = recognizer ?: createRecognizer().also {
             recognizer = it
             it.setRecognitionListener(listener)
         }
@@ -436,9 +504,13 @@ private class AndroidOfflineSttAdapter(
             }
     }
 
+    override fun finishListening() {
+        runCatching { recognizer?.stopListening() }
+    }
+
     override fun stopListening() {
         activeCallback = null
-        runCatching { recognizer?.stopListening() }
+        runCatching { recognizer?.cancel() }
     }
 
     override fun release() {
@@ -468,14 +540,26 @@ private class AndroidOfflineSttAdapter(
         override fun onEndOfSpeech() = Unit
 
         override fun onError(error: Int) {
+            val languageMissing = error == ERROR_LANGUAGE_NOT_SUPPORTED || error == ERROR_LANGUAGE_UNAVAILABLE
+            val callback = activeCallback
+            if (languageMissing && !onDeviceLacksGerman && callback != null) {
+                onDeviceLacksGerman = true
+                runCatching { recognizer?.destroy() }
+                recognizer = null
+                startListening(callback)
+                return
+            }
             val message = when (error) {
                 AndroidSpeechRecognizer.ERROR_AUDIO -> "Audio recording error."
                 AndroidSpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission is required."
                 AndroidSpeechRecognizer.ERROR_NETWORK,
                 AndroidSpeechRecognizer.ERROR_NETWORK_TIMEOUT,
+                ERROR_LANGUAGE_NOT_SUPPORTED,
+                ERROR_LANGUAGE_UNAVAILABLE,
                 -> "Offline German pack not installed. Enable offline speech in Android Settings."
                 AndroidSpeechRecognizer.ERROR_NO_MATCH -> "Didn't catch that. Tap the mic and try again."
                 AndroidSpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "No speech detected."
+                AndroidSpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "The speech recognizer is busy. Try again in a moment."
                 else -> "Speech recognition error ($error)."
             }
             activeCallback?.invoke(SttState.Error(message))
@@ -506,5 +590,11 @@ private class AndroidOfflineSttAdapter(
         }
 
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
+    }
+
+    /** SpeechRecognizer constants from API 31, inlined because minSdk is 26. */
+    private companion object {
+        const val ERROR_LANGUAGE_NOT_SUPPORTED = 12
+        const val ERROR_LANGUAGE_UNAVAILABLE = 13
     }
 }

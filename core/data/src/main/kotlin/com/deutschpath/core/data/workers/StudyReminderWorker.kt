@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
@@ -25,7 +26,7 @@ import com.deutschpath.core.domain.repository.UserPreferencesRepository
 import com.deutschpath.core.model.UserPreferences
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
-import java.time.LocalDate
+import java.time.ZonedDateTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 
@@ -40,7 +41,8 @@ class StudyReminderWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result = try {
         val preferences = preferencesRepository.observePreferences().first()
-        val today = LocalDate.now().toEpochDay()
+        val now = ZonedDateTime.now()
+        val today = now.toLocalDate().toEpochDay()
         val activities = progressDao.getDailyActivitiesOnce()
         val stats = progressDao.getUserStatsOnce() ?: UserStatsEntity()
         executeReminderCycle(
@@ -48,6 +50,7 @@ class StudyReminderWorker @AssistedInject constructor(
             todayEpochDay = today,
             activities = activities,
             stats = stats,
+            isTooLate = StudyReminderSchedule.isTooLateToNotify(now, preferences.dailyReminderHour),
             canPostNotifications = ::hasNotificationPermission,
             postNotification = ::showNotification,
             rescheduleNext = reminderScheduler::scheduleNextAfterRun,
@@ -99,6 +102,11 @@ class StudyReminderWorker @AssistedInject constructor(
 
         val launchIntent = applicationContext.packageManager
             .getLaunchIntentForPackage(applicationContext.packageName)
+            ?.apply {
+                // This is how a launcher starts the app. With the package set, some Android versions open a second copy.
+                setPackage(null)
+                addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            }
         if (launchIntent != null) {
             val contentIntent = PendingIntent.getActivity(
                 applicationContext,
@@ -126,6 +134,7 @@ internal fun executeReminderCycle(
     todayEpochDay: Long,
     activities: List<DailyActivityEntity>,
     stats: UserStatsEntity,
+    isTooLate: Boolean = false,
     canPostNotifications: () -> Boolean,
     postNotification: (title: String, body: String) -> Unit,
     rescheduleNext: (UserPreferences) -> Unit,
@@ -146,7 +155,7 @@ internal fun executeReminderCycle(
         currentStreakDays = streak.currentStreakDays,
         streakFreezeProtected = streak.isFreezeProtectingGap,
     )
-    if (decision.shouldNotify && canPostNotifications()) {
+    if (decision.shouldNotify && !isTooLate && canPostNotifications()) {
         postNotification(decision.title, decision.body)
     }
     rescheduleNext(preferences)

@@ -23,14 +23,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.deutschpath.core.domain.repository.CurriculumRepository
@@ -97,15 +100,13 @@ fun UnitGuidebookRoute(
     viewModel: UnitGuidebookViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(unitId) { viewModel.load(unitId) }
-    DisposableEffect(Unit) {
-        onDispose { viewModel.stopAudio() }
-    }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.stopAudio() }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(state.guide?.title ?: "Unit Guidebook") },
+                title = { Text(state.guide?.title ?: "Unit Guidebook", modifier = Modifier.semantics { heading() }) },
                 navigationIcon = {
                     IconButton(
                         onClick = onBack,
@@ -134,7 +135,7 @@ fun UnitGuidebookRoute(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Learning Objectives", style = MaterialTheme.typography.titleMedium)
+                            Text("Learning Objectives", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                             guide.objectives.forEach { obj ->
                                 Text("• $obj", style = MaterialTheme.typography.bodyMedium)
                             }
@@ -152,7 +153,7 @@ fun UnitGuidebookRoute(
                     GrammarParadigmTable(table = table)
                 }
                 item {
-                    Text("Key Examples", style = MaterialTheme.typography.titleLarge)
+                    Text("Key Examples", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
                 }
                 items(guide.keyExamples) { ex ->
                     Surface(
@@ -186,7 +187,11 @@ fun UnitGuidebookRoute(
 
             if (state.vocab.isNotEmpty()) {
                 item {
-                    Text("Unit Vocabulary (${state.vocab.size})", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "Unit Vocabulary (${state.vocab.size})",
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.semantics { heading() },
+                    )
                 }
                 items(state.vocab, key = { it.id }) { word ->
                     Surface(
