@@ -409,11 +409,15 @@ private class MlKitGenAiTtsAdapter : MlKitTtsBackend {
                 attrs,
                 0,
             )
-            onState(TtsState.Speaking(text = text, engineName = "ML Kit GenAI TTS"))
             val track = ensureAudioTrack() ?: return false
+            var hasSound = false
             client.synthesize(request).collect { response ->
                 when (response) {
                     is SpeechSynthesizerResponse.AudioAvailable -> {
+                        if (!hasSound) {
+                            hasSound = true
+                            onState(TtsState.Speaking(text = text, engineName = "ML Kit GenAI TTS"))
+                        }
                         val bytes = response.audio
                         var offset = 0
                         while (offset < bytes.size && !released) {
@@ -427,7 +431,7 @@ private class MlKitGenAiTtsAdapter : MlKitTtsBackend {
                             if (written < 0) break
                             offset += written
                             if (written == 0 && offset < bytes.size) {
-                                kotlinx.coroutines.delay(5L)
+                                delay(5L)
                             }
                         }
                     }
@@ -445,6 +449,9 @@ private class MlKitGenAiTtsAdapter : MlKitTtsBackend {
                     else -> Unit
                 }
             }
+            if (!hasSound) return false
+            // All of the line is written now, but the end of it is still in the buffer.
+            delay(track.bufferSizeInFrames * 1_000L / track.sampleRate)
             onState(TtsState.Idle)
             true
         } catch (ce: CancellationException) {

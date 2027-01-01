@@ -93,7 +93,7 @@ Full-screen destinations (navigation chrome hidden):
 ## 4. Offline Speech Pipeline (TinyASR Native JNI + ML Kit GenAI + Fallbacks)
 
 - **TTS (`:core:speech`)**:
-  1. `MlKitGenAiTtsAdapter` (`com.google.mlkit:genai-text-to-speech:1.0.0-alpha2`) when a German voice is `FeatureStatus.AVAILABLE` (with `AudioTrack.STATE_INITIALIZED` check before playback).
+  1. `MlKitGenAiTtsAdapter` (`com.google.mlkit:genai-text-to-speech:1.0.0-alpha2`) when a German voice is `FeatureStatus.AVAILABLE` (with `AudioTrack.STATE_INITIALIZED` check before playback). A line starts with its first sound and ends when its last sound has left the buffer. When ML Kit returns no sound at all, the system voice reads the line.
   2. `AndroidSystemTtsAdapter` fallback locking `Locale.GERMANY`, using only offline voices that are installed (`!isNetworkConnectionRequired`, no `KEY_FEATURE_NOT_INSTALLED`), adjustable speed (`0.7x / 1.0x / 1.15x`), and word range callbacks. When no German voice is installed the error reaches the screen, and the next tap tries a fresh engine.
   3. Both paths hold transient audio focus (`SpeechAudioFocus`) so other apps lower their volume, and stop when a call or another player takes over.
   4. Both paths have a time limit, because a voice can stay silent without reporting an error. A line that has not started after 15 s, or has not ended 15 s plus its reading time (250 ms per character at normal speed) after its start, ends with an error and can be tapped again. The next line then gets a fresh system engine. When ML Kit was the one that hung, it is left alone: the system voice reads the next lines until it has failed too and the blocked calls of ML Kit have come back.
