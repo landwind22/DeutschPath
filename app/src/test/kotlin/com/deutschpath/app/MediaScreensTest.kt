@@ -108,6 +108,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.MediaCodecInfoBuilder
@@ -1432,6 +1433,32 @@ class MediaScreensTest {
         composeRule.onNodeWithContentDescription("Play Show").performClick()
         rotate()
         firstLine.assertIsDisplayed()
+    }
+
+    @Test
+    fun `a playing show stays in view when the phone is turned sideways`() {
+        open(Media.RADIO)
+        tapButton("Play Show")
+        repeat(2) { finishLine() }
+        val line = composeRule.onNodeWithText("Satz 3", useUnmergedTree = true).assertIsDisplayed()
+
+        RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
+        rotate()
+
+        line.assertIsDisplayed()
+        finishLine()
+        composeRule.onNodeWithText("Satz 4", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `a learner who scrolled away from a playing show stays there after a rotation`() {
+        open(Media.RADIO)
+        tapButton("Play Show")
+        scrollTo(hasText("Satz $LINES"))
+
+        rotate()
+
+        composeRule.onNodeWithText("Satz $LINES").assertIsDisplayed()
     }
 
     @Test

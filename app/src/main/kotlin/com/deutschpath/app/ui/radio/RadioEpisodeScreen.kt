@@ -49,6 +49,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
@@ -455,24 +456,27 @@ fun RadioEpisodeScreen(
     val isPlayButtonScrolledAway by remember { derivedStateOf { listState.firstVisibleItemIndex >= ITEMS_ABOVE_LINES } }
 
     // Follows the show only while the learner is near the active line. Scrolling away from it stops the following.
-    // A page that Android builds again, such as after a rotation, keeps its place unless the show is playing.
+    // A page that Android builds again, such as after a rotation, still knows whether it followed the show. Its new
+    // window can be too low to show that. Without a playing show it keeps its place.
     var followedLine by rememberSaveable { mutableIntStateOf(state.activeLineIndex) }
+    var isNearActiveLine by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(state.activeLineIndex) {
-        if (state.activeLineIndex == followedLine && !state.isAutoPlaying) return@LaunchedEffect
+        fun visibleLine(index: Int) = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == lineKey(index) }
+        fun isNear() = (state.activeLineIndex - 1..state.activeLineIndex + 1).any { visibleLine(it) != null }
+
+        val isBuiltAgain = state.activeLineIndex == followedLine
         followedLine = state.activeLineIndex
         // A page that was just built has no lines yet.
-        val layout = snapshotFlow { listState.layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
-        val nearbyLines = layout.visibleItemsInfo.filter { item ->
-            (state.activeLineIndex - 1..state.activeLineIndex + 1).any { item.key == lineKey(it) }
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo }.first { it.isNotEmpty() }
+        val follows = if (isBuiltAgain) state.isAutoPlaying && isNearActiveLine else isNear()
+        val isFullyVisible = visibleLine(state.activeLineIndex)?.let {
+            it.offset >= listState.layoutInfo.viewportStartOffset &&
+                it.offset + it.size <= listState.layoutInfo.viewportEndOffset
+        } ?: false
+        if (follows && !isFullyVisible && !listState.isScrollInProgress) {
+            launch { listState.animateScrollToItem(ITEMS_ABOVE_LINES + state.activeLineIndex) }
         }
-        if (listState.isScrollInProgress || nearbyLines.isEmpty()) return@LaunchedEffect
-        val activeLine = nearbyLines.firstOrNull { it.key == lineKey(state.activeLineIndex) }
-        val isFullyVisible = activeLine != null &&
-            activeLine.offset >= layout.viewportStartOffset &&
-            activeLine.offset + activeLine.size <= layout.viewportEndOffset
-        if (!isFullyVisible) {
-            listState.animateScrollToItem(ITEMS_ABOVE_LINES + state.activeLineIndex)
-        }
+        snapshotFlow { isNear() }.collect { isNearActiveLine = it }
     }
 
     val xp = if (state.isCompleted) ProgressRepository.REPLAY_MEDIA_XP else episode?.xpReward ?: 0
