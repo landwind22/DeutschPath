@@ -891,6 +891,19 @@ class PracticeAndLabsTest {
     }
 
     @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun `a suggested reply on two lines keeps its distance from the border`() {
+        showSessions()
+        textSize = 2f
+        open("wochenmarkt")
+        val reply = "Ich kaufe einen Apfel und Brot."
+        val chip = composeRule.onNodeWithText(reply).getUnclippedBoundsInRoot()
+        val text = composeRule.onNodeWithText(reply, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("$reply is on one line: $chip", chip.height > 60.dp)
+        assertTrue("$text in $chip", text.top - chip.top >= 4.dp && chip.bottom - text.bottom >= 4.dp)
+    }
+
+    @Test
     fun `practice marks only the roleplay that was finished`() {
         show { PracticeRoute(onOpenStory = {}, onOpenRoleplay = {}, viewModel = practice()) }
         val done = hasContentDescription("Roleplay completed")

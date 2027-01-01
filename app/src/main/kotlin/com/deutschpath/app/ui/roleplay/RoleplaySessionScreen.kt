@@ -580,14 +580,7 @@ fun RoleplaySessionRoute(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                suggestions.forEach { reply ->
-                    AssistChip(
-                        onClick = { sendUserMessage(reply) },
-                        enabled = !state.isThinking,
-                        label = { Text(reply) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    )
-                }
+                suggestions.forEach { SuggestedReply(it, enabled = !state.isThinking, onClick = { sendUserMessage(it) }) }
             }
         }
     }
@@ -780,14 +773,7 @@ fun RoleplaySessionRoute(
                             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            suggestions.forEach { reply ->
-                                AssistChip(
-                                    onClick = { sendUserMessage(reply) },
-                                    enabled = !state.isThinking,
-                                    label = { Text(reply) },
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                )
-                            }
+                            suggestions.forEach { SuggestedReply(it, enabled = !state.isThinking, onClick = { sendUserMessage(it) }) }
                         }
                     }
                 }
@@ -1098,4 +1084,15 @@ private fun RoleplaySummaryCard(summary: RoleplaySummary, onFinish: () -> Unit) 
             }
         }
     }
+}
+
+@Composable
+private fun SuggestedReply(text: String, enabled: Boolean, onClick: () -> Unit) {
+    AssistChip(
+        onClick = onClick,
+        enabled = enabled,
+        // A chip has no room of its own above and below a reply that wraps.
+        label = { Text(text, modifier = Modifier.padding(vertical = 4.dp)) },
+        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+    )
 }
