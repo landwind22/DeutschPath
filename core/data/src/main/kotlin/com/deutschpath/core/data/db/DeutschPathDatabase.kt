@@ -21,6 +21,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         StoryCompletionEntity::class,
         RadioCompletionEntity::class,
         VideoCompletionEntity::class,
+        RoleplayCompletionEntity::class,
         QuestClaimEntity::class,
         DailyActivityEntity::class,
         AchievementEntity::class,
@@ -29,7 +30,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CallSessionEntity::class,
         LearnerMemoryFactEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class DeutschPathDatabase : RoomDatabase() {
@@ -89,6 +90,32 @@ abstract class DeutschPathDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `user_stats` ADD COLUMN `streakFreezeAvailable` INTEGER NOT NULL DEFAULT 1")
                 db.execSQL("ALTER TABLE `user_stats` ADD COLUMN `streakFreezeUsedEpochDaysCsv` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `roleplay_completions` (`scenarioId` TEXT NOT NULL, `completedCount` INTEGER NOT NULL, `lastCompletedEpochDay` INTEGER NOT NULL, PRIMARY KEY(`scenarioId`))",
+                )
+                db.execSQL("ALTER TABLE `user_stats` ADD COLUMN `lastNewLessonId` TEXT")
+                // Older versions did not store the learner's place. The best guess is the lesson of the latest day, and of
+                // that day the one furthest along the path. A learner who only finished lessons has no stats row yet.
+                val place = """
+                    SELECT lesson_completions.lessonId FROM lesson_completions
+                    JOIN lessons ON lessons.id = lesson_completions.lessonId
+                    JOIN units ON units.id = lessons.unitId
+                    ORDER BY lesson_completions.lastCompletedEpochDay DESC, units.orderIndex DESC, lessons.orderIndex DESC
+                    LIMIT 1
+                """
+                db.execSQL(
+                    """
+                    INSERT OR IGNORE INTO user_stats
+                        (id, heartsRemaining, bestSpeakingScore, storiesCompleted, matchBlitzBestScore, streakFreezeAvailable, streakFreezeUsedEpochDaysCsv)
+                    SELECT 0, 5, 0, 0, 0, 1, '' WHERE EXISTS ($place)
+                    """,
+                )
+                db.execSQL("UPDATE user_stats SET lastNewLessonId = ($place) WHERE id = 0")
             }
         }
     }

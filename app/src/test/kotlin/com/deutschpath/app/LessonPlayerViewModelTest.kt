@@ -29,6 +29,7 @@ import com.deutschpath.core.model.GrammaticalGender
 import com.deutschpath.core.model.Lesson
 import com.deutschpath.core.model.LessonType
 import com.deutschpath.core.model.SttState
+import com.deutschpath.core.model.TtsState
 import com.deutschpath.core.model.UserPreferences
 import com.deutschpath.core.model.VocabEntry
 import com.deutschpath.core.model.WordPair
@@ -493,6 +494,25 @@ class LessonPlayerViewModelTest {
         val summary = vm.uiState.value.summary!!
         assertEquals(3, summary.streakDays)
         assertTrue(summary.streakExtended)
+    }
+
+    @Test
+    fun `a voice that fails again with the same message says so again`() = runTest {
+        val failure = TtsState.Error("The voice could not play this. Tap again to retry.")
+        val vm = loaded(viewModel(drill))
+        val stopsBefore = tts.stopCalls
+        vm.speak("Hallo")
+        assertEquals(stopsBefore, tts.stopCalls)
+        tts.state.value = failure
+        advanceUntilIdle()
+        assertEquals(failure.message, vm.uiState.value.audioError)
+
+        vm.speak("Hallo")
+        advanceUntilIdle()
+        assertNull(vm.uiState.value.audioError)
+        tts.state.value = failure
+        advanceUntilIdle()
+        assertEquals(failure.message, vm.uiState.value.audioError)
     }
 
     @Test

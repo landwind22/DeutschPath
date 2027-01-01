@@ -84,12 +84,16 @@ internal enum class StepState(val label: String) {
     COMPLETED("Completed"),
     CURRENT("Current"),
     AVAILABLE("Not started"),
-    /** For content whose completion is not stored, so it cannot say whether it was started. */
+    /** For a roleplay without a finish on record. Older versions did not store one, so "Not started" could be wrong. */
     OPEN("Open"),
     LOCKED("Locked"),
 }
 
-internal fun LearningUnit.roleplayState(): StepState = if (isUnlocked) StepState.OPEN else StepState.LOCKED
+internal fun LearningUnit.roleplayState(isCompleted: Boolean): StepState = when {
+    isCompleted -> StepState.COMPLETED
+    !isUnlocked -> StepState.LOCKED
+    else -> StepState.OPEN
+}
 
 /** The one lock rule for a unit's content. Guidebooks do not use it: they are reference material, open to everyone. */
 internal fun LearningUnit.stepState(isCompleted: Boolean, isCurrent: Boolean = false): StepState = when {
@@ -115,6 +119,7 @@ internal fun UnitSteppingStoneTrail(
     storyDone: Boolean,
     radioDone: Boolean,
     videoDone: Boolean,
+    roleplayDone: Boolean,
     onStartLesson: (lessonId: String) -> Unit,
     onOpenStory: (storyId: String) -> Unit,
     onOpenRoleplay: ((scenarioId: String) -> Unit)?,
@@ -201,7 +206,7 @@ internal fun UnitSteppingStoneTrail(
                     label = "Roleplay",
                     contentDesc = "Unit ${unit.orderIndex} roleplay adventure",
                     icon = Icons.Rounded.Forum,
-                    state = unit.roleplayState(),
+                    state = unit.roleplayState(roleplayDone),
                     onOpen = { onOpenRoleplay(roleplayId) },
                 ),
             )

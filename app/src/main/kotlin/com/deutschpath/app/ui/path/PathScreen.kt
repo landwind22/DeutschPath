@@ -115,6 +115,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.deutschpath.app.ui.common.STORAGE_HINT
 import com.deutschpath.core.domain.progress.StreakCalculator
+import com.deutschpath.core.domain.progress.currentLesson
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.RoadmapData
@@ -169,13 +170,14 @@ data class PathUiState(
     val completedRadioIds: Set<String> = emptySet(),
     val completedVideoIds: Set<String> = emptySet(),
     val completedStoryIds: Set<String> = emptySet(),
+    val completedRoleplayIds: Set<String> = emptySet(),
     val seedError: String? = null,
 ) {
-    /** First unlocked, incomplete lesson along the path. Every "you are here" cue reads this one value. */
-    val currentLesson: Lesson? = units.asSequence()
-        .filter { it.isUnlocked }
-        .flatMap { it.lessons.asSequence() }
-        .firstOrNull { !it.isCompleted }
+    /**
+     * The lesson at the learner's place, which follows the lesson last finished for the first time, so earlier units
+     * may still be unfinished. Every "you are here" cue reads this one value.
+     */
+    val currentLesson: Lesson? = currentLesson(units, progress.lastNewLessonId)
 
     val isFirstRun: Boolean
         get() = progress.totalXp == 0 && units.firstOrNull()?.lessons?.isNotEmpty() == true
@@ -240,6 +242,19 @@ class PathViewModel @Inject constructor(
         }
     }
 
+    private val extrasFlow = combine(
+        combine(
+            progressRepository.observeAllClaimedQuestIds(),
+            progressRepository.observeCompletedStoryIds(),
+            progressRepository.observeCompletedRadioIds(),
+            progressRepository.observeCompletedVideoIds(),
+            seedErrorFlow,
+        ) { claimedQuests, stories, radio, videos, error ->
+            PathExtrasData(claimedQuests, stories, radio, videos, error)
+        },
+        progressRepository.observeCompletedRoleplayIds(),
+    ) { extras, roleplays -> extras.copy(completedRoleplayIds = roleplays) }
+
     val uiState: StateFlow<PathUiState> = combine(
         combine(
             curriculumRepository.observeRoadmap(),
@@ -250,15 +265,7 @@ class PathViewModel @Inject constructor(
         ) { roadmap, progress, daily, prefs, cards ->
             PathCoreData(roadmap, progress, daily, prefs, cards)
         },
-        combine(
-            progressRepository.observeAllClaimedQuestIds(),
-            progressRepository.observeCompletedStoryIds(),
-            progressRepository.observeCompletedRadioIds(),
-            progressRepository.observeCompletedVideoIds(),
-            seedErrorFlow,
-        ) { claimedQuests, stories, radio, videos, error ->
-            PathExtrasData(claimedQuests, stories, radio, videos, error)
-        },
+        extrasFlow,
     ) { core, extras ->
         val todayEpochDay = LocalDate.now().toEpochDay()
         val todayActivity = core.daily.firstOrNull { it.epochDay == todayEpochDay }
@@ -288,6 +295,7 @@ class PathViewModel @Inject constructor(
             completedRadioIds = extras.completedRadioIds,
             completedVideoIds = extras.completedVideoIds,
             completedStoryIds = extras.completedStoryIds,
+            completedRoleplayIds = extras.completedRoleplayIds,
             seedError = extras.seedError,
         )
     }.flowOn(Dispatchers.Default).stateIn(
@@ -310,6 +318,7 @@ class PathViewModel @Inject constructor(
         val completedRadioIds: Set<String>,
         val completedVideoIds: Set<String>,
         val seedError: String?,
+        val completedRoleplayIds: Set<String> = emptySet(),
     )
 }
 
@@ -371,9 +380,10 @@ fun PathScreen(
     onOpenPacks: () -> Unit = onOpenProfile,
     onOpenReview: () -> Unit = {},
 ) {
-    // Null follows the current lesson, so the open unit moves along with the learner.
+    // A null unit follows the place. A choice counts only while the place is still the unit where it was made.
     var selectedUnitId by rememberSaveable { mutableStateOf<String?>(null) }
     var isSelectionCollapsed by rememberSaveable { mutableStateOf(false) }
+    var choicePlaceUnitId by rememberSaveable { mutableStateOf<String?>(null) }
     var hasScrolledToCurrent by rememberSaveable { mutableStateOf(false) }
     var showSectionSheet by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -382,9 +392,25 @@ fun PathScreen(
     val haptics = LocalHapticFeedback.current
 
     val currentUnitId = state.currentLesson?.unitId
-    val selectedUnit = state.units.firstOrNull { it.id == (selectedUnitId ?: currentUnitId) }
+    val isChoiceCurrent = choicePlaceUnitId == currentUnitId
+    val chosenUnitId = selectedUnitId.takeIf { isChoiceCurrent }
+    val isCollapsed = isChoiceCurrent && isSelectionCollapsed
+    val selectedUnit = state.units.firstOrNull { it.id == (chosenUnitId ?: currentUnitId) }
         ?: state.units.firstOrNull { it.id == currentUnitId }
         ?: state.units.firstOrNull()
+
+    val chooseUnit: (unit: LearningUnit, collapsed: Boolean) -> Unit = { unit, collapsed ->
+        selectedUnitId = unit.id.takeUnless { it == currentUnitId }
+        isSelectionCollapsed = collapsed
+        choicePlaceUnitId = currentUnitId
+    }
+    // Forgets a choice that the place has left, so that it does not come back with the place. No unit means loading.
+    LaunchedEffect(currentUnitId) {
+        if (currentUnitId != null && currentUnitId != choicePlaceUnitId) {
+            selectedUnitId = null
+            isSelectionCollapsed = false
+        }
+    }
 
     val hasLabsEntry = onOpenAlphabetLab != null || onOpenMasteryLab != null || onStartCall != null
     val itemIndices = remember(state, hasLabsEntry) { roadmapItemIndices(state, hasLabsEntry) }
@@ -465,7 +491,7 @@ fun PathScreen(
                     state = state,
                     listState = listState,
                     selectedUnitId = selectedUnit?.id,
-                    onSelectUnit = { unit -> selectedUnitId = unit.id.takeUnless { it == currentUnitId } },
+                    onSelectUnit = { unit -> chooseUnit(unit, false) },
                     onLockedTap = onLockedTap,
                     onShowMessage = showMessage,
                     onStartLesson = onStartLesson,
@@ -510,15 +536,8 @@ fun PathScreen(
             RoadmapColumn(
                 state = state,
                 listState = listState,
-                selectedUnitId = selectedUnit?.id?.takeUnless { isSelectionCollapsed },
-                onSelectUnit = { unit ->
-                    if (unit.id == selectedUnit?.id) {
-                        isSelectionCollapsed = !isSelectionCollapsed
-                    } else {
-                        selectedUnitId = unit.id.takeUnless { it == currentUnitId }
-                        isSelectionCollapsed = false
-                    }
-                },
+                selectedUnitId = selectedUnit?.id?.takeUnless { isCollapsed },
+                onSelectUnit = { unit -> chooseUnit(unit, unit.id == selectedUnit?.id && !isCollapsed) },
                 onLockedTap = onLockedTap,
                 onShowMessage = showMessage,
                 onStartLesson = onStartLesson,
@@ -730,16 +749,23 @@ private fun RoadmapColumn(
             }
         } else if (currentLesson != null) {
             item(key = "continue_cta") {
+                val unit = state.units.first { currentLesson in it.lessons }
                 TactileButton(
                     onClick = { onStartLesson(currentLesson.unitId, currentLesson.id) },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Text(
-                        text = "Continue: ${currentLesson.title}",
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Column {
+                        Text(
+                            text = "Continue: ${currentLesson.title}",
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "Unit ${unit.orderIndex} · Lesson ${unit.lessons.indexOf(currentLesson) + 1} of ${unit.lessons.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
                 }
             }
         } else if (state.units.isNotEmpty()) {
@@ -911,6 +937,7 @@ private fun RoadmapColumn(
                         storyDone = unit.storyId in state.completedStoryIds,
                         radioDone = unit.radioId in state.completedRadioIds,
                         videoDone = unit.videoId in state.completedVideoIds,
+                        roleplayDone = unit.roleplayId in state.completedRoleplayIds,
                         onStartLesson = { lessonId -> onStartLesson(unit.id, lessonId) },
                         onOpenStory = onOpenStory,
                         onOpenRoleplay = onOpenRoleplay,
@@ -1722,7 +1749,7 @@ private fun UnitDetailPane(
                         UnitContentButton(
                             label = "Roleplay",
                             icon = Icons.Rounded.Forum,
-                            state = unit.roleplayState(),
+                            state = unit.roleplayState(roleplayId in state.completedRoleplayIds),
                             onOpen = { onOpenRoleplay(roleplayId) },
                             onLockedTap = onLockedTap,
                         )

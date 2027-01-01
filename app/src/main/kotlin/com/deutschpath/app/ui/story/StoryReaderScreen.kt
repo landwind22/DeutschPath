@@ -77,6 +77,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -169,6 +170,8 @@ class StoryReaderViewModel @Inject constructor(
                 }
                 savedState[KEY_EARNED_XP] = earnedXp
                 _uiState.update { it.copy(earnedXp = earnedXp) }
+                // Not on the next screen, when the learner has left meanwhile.
+                if (isActive && soundsEnabled) feedbackSoundPlayer.play(FeedbackSound.LESSON_COMPLETE)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
@@ -247,7 +250,7 @@ fun StoryReaderRoute(
             return@Scaffold
         }
         state.earnedXp?.let {
-            CompletedView(it, onDone = onBack, modifier = Modifier.padding(padding))
+            CompletedView(it, state.hapticsEnabled, onDone = onBack, modifier = Modifier.padding(padding))
             return@Scaffold
         }
 

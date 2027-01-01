@@ -47,11 +47,15 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,13 +73,18 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.deutschpath.app.ui.call.BlindGermanCaption
-import com.deutschpath.app.ui.common.CompleteButton
 import com.deutschpath.app.ui.common.CompletedView
 import com.deutschpath.app.ui.common.ContentNotFound
 import com.deutschpath.app.ui.common.ErrorBar
+import com.deutschpath.app.ui.common.FinishBar
+import com.deutschpath.app.ui.common.GoalLine
 import com.deutschpath.app.ui.common.KEY_EARNED_XP
+import com.deutschpath.app.ui.common.KeepPlayingButton
+import com.deutschpath.app.ui.common.PinnedBar
 import com.deutschpath.app.ui.common.QuizOptions
 import com.deutschpath.app.ui.common.STORAGE_HINT
+import com.deutschpath.app.ui.common.WayThrough
+import com.deutschpath.app.ui.common.count
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.FeedbackSound
 import com.deutschpath.core.domain.repository.FeedbackSoundPlayer
@@ -86,6 +95,7 @@ import com.deutschpath.core.domain.repository.currentOrDefault
 import com.deutschpath.core.model.RadioEpisode
 import com.deutschpath.core.model.TtsEvent
 import com.deutschpath.core.model.TtsSpeed
+import com.deutschpath.core.speech.AUDIO_TAKEN_MESSAGE
 import com.deutschpath.core.ui.components.ExpressiveProgressBar
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
@@ -100,7 +110,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -118,7 +130,14 @@ data class RadioEpisodeUiState(
     val saveError: String? = null,
     val earnedXp: Int? = null,
     val hapticsEnabled: Boolean = false,
-)
+    /** Read to their end in this visit. */
+    val heardLines: Set<Int> = emptySet(),
+    /** From the first line of this visit that the voice could not read. An interruption by another app is not one. */
+    val hasVoiceFailed: Boolean = false,
+) {
+    val firstMissingLine: Int? get() = episode?.lines?.indices?.firstOrNull { it !in heardLines }
+    val hasHeardAll: Boolean get() = episode != null && firstMissingLine == null
+}
 
 @HiltViewModel
 class RadioEpisodeViewModel @Inject constructor(
@@ -150,6 +169,7 @@ class RadioEpisodeViewModel @Inject constructor(
                 when (event) {
                     is TtsEvent.Completed -> if (event.sessionId == activeTtsSessionId) {
                         val state = _uiState.value
+                        keepHeard(state.heardLines + state.activeLineIndex)
                         heardToEnd = state.activeLineIndex == state.episode?.lines?.lastIndex
                         if (expectingCompletion && state.isAutoPlaying) {
                             expectingCompletion = false
@@ -161,7 +181,11 @@ class RadioEpisodeViewModel @Inject constructor(
                         expectingCompletion = false
                         activeTtsSessionId = -1L
                         autoAdvanceJob?.cancel()
-                        _uiState.update { it.copy(isAutoPlaying = false, audioError = event.message) }
+                        val hasFailed = event.message != AUDIO_TAKEN_MESSAGE
+                        if (hasFailed) loadedEpisodeId?.let { savedState[voiceFailedKey(it)] = true }
+                        _uiState.update {
+                            it.copy(isAutoPlaying = false, audioError = event.message, hasVoiceFailed = it.hasVoiceFailed || hasFailed)
+                        }
                     }
                 }
             }
@@ -174,7 +198,17 @@ class RadioEpisodeViewModel @Inject constructor(
             listenedWhileHidden = false
             heardToEnd = false
             stopAudio()
-            _uiState.update { it.copy(activeLineIndex = 0, hideGermanScript = false, peekedLineIndices = emptySet(), audioError = null) }
+            _uiState.update {
+                it.copy(
+                    activeLineIndex = 0,
+                    hideGermanScript = false,
+                    peekedLineIndices = emptySet(),
+                    audioError = null,
+                    // Back from the saved state, because this is also the first load after process death.
+                    heardLines = savedState.get<IntArray>(heardLinesKey(episodeId))?.toSet().orEmpty(),
+                    hasVoiceFailed = savedState[voiceFailedKey(episodeId)] ?: false,
+                )
+            }
         }
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
@@ -193,6 +227,11 @@ class RadioEpisodeViewModel @Inject constructor(
                 _uiState.update { it.copy(episode = ep, isMissing = ep == null, isCompleted = done) }
             }
         }
+    }
+
+    private fun keepHeard(lines: Set<Int>) {
+        loadedEpisodeId?.let { savedState[heardLinesKey(it)] = lines.toIntArray() }
+        _uiState.update { it.copy(heardLines = lines) }
     }
 
     private fun scheduleNextAutoLine() {
@@ -221,14 +260,33 @@ class RadioEpisodeViewModel @Inject constructor(
         val episode = state.episode ?: return
         if (state.isAutoPlaying) {
             stopAudio()
-        } else if (!isCompleting) {
-            autoAdvanceJob?.cancel()
-            val startIdx = if (!heardToEnd && state.activeLineIndex in episode.lines.indices) state.activeLineIndex else 0
-            heardToEnd = false
+        } else {
+            playShowFrom(if (!heardToEnd && state.activeLineIndex in episode.lines.indices) state.activeLineIndex else 0)
+        }
+    }
+
+    private fun playShowFrom(index: Int) {
+        val state = _uiState.value
+        val episode = state.episode ?: return
+        if (isCompleting) return
+        autoAdvanceJob?.cancel()
+        heardToEnd = false
+        expectingCompletion = true
+        if (state.hideGermanScript) listenedWhileHidden = true
+        _uiState.update { it.copy(isAutoPlaying = true, activeLineIndex = index, audioError = null) }
+        activeTtsSessionId = ttsEngine.speakTracked(episode.lines[index].german, state.speed)
+    }
+
+    fun keepListening() {
+        val state = _uiState.value
+        val missing = state.firstMissingLine ?: return
+        val isBeingRead = activeTtsSessionId != -1L && state.activeLineIndex == missing
+        if (isBeingRead) {
+            // The show goes on after it, also when it was started as a single line.
             expectingCompletion = true
-            if (state.hideGermanScript) listenedWhileHidden = true
-            _uiState.update { it.copy(isAutoPlaying = true, activeLineIndex = startIdx, audioError = null) }
-            activeTtsSessionId = ttsEngine.speakTracked(episode.lines[startIdx].german, state.speed)
+            _uiState.update { it.copy(isAutoPlaying = true) }
+        } else {
+            playShowFrom(missing)
         }
     }
 
@@ -288,8 +346,10 @@ class RadioEpisodeViewModel @Inject constructor(
     }
 
     fun completeEpisode() {
-        val current = _uiState.value.episode ?: return
-        val usedBlindListening = _uiState.value.hideGermanScript && listenedWhileHidden
+        val state = _uiState.value
+        val current = state.episode ?: return
+        // An award for listening is not for a show that was finished without sound.
+        val usedBlindListening = state.hasHeardAll && state.hideGermanScript && listenedWhileHidden
         if (isCompleting) return
         isCompleting = true
         _uiState.update { it.copy(saveError = null) }
@@ -307,6 +367,8 @@ class RadioEpisodeViewModel @Inject constructor(
                 }
                 savedState[KEY_EARNED_XP] = earnedXp
                 _uiState.update { it.copy(earnedXp = earnedXp) }
+                // Not on the next screen, when the learner has left meanwhile.
+                if (isActive && soundsEnabled) feedbackSoundPlayer.play(FeedbackSound.LESSON_COMPLETE)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
@@ -316,6 +378,10 @@ class RadioEpisodeViewModel @Inject constructor(
             }
         }
     }
+
+    private fun heardLinesKey(episodeId: String) = "heard_lines_$episodeId"
+
+    private fun voiceFailedKey(episodeId: String) = "voice_failed_$episodeId"
 }
 
 @Composable
@@ -349,6 +415,7 @@ fun RadioEpisodeRoute(
         onTogglePeekLine = viewModel::togglePeekLine,
         onComplete = viewModel::completeEpisode,
         onAnswer = viewModel::playAnswerSound,
+        onKeepListening = viewModel::keepListening,
     )
 }
 
@@ -368,6 +435,7 @@ fun RadioEpisodeScreen(
     onToggleHideGerman: () -> Unit = {},
     onTogglePeekLine: (Int) -> Unit = {},
     onAnswer: (isCorrect: Boolean) -> Unit = {},
+    onKeepListening: () -> Unit = {},
 ) {
     val episode = state.episode
     // Without the episode as a key: after process death it loads later, and a changed key drops the restored answers.
@@ -384,23 +452,35 @@ fun RadioEpisodeScreen(
         ),
     ) { mutableStateMapOf() }
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     val isPlayButtonScrolledAway by remember { derivedStateOf { listState.firstVisibleItemIndex >= ITEMS_ABOVE_LINES } }
 
     // Follows the show only while the learner is near the active line. Scrolling away from it stops the following.
+    // A page that Android builds again, such as after a rotation, still knows whether it followed the show. Its new
+    // window can be too low to show that. Without a playing show it keeps its place.
+    var followedLine by rememberSaveable { mutableIntStateOf(state.activeLineIndex) }
+    var isNearActiveLine by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(state.activeLineIndex) {
-        val layout = listState.layoutInfo
-        val nearbyLines = layout.visibleItemsInfo.filter { item ->
-            (state.activeLineIndex - 1..state.activeLineIndex + 1).any { item.key == lineKey(it) }
+        fun visibleLine(index: Int) = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == lineKey(index) }
+        fun isNear() = (state.activeLineIndex - 1..state.activeLineIndex + 1).any { visibleLine(it) != null }
+
+        val isNewLine = state.activeLineIndex != followedLine
+        followedLine = state.activeLineIndex
+        // A page that was just built has no lines yet.
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo }.first { it.isNotEmpty() }
+        // The next line of a playing show can also start while the page is being built again.
+        val follows = (state.isAutoPlaying && isNearActiveLine) || (isNewLine && isNear())
+        val isFullyVisible = visibleLine(state.activeLineIndex)?.let {
+            it.offset >= listState.layoutInfo.viewportStartOffset &&
+                it.offset + it.size <= listState.layoutInfo.viewportEndOffset
+        } ?: false
+        if (follows && !isFullyVisible && !listState.isScrollInProgress) {
+            launch { listState.animateScrollToItem(ITEMS_ABOVE_LINES + state.activeLineIndex) }
         }
-        if (listState.isScrollInProgress || nearbyLines.isEmpty()) return@LaunchedEffect
-        val activeLine = nearbyLines.firstOrNull { it.key == lineKey(state.activeLineIndex) }
-        val isFullyVisible = activeLine != null &&
-            activeLine.offset >= layout.viewportStartOffset &&
-            activeLine.offset + activeLine.size <= layout.viewportEndOffset
-        if (!isFullyVisible) {
-            listState.animateScrollToItem(ITEMS_ABOVE_LINES + state.activeLineIndex)
-        }
+        snapshotFlow { isNear() }.collect { isNearActiveLine = it }
     }
+
+    val xp = if (state.isCompleted) ProgressRepository.REPLAY_MEDIA_XP else episode?.xpReward ?: 0
 
     Scaffold(
         topBar = {
@@ -453,7 +533,32 @@ fun RadioEpisodeScreen(
                 },
             )
         },
-        bottomBar = { ErrorBar(state.audioError) },
+        bottomBar = {
+            val isOpen = episode != null && state.earnedXp == null
+            val needsWayThrough = isOpen && state.hasVoiceFailed && !state.hasHeardAll
+            PinnedBar(hasAction = needsWayThrough || isOpen && state.hasHeardAll) {
+                if (isOpen) {
+                    FinishBar(
+                        isReady = state.hasHeardAll,
+                        announcement = "All lines heard. You can finish now.",
+                        xp = xp,
+                        saveError = state.saveError,
+                        hapticsEnabled = state.hapticsEnabled,
+                        onFinish = onComplete,
+                    )
+                }
+                ErrorBar(state.audioError)
+                if (needsWayThrough) {
+                    WayThrough(
+                        text = "Read the lines, then finish without sound.",
+                        label = "Finish without sound",
+                        saveError = state.saveError,
+                        onFinish = onComplete,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
+            }
+        },
         modifier = modifier,
     ) { padding ->
         if (state.isMissing) {
@@ -472,12 +577,13 @@ fun RadioEpisodeScreen(
             return@Scaffold
         }
         state.earnedXp?.let {
-            CompletedView(it, onDone = onBack, modifier = Modifier.padding(padding))
+            CompletedView(it, state.hapticsEnabled, onDone = onBack, modifier = Modifier.padding(padding))
             return@Scaffold
         }
 
-        val totalLines = episode.lines.size.coerceAtLeast(1)
-        val progress = ((state.activeLineIndex + 1).toFloat() / totalLines).coerceIn(0f, 1f)
+        val totalLines = episode.lines.size
+        val heardCount = episode.lines.indices.count { it in state.heardLines }
+        val progress = heardCount.toFloat() / totalLines.coerceAtLeast(1)
 
         LazyColumn(
             state = listState,
@@ -509,6 +615,14 @@ fun RadioEpisodeScreen(
                             }
                         }
                         ExpressiveProgressBar(progress = progress, modifier = Modifier.fillMaxWidth())
+                        GoalLine(
+                            text = when {
+                                state.hasHeardAll -> "All lines heard"
+                                heardCount == 0 -> "Listen to every line to earn $xp XP"
+                                else -> "$heardCount of ${count(totalLines, "line")} heard"
+                            },
+                            isReached = state.hasHeardAll,
+                        )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.Center,
@@ -668,16 +782,13 @@ fun RadioEpisodeScreen(
                 }
             }
 
-            item {
-                CompleteButton(
-                    label = if (state.isCompleted) {
-                        "Re-listen complete (+${ProgressRepository.REPLAY_MEDIA_XP} XP)"
-                    } else {
-                        "Complete Episode (+${episode.xpReward} XP)"
-                    },
-                    saveError = state.saveError,
-                    onClick = onComplete,
-                )
+            if (!state.hasHeardAll) {
+                item {
+                    KeepPlayingButton("Keep listening") {
+                        scope.launch { listState.animateScrollToItem(0) }
+                        onKeepListening()
+                    }
+                }
             }
         }
     }

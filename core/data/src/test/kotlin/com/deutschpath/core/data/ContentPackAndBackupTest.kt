@@ -25,6 +25,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -258,6 +259,25 @@ class ContentPackAndBackupTest {
     }
 
     @Test
+    fun `backup keeps finished roleplays, and the learner's place only if its lesson was finished`() {
+        val backup = emptyBackup().copy(
+            completedLessonIds = listOf("u1_l1", "u1_l2"),
+            completedRoleplayIds = listOf("cafe_order", "cafe_order"),
+            roleplayCompletions = listOf(
+                CompletionRecord("cafe_order", completedCount = -2, lastCompletedEpochDay = -7L),
+                CompletionRecord("not_completed", completedCount = 9, lastCompletedEpochDay = 20_800L),
+            ),
+            lastNewLessonId = "u1_l1",
+        )
+        fun restored(backup: DeutschPathBackup) = BackupSanitizer.sanitize(json.encodeToString(backup), json, emptySet())
+
+        assertEquals(listOf("cafe_order"), restored(backup).completedRoleplayIds)
+        assertEquals(listOf(CompletionRecord("cafe_order", 1, 0L)), restored(backup).roleplayCompletions)
+        assertEquals("u1_l1", restored(backup).lastNewLessonId)
+        assertNull(restored(backup.copy(lastNewLessonId = "not_completed")).lastNewLessonId)
+    }
+
+    @Test
     fun `backup from a newer version loses only the values this version does not know`() {
         val raw = """
             {
@@ -370,6 +390,8 @@ class ContentPackAndBackupTest {
         assertEquals(emptyList<String>(), decoded.completedVideoIds)
         assertEquals(emptyList<String>(), decoded.claimedQuestIds)
         assertEquals(0, decoded.matchBlitzBestScore)
+        assertEquals(emptyList<String>(), decoded.completedRoleplayIds)
+        assertNull(decoded.lastNewLessonId)
     }
 
     @Test
@@ -442,6 +464,9 @@ class ContentPackAndBackupTest {
             bestSpeakingScore = 94,
             storiesCompleted = 1,
             heartsRemaining = 4,
+            completedRoleplayIds = listOf("cafe_order"),
+            roleplayCompletions = listOf(CompletionRecord("cafe_order", 2, 20_800L)),
+            lastNewLessonId = "u1_l2",
         )
         val encoded = json.encodeToString(backup)
         val decoded = BackupSanitizer.sanitize(encoded, json, setOf("pack_a1_core", "pack_a2_bridge"))

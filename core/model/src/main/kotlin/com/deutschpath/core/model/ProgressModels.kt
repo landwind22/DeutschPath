@@ -77,6 +77,8 @@ data class UserProgress(
     val streakFreezeProtected: Boolean = false,
     val streakFreezeRechargeDays: Int = 0,
     val streakFreezeUsedEpochDays: List<Long> = emptyList(),
+    /** The lesson that the learner last finished for the first time. Its content pack can be missing. */
+    val lastNewLessonId: String? = null,
 ) {
     val level: Int get() = (totalXp / 150) + 1
     val xpIntoCurrentLevel: Int get() = totalXp % 150

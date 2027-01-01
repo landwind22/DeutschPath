@@ -160,14 +160,17 @@ class PathAndNavigationTest {
         todayXp = 20,
     )
 
-    private fun showHome(state: PathUiState) {
+    private fun showHome(
+        state: PathUiState,
+        setContent: (@Composable () -> Unit) -> Unit = { composeRule.setContent(it) },
+    ) {
         home = state
         val haptics = object : HapticFeedback {
             override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
                 performedHaptics.add(hapticFeedbackType)
             }
         }
-        composeRule.setContent {
+        setContent {
             DeutschPathTheme {
                 CompositionLocalProvider(LocalHapticFeedback provides haptics) {
                     PathScreen(
@@ -365,6 +368,121 @@ class PathAndNavigationTest {
         composeRule.onNodeWithText("Jump to current").assertDoesNotExist()
     }
 
+    /** Open units 1 to 6, where only unit 5 was started. The place is its second lesson. */
+    private fun stateInUnit5() = homeState(
+        *(1..4).map { unit(it, isUnlocked = true) }.toTypedArray(),
+        unit(5, isUnlocked = true, completedLessons = 1),
+        unit(6, isUnlocked = false),
+        progress = UserProgress(totalXp = 100, lastNewLessonId = "u5_l1"),
+    )
+
+    @Test
+    fun `every cue leads to the learner's place in the middle of the path`() {
+        showHome(stateInUnit5())
+
+        assertBelowPinnedHeader("Unit 5 · Thema 5")
+        composeRule.onNodeWithText("Unit 5 · Thema 5").assert(hasStateDescription("Expanded"))
+        composeRule.onAllNodesWithText("START").assertCountEquals(1)
+        composeRule.onNodeWithContentDescription("Lesson 5.2").assert(hasStateDescription("Current"))
+
+        roadmap.performScrollToIndex(3)
+        composeRule.onNodeWithText("Unit 1 · Thema 1").assert(hasStateDescription("Collapsed"))
+        composeRule.onNodeWithText("START").assertDoesNotExist()
+        composeRule.onNodeWithText("Jump to current").performClick()
+        assertBelowPinnedHeader("Unit 5 · Thema 5")
+
+        roadmap.performScrollToIndex(0)
+        composeRule.onNodeWithText("Continue: Lesson 5.2").performClick()
+        assertEquals(listOf("u5_l2"), startedLessons)
+    }
+
+    @Test
+    fun `the main button says which unit and lesson it opens`() {
+        val lessons = (1..5).map { lesson(16, it, isCompleted = it == 1) }
+        showHome(homeState(unit(16, isUnlocked = true).copy(lessons = lessons)))
+
+        composeRule.onNodeWithText("Continue: Lesson 16.2")
+            .assert(hasText("Unit 16 · Lesson 2 of 5"))
+            .performClick()
+
+        assertEquals(listOf("u16_l2"), startedLessons)
+    }
+
+    private fun threeUnits(place: String? = null, unit1Done: Int = 0, unit2Done: Int = 0) = homeState(
+        unit(1, isUnlocked = true, completedLessons = unit1Done),
+        unit(2, isUnlocked = true, completedLessons = unit2Done),
+        unit(3, isUnlocked = true),
+        progress = UserProgress(totalXp = 100, lastNewLessonId = place),
+    )
+
+    private fun assertUnit(order: Int, state: String) {
+        roadmap.performScrollToNode(hasText("Unit $order · Thema $order"))
+        composeRule.onNodeWithText("Unit $order · Thema $order").assert(hasStateDescription(state))
+    }
+
+    private fun tapUnit(order: Int) {
+        roadmap.performScrollToNode(hasText("Unit $order · Thema $order"))
+        tapUnitTitle("Unit $order · Thema $order")
+    }
+
+    private fun show(state: PathUiState) = composeRule.runOnIdle { home = state }
+
+    @Test
+    fun `a unit opened by hand stays open until the place moves to another unit`() {
+        val restoration = StateRestorationTester(composeRule)
+        showHome(threeUnits(), setContent = restoration::setContent)
+        tapUnit(3)
+        assertUnit(3, "Expanded")
+
+        show(threeUnits().copy(todayXp = 40))
+        assertUnit(3, "Expanded")
+
+        // After process death the screen has no place until the state has loaded.
+        show(PathUiState())
+        restoration.emulateSavedInstanceStateRestore()
+        show(threeUnits())
+        assertUnit(3, "Expanded")
+
+        show(threeUnits(place = "u2_l1", unit2Done = 1))
+        assertUnit(2, "Expanded")
+        assertUnit(3, "Collapsed")
+
+        // The old choice does not come back with the place at which it was made.
+        show(threeUnits(place = "u1_l1", unit1Done = 1, unit2Done = 1))
+        assertUnit(1, "Expanded")
+        assertUnit(3, "Collapsed")
+    }
+
+    @Test
+    fun `a collapsed unit does not leave the next one collapsed`() {
+        showHome(threeUnits())
+        tapUnit(1)
+        show(threeUnits().copy(todayXp = 40))
+        assertUnit(1, "Collapsed")
+
+        show(threeUnits(place = "u2_l1", unit2Done = 1))
+
+        assertUnit(2, "Expanded")
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w800dp-h4000dp")
+    fun `the detail pane follows the place too`() {
+        // Tall enough for every unit, so nothing has to scroll. The pane heads itself with the German title alone.
+        fun card(order: Int) = composeRule.onNodeWithText("Unit $order · Thema $order")
+        showHome(threeUnits())
+        card(3).performClick()
+        show(threeUnits().copy(todayXp = 40))
+        card(3).assert(hasStateDescription("Selected"))
+        composeRule.onNodeWithText("Thema 3").assertIsDisplayed()
+
+        show(threeUnits(place = "u2_l1", unit2Done = 1))
+
+        card(2).assert(hasStateDescription("Selected"))
+        card(3).assert(hasStateDescription("Not selected"))
+        composeRule.onNodeWithText("Thema 2").assertIsDisplayed()
+    }
+
     @Test
     fun `double tap opens a screen once`() {
         val backStack = mutableListOf<NavKey>(AppRoute.Path)
@@ -527,6 +645,23 @@ class PathViewModelTest {
         val ready = viewModel.uiState.first { it.units.isNotEmpty() }
         assertFalse(ready.isLoading)
         assertEquals("u1_l1", ready.currentLesson?.id)
+    }
+
+    @Test
+    fun `home follows the learner's place and finished roleplays`() = runTest {
+        progress.progress.value = UserProgress(totalXp = 100, lastNewLessonId = "u2_l1")
+        val units = listOf(unit(1, isUnlocked = true), unit(2, isUnlocked = true, completedLessons = 1))
+        curriculum.roadmap.value = RoadmapData(emptyList(), units, emptyList())
+        curriculum.seeding.complete(Unit)
+        val viewModel = createViewModel()
+
+        assertEquals("u2_l2", viewModel.uiState.first { it.units.isNotEmpty() }.currentLesson?.id)
+
+        progress.progress.value = UserProgress(totalXp = 110, lastNewLessonId = null)
+        assertEquals("u1_l1", viewModel.uiState.first { it.progress.totalXp == 110 }.currentLesson?.id)
+
+        progress.recordRoleplayCompletion("cafe", xpEarned = 10, epochDay = 1L)
+        assertEquals(setOf("cafe"), viewModel.uiState.first { it.completedRoleplayIds.isNotEmpty() }.completedRoleplayIds)
     }
 
     @Test

@@ -25,6 +25,11 @@ interface CurriculumDao {
     @Query("SELECT * FROM lessons ORDER BY orderIndex ASC")
     suspend fun getAllLessonsOnce(): List<LessonEntity>
 
+    @Query(
+        "SELECT lessons.id FROM lessons JOIN units ON units.id = lessons.unitId ORDER BY units.orderIndex ASC, lessons.orderIndex ASC",
+    )
+    suspend fun getLessonIdsInPathOrderOnce(): List<String>
+
     @Query("SELECT * FROM lessons WHERE unitId = :unitId ORDER BY orderIndex ASC")
     fun observeLessonsForUnit(unitId: String): Flow<List<LessonEntity>>
 
@@ -346,6 +351,24 @@ interface ProgressDao {
 
     @Query("DELETE FROM video_completions")
     suspend fun clearVideoCompletions()
+
+    @Query("SELECT scenarioId FROM roleplay_completions")
+    fun observeCompletedRoleplayIds(): Flow<List<String>>
+
+    @Query("SELECT * FROM roleplay_completions")
+    suspend fun getRoleplayCompletionsOnce(): List<RoleplayCompletionEntity>
+
+    @Query("SELECT * FROM roleplay_completions WHERE scenarioId = :scenarioId")
+    suspend fun getRoleplayCompletion(scenarioId: String): RoleplayCompletionEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRoleplayCompletion(entity: RoleplayCompletionEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertRoleplayCompletions(items: List<RoleplayCompletionEntity>)
+
+    @Query("DELETE FROM roleplay_completions")
+    suspend fun clearRoleplayCompletions()
 
     @Query("SELECT questId FROM quest_claims WHERE epochDay = :epochDay")
     fun observeClaimedQuestIds(epochDay: Long): Flow<List<String>>

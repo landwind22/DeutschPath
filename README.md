@@ -1,6 +1,6 @@
 # DeutschPath
 
-Offline-first native Android German learning app (Kotlin, Jetpack Compose, Material 3 Expressive, Navigation 3, Room v4, Hilt, WorkManager, TinyASR native JNI + ML Kit GenAI + deterministic offline fallbacks).
+Offline-first native Android German learning app (Kotlin, Jetpack Compose, Material 3 Expressive, Navigation 3, Room v5, Hilt, WorkManager, TinyASR native JNI + ML Kit GenAI + deterministic offline fallbacks).
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for architecture, Room schema, CEFR A1–C1 curriculum packs, speech pipeline, 6 GB RAM governance, and release notes. Decisions and their reasons are in [docs/adr](docs/adr/README.md).
 

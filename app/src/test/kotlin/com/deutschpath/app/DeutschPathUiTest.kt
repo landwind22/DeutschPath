@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -295,6 +296,7 @@ class DeutschPathUiTest {
                         positionMs = 1000L,
                         durationMs = 12000L,
                         activeCheckpointIndex = 0,
+                        isWatched = true,
                     ),
                     videoSurface = {},
                     onBack = {},
@@ -312,16 +314,15 @@ class DeutschPathUiTest {
         }
 
         composeRule.onNodeWithText("Hallo aus Berlin!").assertIsDisplayed()
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Checkpoint Quiz"))
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Checkpoint Quiz"))
         composeRule.onNodeWithText("Checkpoint Quiz").assertIsDisplayed()
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("0.75x"))
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("0.75x"))
         composeRule.onNodeWithText("0.75x").performClick()
         assertEquals(0.75f, speedSelected, 0.001f)
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Guten Tag!"))
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Guten Tag!"))
         composeRule.onNodeWithText("Guten Tag!").performClick()
         assertEquals("Guten Tag!", tappedCue)
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Complete Video (+30 XP)"))
-        composeRule.onNodeWithText("Complete Video (+30 XP)").performClick()
+        composeRule.onNodeWithText("Finish (+30 XP)").performClick()
         assertTrue(completed)
     }
 
@@ -349,7 +350,7 @@ class DeutschPathUiTest {
         composeRule.setContent {
             DeutschPathTheme {
                 RadioEpisodeScreen(
-                    state = RadioEpisodeUiState(episode = episode),
+                    state = RadioEpisodeUiState(episode = episode, heardLines = setOf(0)),
                     onBack = {},
                     onTogglePlay = { playClicked = true },
                     onPrevLine = {},
@@ -364,10 +365,10 @@ class DeutschPathUiTest {
 
         composeRule.onNodeWithText("Hallo Berlin!").assertIsDisplayed()
         composeRule.onNodeWithText("Anna (Host)").assertIsDisplayed()
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Play Show"))
         composeRule.onNodeWithText("Play Show").performClick()
         assertTrue(playClicked)
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Complete Episode (+25 XP)"))
-        composeRule.onNodeWithText("Complete Episode (+25 XP)").performClick()
+        composeRule.onNodeWithText("Finish (+25 XP)").performClick()
         assertTrue(completed)
     }
 

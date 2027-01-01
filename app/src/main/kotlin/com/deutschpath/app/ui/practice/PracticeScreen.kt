@@ -158,6 +158,7 @@ data class PracticeUiState(
     val weakCards: List<SrsCard> = emptyList(),
     val matchBlitzBestScore: Int = 0,
     val scenarios: List<RoleplayScenario> = emptyList(),
+    val completedRoleplayIds: Set<String> = emptySet(),
     val ttsSpeaking: Boolean = false,
     val audioError: String? = null,
     val sttState: SttState = SttState.Idle,
@@ -220,8 +221,9 @@ class PracticeViewModel @Inject constructor(
             progressRepository.observeCompletedStoryIds(),
             curriculumRepository.observeRadioEpisodes(),
             progressRepository.observeCompletedRadioIds(),
-        ) { stories, storyIds, radios, radioIds ->
-            ContentPartA(stories, storyIds, radios, radioIds)
+            progressRepository.observeCompletedRoleplayIds(),
+        ) { stories, storyIds, radios, radioIds, roleplayIds ->
+            ContentPartA(stories, storyIds, radios, radioIds, roleplayIds)
         },
         combine(
             curriculumRepository.observeVideoLessons(),
@@ -269,6 +271,7 @@ class PracticeViewModel @Inject constructor(
             weakCards = partB.weakCards,
             matchBlitzBestScore = partB.matchBlitzBestScore,
             scenarios = aiTutorEngine.roleplayScenarios(),
+            completedRoleplayIds = partA.completedRoleplayIds,
             ttsSpeaking = speech.tts is TtsState.Speaking,
             audioError = meta.audioError,
             sttState = speech.stt,
@@ -291,6 +294,7 @@ class PracticeViewModel @Inject constructor(
         val completedStoryIds: Set<String>,
         val radioEpisodes: List<RadioEpisode>,
         val completedRadioIds: Set<String>,
+        val completedRoleplayIds: Set<String>,
     )
 
     private data class ContentPartB(
@@ -1107,6 +1111,13 @@ private fun LazyListScope.practiceMediaAndStoriesItems(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(scenario.titleGerman, style = MaterialTheme.typography.titleSmall)
                     Text("${scenario.title} · ${scenario.cefrLevel.code}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (scenario.id in state.completedRoleplayIds) {
+                    Icon(
+                        Icons.Rounded.CheckCircle,
+                        contentDescription = "Roleplay completed",
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
         }

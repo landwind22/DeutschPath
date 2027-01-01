@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -106,12 +107,14 @@ class LearningLoopViewModelTest {
         val progress = MutableStateFlow(UserProgress(heartsRemaining = initialHearts))
         private val achievements = MutableStateFlow<List<Achievement>>(emptyList())
         private val stories = MutableStateFlow<Set<String>>(emptySet())
+        private val roleplays = MutableStateFlow<Map<String, Int>>(emptyMap())
         override fun observeUserProgress(): Flow<UserProgress> = progress
         override fun observeDailyActivities(): Flow<List<DailyActivity>> = flowOf(emptyList())
         override fun observeAchievements(): Flow<List<Achievement>> = achievements
         override fun observeCompletedStoryIds(): Flow<Set<String>> = stories
         override fun observeCompletedRadioIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observeCompletedVideoIds(): Flow<Set<String>> = flowOf(emptySet())
+        override fun observeCompletedRoleplayIds(): Flow<Set<String>> = roleplays.map { it.keys }
         override fun observeClaimedQuestIds(epochDay: Long): Flow<Set<String>> = flowOf(emptySet())
         override fun observeAllClaimedQuestIds(): Flow<Set<String>> = flowOf(emptySet())
         override suspend fun lessonCompletedCount(lessonId: String): Int = progress.value.lessonsCompletedCount
@@ -141,6 +144,18 @@ class LearningLoopViewModelTest {
         override suspend fun recordPractice(xpEarned: Int, epochDay: Long) {
             practiceXp.add(xpEarned)
         }
+        override suspend fun roleplayCompletedCount(scenarioId: String): Int = roleplays.value[scenarioId] ?: 0
+        override suspend fun recordRoleplayCompletion(
+            scenarioId: String,
+            xpEarned: Int,
+            epochDay: Long,
+            completedCountAtStart: Int?,
+        ) {
+            val completedCount = roleplayCompletedCount(scenarioId)
+            if (completedCountAtStart != null && completedCount > completedCountAtStart) return
+            practiceXp.add(xpEarned)
+            roleplays.value += scenarioId to completedCount + 1
+        }
         override suspend fun claimDailyQuest(questId: String, rewardXp: Int, epochDay: Long): Boolean = true
         override suspend fun recordSrsReview(card: SrsCard, epochDay: Long, xpEarned: Int) = Unit
         override suspend fun recordSpeakingAttempt(scorePercent: Int, epochDay: Long) {
@@ -162,6 +177,7 @@ class LearningLoopViewModelTest {
             progress.value = UserProgress()
             achievements.value = emptyList()
             stories.value = emptySet()
+            roleplays.value = emptyMap()
         }
     }
 
@@ -206,7 +222,7 @@ class LearningLoopViewModelTest {
     }
 
     class FakeTtsEngine : SpeechSynthesizerEngine {
-        override val state: StateFlow<TtsState> = MutableStateFlow(TtsState.Idle)
+        override val state = MutableStateFlow<TtsState>(TtsState.Idle)
         val eventFlow = kotlinx.coroutines.flow.MutableSharedFlow<com.deutschpath.core.model.TtsEvent>(extraBufferCapacity = 8)
         override val events: kotlinx.coroutines.flow.SharedFlow<com.deutschpath.core.model.TtsEvent> = eventFlow
         override val activeEngineName: StateFlow<String> = MutableStateFlow("Fake TTS")
@@ -223,6 +239,7 @@ class LearningLoopViewModelTest {
         }
         override fun stop() {
             stopCalls += 1
+            state.value = TtsState.Idle
         }
         override fun release() = Unit
     }

@@ -7,21 +7,59 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.WindowInsets
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.filter
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onParent
+import androidx.compose.ui.test.onSiblings
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -45,6 +83,7 @@ import com.deutschpath.app.ui.practice.PracticeViewModel
 import com.deutschpath.app.ui.practice.ShadowPhrase
 import com.deutschpath.app.ui.roleplay.RoleplaySessionRoute
 import com.deutschpath.app.ui.roleplay.RoleplayViewModel
+import com.deutschpath.core.domain.ai.RuleBasedGermanTutor
 import com.deutschpath.core.domain.mastery.GermanMasteryCompendium
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.FeedbackSound
@@ -81,6 +120,7 @@ import com.deutschpath.core.ui.theme.DeutschPathTheme
 import java.io.IOException
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -88,6 +128,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -274,6 +316,59 @@ class PracticeAndLabsTest {
     }
 
     @Test
+    fun `a roleplay that the learner leaves before the fifth answer is stored once and does not wait for the answer`() {
+        for (canStop in listOf(true, false)) {
+            progress.practiceXp.clear()
+            tutor.canStop = canStop
+            val answer = leaveDuringAnswer(5)
+            assertEquals("Stored while the answer is on its way", listOf(15), progress.practiceXp)
+            answer.complete(Unit)
+            shadowOf(app.mainLooper).idle()
+            assertEquals(listOf(15), progress.practiceXp)
+        }
+        assertEquals(mapOf("cafe" to 2), progress.finishedRoleplays)
+    }
+
+    @Test
+    fun `a roleplay that the learner leaves before the fourth answer is not stored`() {
+        leaveDuringAnswer(4).complete(Unit)
+        shadowOf(app.mainLooper).idle()
+        assertEquals(emptyList<Int>(), progress.practiceXp)
+        assertEquals(emptyMap<String, Int>(), progress.finishedRoleplays)
+    }
+
+    @Test
+    fun `the free tutor pays when the learner leaves before the fifth answer, and not before the fourth`() {
+        leaveDuringAnswer(4, scenarioId = "free_tutor")
+        assertEquals(emptyList<Int>(), progress.practiceXp)
+        leaveDuringAnswer(5, scenarioId = "free_tutor")
+        assertEquals(listOf(15), progress.practiceXp)
+        assertEquals(emptyMap<String, Int>(), progress.finishedRoleplays)
+    }
+
+    @Test
+    fun `roleplay XP that was not saved is saved when the learner leaves`() {
+        val vm = roleplay()
+        progress.failures = 1
+        repeat(5) { vm.sendMessage("Einen Kaffee, bitte.") }
+        assertEquals(emptyList<Int>(), progress.practiceXp)
+        vm.viewModelScope.cancel()
+        assertEquals(listOf(15), progress.practiceXp)
+    }
+
+    /** Sends that many messages and leaves while the tutor still thinks about the last one. */
+    private fun leaveDuringAnswer(number: Int, scenarioId: String = "cafe"): CompletableDeferred<Unit> {
+        tutor.gate = null
+        val vm = roleplay(scenarioId = scenarioId)
+        repeat(number - 1) { vm.sendMessage("Einen Kaffee, bitte.") }
+        val answer = CompletableDeferred<Unit>().also { tutor.gate = it }
+        vm.sendMessage("Danke.")
+        assertTrue(vm.uiState.value.isThinking)
+        vm.viewModelScope.cancel()
+        return answer
+    }
+
+    @Test
     fun `roleplay XP that Android cut off is paid after the restart`() {
         val saved = SavedStateHandle()
         progress.gate = CompletableDeferred()
@@ -283,6 +378,551 @@ class PracticeAndLabsTest {
         progress.gate = null
         roleplay(afterProcessDeath(saved)).sendMessage("Danke.")
         assertEquals(listOf(15), progress.practiceXp)
+    }
+
+    // A finished roleplay
+
+    @Test
+    fun `a finished roleplay is stored once under the scenario that was played, and again when it is played again`() {
+        val vm = roleplay(scenarioId = "gone")
+        repeat(7) { vm.sendMessage("Einen Kaffee, bitte.") }
+        assertEquals(mapOf("cafe" to 1), progress.finishedRoleplays)
+        assertEquals(listOf(15), progress.practiceXp)
+
+        val again = roleplay()
+        repeat(5) { again.sendMessage("Einen Kaffee, bitte.") }
+        assertEquals(mapOf("cafe" to 2), progress.finishedRoleplays)
+        assertEquals(listOf(15, 15), progress.practiceXp)
+    }
+
+    @Test
+    fun `the free tutor is paid once, has no bar and is never stored as a roleplay`() {
+        val vm = roleplay(scenarioId = "free_tutor")
+        show { RoleplaySessionRoute("free_tutor", onBack = {}, viewModel = vm) }
+        composeRule.onNode(aReplyCount).assertDoesNotExist()
+        composeRule.onNodeWithText("Offline German Tutor").assertIsDisplayed()
+
+        sendReplies(vm, 6)
+        assertEquals(listOf(15), progress.practiceXp)
+        assertEquals(emptyMap<String, Int>(), progress.finishedRoleplays)
+        composeRule.onNode(aReplyCount).assertDoesNotExist()
+        composeRule.onNodeWithText("Done").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a roleplay that was saved just before Android ended the app shows its result and is not paid again`() {
+        val vm = roleplay(savedButNotMarked())
+        show { RoleplaySessionRoute("cafe", onBack = {}, viewModel = vm) }
+
+        composeRule.onNodeWithText("Gut gemacht! +15 XP").assertIsDisplayed()
+        composeRule.onNodeWithText("Done").assertIsDisplayed()
+        assertEquals(listOf(HapticFeedbackType.Confirm), felt)
+        assertEquals(listOf(15), progress.practiceXp)
+        assertEquals(mapOf("cafe" to 1), progress.finishedRoleplays)
+    }
+
+    @Test
+    fun `a roleplay whose count could not be read at the start opens without an error and is stored once`() {
+        progress.countFailures = 1
+        val kept = savedButNotMarked { assertEquals(null, it.uiState.value.saveError) }
+        assertEquals(mapOf("cafe" to 1), progress.finishedRoleplays)
+
+        roleplay(kept)
+        assertEquals(mapOf("cafe" to 1), progress.finishedRoleplays)
+        assertEquals(listOf(15), progress.practiceXp)
+    }
+
+    @Test
+    fun `a count that still cannot be read at the end says that the XP was not saved`() {
+        progress.countFailures = 2
+        val vm = roleplay()
+        repeat(5) { vm.sendMessage("Einen Kaffee, bitte.") }
+        assertTrue("Your XP was not saved." in vm.uiState.value.saveError.orEmpty())
+        assertEquals(emptyList<Int>(), progress.practiceXp)
+
+        vm.sendMessage("Danke.")
+        assertEquals(null, vm.uiState.value.saveError)
+        assertEquals(mapOf("cafe" to 1), progress.finishedRoleplays)
+    }
+
+    /** What Android keeps when it ends the app right after the fifth reply was saved and before the app noted that. */
+    private fun savedButNotMarked(onOpened: (RoleplayViewModel) -> Unit = {}): SavedStateHandle {
+        val saved = SavedStateHandle()
+        var kept = SavedStateHandle()
+        progress.onPracticeSaved = { kept = afterProcessDeath(saved) }
+        val vm = roleplay(saved).also(onOpened)
+        repeat(5) { vm.sendMessage("Einen Kaffee, bitte.") }
+        progress.onPracticeSaved = {}
+        return kept
+    }
+
+    @Test
+    fun `a roleplay counts the replies in chat and in voice mode and ends in Done`() {
+        val vm = roleplay()
+        show { RoleplaySessionRoute("cafe", onBack = {}, viewModel = vm) }
+        composeRule.onNodeWithText("0 of 5 replies").assertIsDisplayed()
+        composeRule.onNodeWithText("Offline German Tutor").assertDoesNotExist()
+
+        sendReplies(vm, 2)
+        assertReadAsOnePhrase("2 of 5 replies")
+        composeRule.onNodeWithContentDescription("Switch to voice call").performClick()
+        assertReadAsOnePhrase("2 of 5 replies")
+        composeRule.onNodeWithText("Berlin café").assertIsDisplayed()
+        composeRule.onNode(hasText("Turn ", substring = true)).assertDoesNotExist()
+
+        sendReplies(vm, 2)
+        composeRule.onNodeWithText("4 of 5 replies").assertIsDisplayed()
+        val pageTop = composeRule.onNodeWithText("Berlin café").getUnclippedBoundsInRoot().top
+        sendReplies(vm, 1)
+        assertReadAsOnePhrase("Done")
+        assertEquals("The page moved", pageTop, composeRule.onNodeWithText("Berlin café").getUnclippedBoundsInRoot().top)
+        composeRule.onNode(aReplyCount).assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Switch to chat").performClick()
+        assertReadAsOnePhrase("Done")
+        composeRule.onNode(aReplyCount).assertDoesNotExist()
+    }
+
+    /** No percentage beside the words, and no announcement, because the partner speaks after every message. */
+    private fun assertReadAsOnePhrase(phrase: String) {
+        val isAnnounced = SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)
+        composeRule.onNodeWithText(phrase).assertIsDisplayed().assert(!isAnnounced).assert(!hasAnyAncestor(isAnnounced))
+        composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo), useUnmergedTree = true)
+            .assertDoesNotExist()
+    }
+
+    @Test
+    fun `a roleplay is done only when it is saved`() {
+        val vm = roleplay()
+        show { RoleplaySessionRoute("cafe", onBack = {}, viewModel = vm) }
+        val gate = CompletableDeferred<Unit>().also { progress.gate = it }
+        progress.failures = 2
+        sendReplies(vm, 5)
+        composeRule.onNodeWithText("5 of 5 replies").assertIsDisplayed()
+        composeRule.onNodeWithText("Done").assertDoesNotExist()
+
+        composeRule.runOnUiThread { gate.complete(Unit) }
+        waitFor(hasText("Your XP was not saved.", substring = true))
+        repeat(2) {
+            composeRule.onNodeWithText("5 of 5 replies").assertIsDisplayed()
+            composeRule.onNodeWithText("Done").assertDoesNotExist()
+            sendReplies(vm, 1)
+        }
+        composeRule.onNodeWithText("Done").assertIsDisplayed()
+        composeRule.onNode(aReplyCount).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a finished roleplay is still done after a restart`() {
+        val saved = SavedStateHandle()
+        val first = roleplay(saved)
+        repeat(5) { first.sendMessage("Einen Kaffee, bitte.") }
+
+        val vm = roleplay(afterProcessDeath(saved))
+        show { RoleplaySessionRoute("cafe", onBack = {}, viewModel = vm) }
+        composeRule.onNodeWithText("Done").assertIsDisplayed()
+        composeRule.onNode(aReplyCount).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a roleplay that an older version finished is done and not paid again`() {
+        val saved = SavedStateHandle()
+        val first = roleplay(saved)
+        repeat(5) { first.sendMessage("Einen Kaffee, bitte.") }
+        val olderState = listOf("roleplay_messages", "roleplay_message_seq", "roleplay_rewarded").associateWith { saved.get<Any?>(it) }
+
+        val vm = roleplay(SavedStateHandle(olderState))
+        show { RoleplaySessionRoute("cafe", onBack = {}, viewModel = vm) }
+        sendReplies(vm, 1)
+        composeRule.onNodeWithText("Done").assertIsDisplayed()
+        assertEquals(listOf(15), progress.practiceXp)
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun `the count stays slim and whole at every text size, and the bar gives way to it`() =
+        assertProgressIsSlimAndWhole(sizesWithBar = listOf(1f, 1.3f))
+
+    @Test
+    @Config(qualifiers = "w740dp-h340dp-land")
+    fun `the bar and the count stay slim and whole on a phone held sideways`() {
+        buttonsBeside = 48
+        assertProgressIsSlimAndWhole(sizesWithBar = listOf(1f, 1.3f, 2f))
+    }
+
+    private fun assertProgressIsSlimAndWhole(sizesWithBar: List<Float>) {
+        showSessions()
+        val vm = open("cafe_order")
+        val titleTops = mutableMapOf<Float, Dp>()
+        for (phrase in listOf("4 of 5 replies", "Done")) {
+            sendReplies(vm, if (phrase == "Done") 1 else 4)
+            for (size in listOf(1f, 1.3f, 2f)) {
+                textSize = size
+                composeRule.waitForIdle()
+                assertSlimAndWhole(phrase, hasBar = phrase != "Done" && size in sizesWithBar)
+                val titleTop = composeRule.onNodeWithText("Im Café bestellen").getUnclippedBoundsInRoot().top
+                assertEquals("The title moved at $size", titleTops.getOrPut(size) { titleTop }, titleTop)
+            }
+        }
+    }
+
+    /** In the second line of the title, which is as high as the name of the AI engine was. */
+    private fun assertSlimAndWhole(phrase: String, hasBar: Boolean) {
+        val count = composeRule.onNodeWithText(phrase).assertIsDisplayed()
+        assertEquals("Lines of $phrase at $textSize", 1, wholeText(count).lineCount)
+        val bounds = count.getUnclippedBoundsInRoot()
+        val lineHeight = mapOf(1f to 13.dp, 1.3f to 16.dp, 2f to 25.dp).getValue(textSize)
+        assertEquals("The height of $phrase at $textSize", lineHeight, bounds.height)
+        val title = composeRule.onNodeWithText("Im Café bestellen").getUnclippedBoundsInRoot()
+        val barBottom = chat().getUnclippedBoundsInRoot().top
+        assertTrue("The app bar is $barBottom high at $textSize", barBottom <= maxOf(64.dp, title.height + lineHeight))
+        val callButton = composeRule.onNodeWithContentDescription("Switch to voice call").getUnclippedBoundsInRoot()
+        assertTrue("$phrase is under the button at $textSize", bounds.right <= callButton.left)
+
+        val saysNothing = SemanticsMatcher("has no words") { it.layoutInfo.isPlaced && it.config.none() }
+        val bars = count.onSiblings().filter(saysNothing)
+        bars.assertCountEquals(if (hasBar) 1 else 0)
+        if (!hasBar) return
+        val bar = bars.onFirst().assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("The bar is ${bar.width} wide at $textSize", bar.width >= 64.dp)
+        assertTrue("The bar is under the count or the button at $textSize", bar.left >= bounds.right && bar.right <= callButton.left)
+        assertTrue("The bar is not beside the count at $textSize", bar.top >= bounds.top && bar.bottom <= bounds.bottom)
+    }
+
+    /** Fails when a letter of it is cut off. */
+    private fun wholeText(node: SemanticsNodeInteraction): TextLayoutResult {
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        val text = layout.layoutInput.text
+        assertEquals("$text is cut off at $textSize", node.getUnclippedBoundsInRoot(), node.getBoundsInRoot())
+        val widestLine = (0 until layout.lineCount).maxOf { layout.getLineRight(it) - layout.getLineLeft(it) }
+        assertTrue("$text is cut off at $textSize", widestLine <= layout.size.width && layout.multiParagraph.height <= layout.size.height)
+        return layout
+    }
+
+    // A roleplay in a low window, with the scenarios of the app and their suggested replies
+
+    private var systemBars by mutableIntStateOf(0)
+    private var buttonsBeside by mutableIntStateOf(0)
+    private var keyboard by mutableIntStateOf(0)
+    private var textSize by mutableFloatStateOf(1f)
+    private var session by mutableStateOf<Pair<String, RoleplayViewModel>?>(null)
+    private var left = false
+
+    /** The insets are pixels, and a pixel is one dp in these tests. */
+    private fun showSessions() {
+        tutor.rules = RuleBasedGermanTutor()
+        show {
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, systemBars, 0, 0))
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, buttonsBeside, systemBars))
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, keyboard))
+                .build()
+            DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(insets)) {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, textSize)) {
+                    session?.let { (id, vm) ->
+                        // Android opens the page again for a new text size.
+                        key(vm, textSize) { RoleplaySessionRoute(id, onBack = { left = true }, viewModel = vm) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun open(scenarioId: String): RoleplayViewModel {
+        val vm = roleplay(scenarioId = scenarioId)
+        session = scenarioId to vm
+        composeRule.waitForIdle()
+        return vm
+    }
+
+    private fun chat() = composeRule.onNode(hasScrollToIndexAction())
+    private fun textField() = composeRule.onNode(hasSetTextAction())
+
+    @Test
+    @Config(qualifiers = "w740dp-h340dp-land")
+    fun `sideways the chat and the text field keep their room in every roleplay`() {
+        showSessions()
+        for (bars in listOf(0, 24)) {
+            systemBars = bars
+            assertRoom(chat = mapOf(1f to 150.dp, 1.3f to 140.dp, 2f to 130.dp), field = mapOf(1f to 56.dp, 1.3f to 63.dp, 2f to 74.dp))
+        }
+    }
+
+    /** Before the progress was in the app bar, this chat had 3 dp, and none at a larger text size. */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun `the open keyboard leaves room for the chat and the text field in every roleplay`() {
+        showSessions()
+        systemBars = 24
+        keyboard = 260
+        assertRoom(chat = mapOf(1f to 210.dp, 1.3f to 200.dp, 2f to 120.dp), field = mapOf(1f to 56.dp, 1.3f to 63.dp, 2f to 116.dp))
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun `a small phone with large text keeps room for the chat in every roleplay`() {
+        showSessions()
+        systemBars = 24
+        assertRoom(chat = mapOf(2f to 350.dp), field = mapOf(2f to 116.dp))
+    }
+
+    private fun assertRoom(chat: Map<Float, Dp>, field: Map<Float, Dp>) {
+        for (size in chat.keys) for (id in tutor.roleplayScenarios().map { it.id } + "free_tutor") {
+            textSize = size
+            open(id)
+            val where = "in $id with system bars of $systemBars at $size"
+            val chatHeight = chat().getUnclippedBoundsInRoot().height
+            assertTrue("The chat is $chatHeight high $where", chatHeight >= chat.getValue(size))
+            assertEquals("The text field $where", field.getValue(size), textField().getUnclippedBoundsInRoot().height)
+            assertEquals("The text field is cut off $where", textField().getUnclippedBoundsInRoot(), textField().getBoundsInRoot())
+        }
+    }
+
+    /** The heights are the ones from before the progress was shown, less the two gaps of 4 dp between the suggestions. */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun `in a normal window the suggestions and the umlaut keys stay below the chat`() {
+        systemBars = 24
+        showSessions()
+        for ((size, chatHeight) in listOf(1f to 231.dp, 1.3f to 224.dp)) {
+            textSize = size
+            open("cafe_order")
+            assertEquals("The chat at $size", chatHeight, chat().getUnclippedBoundsInRoot().height)
+            assertControlsBelowTheChat()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun `on a large phone the suggestions and the umlaut keys stay below the chat at every text size`() {
+        systemBars = 24
+        showSessions()
+        for (size in listOf(1f, 1.3f, 2f)) {
+            textSize = size
+            open("cafe_order")
+            assertControlsBelowTheChat()
+        }
+    }
+
+    private fun assertControlsBelowTheChat() {
+        val suggestion = composeRule.onNodeWithText("Haben Sie auch Kuchen?").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val umlaut = composeRule.onNodeWithContentDescription("Insert German character ä").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("At $textSize", suggestion.top >= chat().getUnclippedBoundsInRoot().bottom)
+        assertTrue("At $textSize", umlaut.top >= suggestion.bottom && umlaut.bottom <= textField().getUnclippedBoundsInRoot().top)
+    }
+
+    @Test
+    @Config(qualifiers = "w740dp-h340dp-land")
+    fun `sideways an answer can be read when it arrives, and a suggestion can be sent after a scroll`() {
+        systemBars = 24
+        showSessions()
+        for (size in listOf(1f, 2f)) for (scenario in tutor.roleplayScenarios()) {
+            textSize = size
+            tutor.gate = null
+            val vm = open(scenario.id)
+            for (suggestion in scenario.suggestedReplies) {
+                val answer = CompletableDeferred<Unit>().also { tutor.gate = it }
+                chat().performScrollToNode(hasText(suggestion))
+                composeRule.onNodeWithText(suggestion).assertIsDisplayed().performClick()
+                composeRule.waitForIdle()
+                assertEquals(suggestion, vm.uiState.value.messages.last().text)
+                composeRule.runOnUiThread { answer.complete(Unit) }
+                composeRule.waitForIdle()
+                assertCanBeRead(lastMessage(vm), "the answer in ${scenario.id} at $size")
+            }
+        }
+    }
+
+    private fun lastMessage(vm: RoleplayViewModel): SemanticsNodeInteraction {
+        val message = vm.uiState.value.messages.last()
+        assertFalse("The partner has not answered", message.isUser)
+        return composeRule.onAllNodes(hasText(message.text)).onLast()
+    }
+
+    /** Whole in view, or from its top when it is higher than the chat. */
+    private fun assertCanBeRead(node: SemanticsNodeInteraction, what: String) {
+        val bounds = node.assertIsDisplayed().getUnclippedBoundsInRoot()
+        val chat = chat().getUnclippedBoundsInRoot()
+        assertTrue("$what starts at ${bounds.top} in a chat from ${chat.top}", bounds.top >= chat.top)
+        assertTrue(
+            "$what ends at ${bounds.bottom} in a chat to ${chat.bottom}",
+            bounds.bottom <= chat.bottom || bounds.top <= chat.top + 16.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w740dp-h340dp-land")
+    fun `sideways the result comes into view when it is saved, and Finish can be reached`() {
+        systemBars = 24
+        showSessions()
+        for (size in listOf(1f, 2f)) for (scenario in tutor.roleplayScenarios()) {
+            textSize = size
+            left = false
+            progress.gate = null
+            val vm = open(scenario.id)
+            sendReplies(vm, 4)
+            val saved = CompletableDeferred<Unit>().also { progress.gate = it }
+            textField().performTextInput("Das ist alles, danke.")
+            composeRule.onNodeWithContentDescription("Send").performClick()
+            composeRule.waitForIdle()
+            assertCanBeRead(lastMessage(vm), "the answer in ${scenario.id} at $size")
+
+            composeRule.runOnUiThread { saved.complete(Unit) }
+            composeRule.waitForIdle()
+            val result = composeRule.onNodeWithText("Gut gemacht! +15 XP").assertIsDisplayed()
+            assertCanBeRead(result.onParent(), "the result in ${scenario.id} at $size")
+            composeRule.onNodeWithText("Finish").performScrollTo()
+            composeRule.waitForIdle()
+            val finish = composeRule.onNodeWithText("Finish").assertIsDisplayed()
+            assertEquals("Finish is cut off in ${scenario.id} at $size", finish.getUnclippedBoundsInRoot(), finish.getBoundsInRoot())
+            finish.performClick()
+            assertTrue("Finish at $size", left)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h640dp")
+    fun `the opening keyboard keeps the text and the focus, and an umlaut key still types`() {
+        systemBars = 24
+        showSessions()
+        open("cafe_order")
+        textField().performTextInput("Sch")
+        keyboard = 260
+        composeRule.waitForIdle()
+        textField().assertIsFocused().assert(hasText("Sch"))
+        assertTrue("There is no chat to scroll", chat().getUnclippedBoundsInRoot().height >= 48.dp)
+
+        chat().performTouchInput { swipeUp() }
+        composeRule.onNodeWithContentDescription("Insert German character ö").assertIsDisplayed().performClick()
+        textField().assertIsFocused().assert(hasText("Schö"))
+    }
+
+    @Test
+    @Config(qualifiers = "w740dp-h340dp-land")
+    fun `sideways an error is announced wherever the chat stands`() {
+        showSessions()
+        sendReplies(open("cafe_order"), 4)
+        chat().performScrollToIndex(0)
+        assertNewErrorIsAnnounced("No speech detected.")
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp")
+    fun `the title, the count and both buttons are whole on a narrow phone with large text`() {
+        systemBars = 24
+        textSize = 2f
+        showSessions()
+        for (scenario in tutor.roleplayScenarios()) {
+            open(scenario.id)
+            val title = composeRule.onNodeWithText(scenario.titleGerman).assertIsDisplayed()
+            val count = composeRule.onNodeWithText("0 of 5 replies").assertIsDisplayed()
+            wholeText(title)
+            assertEquals(1, wholeText(count).lineCount)
+            val (back, call) = listOf("Back", "Switch to voice call").map { name ->
+                val button = composeRule.onNodeWithContentDescription(name).assertIsDisplayed()
+                val bounds = button.getUnclippedBoundsInRoot()
+                assertEquals("$name is cut off in ${scenario.id}", bounds, button.getBoundsInRoot())
+                assertTrue("$name is small in ${scenario.id}", bounds.width >= 48.dp && bounds.height >= 48.dp)
+                bounds
+            }
+            for (text in listOf(title, count).map { it.getUnclippedBoundsInRoot() }) {
+                assertTrue("The title is under a button in ${scenario.id}", text.left >= back.right && text.right <= call.left)
+            }
+            assertTrue("The title is under the count", title.getUnclippedBoundsInRoot().bottom <= count.getUnclippedBoundsInRoot().top + 1.dp)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h600dp")
+    fun `the result is felt once, however often its card appears`() {
+        val vm = roleplay()
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent { Themed { RoleplaySessionRoute("cafe", onBack = {}, viewModel = vm) } }
+        val card = hasText("Gut gemacht! +15 XP")
+        val chat = composeRule.onNode(hasScrollToIndexAction())
+        sendReplies(vm, 4)
+        assertEquals(emptyList<HapticFeedbackType>(), felt)
+        sendReplies(vm, 1)
+        chat.performScrollToNode(card)
+        assertEquals(listOf(HapticFeedbackType.Confirm), felt)
+
+        chat.performScrollToIndex(0)
+        composeRule.onNode(card).assertDoesNotExist()
+        chat.performScrollToNode(card)
+        composeRule.onNodeWithContentDescription("Switch to voice call").performClick()
+        composeRule.onNode(card).assertExists()
+        composeRule.onNodeWithContentDescription("Switch to chat").performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        chat.performScrollToNode(card)
+        assertEquals(listOf(HapticFeedbackType.Confirm), felt)
+    }
+
+    @Test
+    fun `the result is not felt when haptic feedback is off`() {
+        val vm = roleplay(prefs = FakePrefs(UserPreferences(hapticsEnabled = false)))
+        show { RoleplaySessionRoute("cafe", onBack = {}, viewModel = vm) }
+        sendReplies(vm, 5)
+        composeRule.onNodeWithText("Gut gemacht! +15 XP").assertIsDisplayed()
+        assertEquals(emptyList<HapticFeedbackType>(), felt)
+    }
+
+    @Test
+    fun `the keyboard closes for the result, but not for a learner who is typing on`() {
+        showSessions()
+        for ((scenario, typed) in tutor.roleplayScenarios().map { it.id }.zip(listOf("", "Und"))) {
+            val vm = open(scenario)
+            sendReplies(vm, 4)
+            textField().performClick().assertIsFocused()
+            if (typed.isNotEmpty()) textField().performTextInput(typed)
+            sendReplies(vm, 1)
+            if (typed.isEmpty()) textField().assertIsNotFocused() else textField().assertIsFocused().assert(hasText(typed))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun `suggested replies on two lines do not touch`() {
+        showSessions()
+        open("cafe_order")
+        val (first, second) = listOf("Ich möchte einen Kaffee, bitte.", "Einen Tee mit Milch, bitte.")
+            .map { composeRule.onNodeWithText(it).assertIsDisplayed().getUnclippedBoundsInRoot() }
+        assertTrue("$first and $second", second.top - first.bottom >= 4.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun `a suggested reply on two lines keeps its distance from the border`() {
+        showSessions()
+        textSize = 2f
+        open("wochenmarkt")
+        val reply = "Ich kaufe einen Apfel und Brot."
+        val chip = composeRule.onNodeWithText(reply).getUnclippedBoundsInRoot()
+        val text = composeRule.onNodeWithText(reply, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue("$reply is on one line: $chip", chip.height > 60.dp)
+        assertTrue("$text in $chip", text.top - chip.top >= 4.dp && chip.bottom - text.bottom >= 4.dp)
+    }
+
+    @Test
+    fun `practice marks only the roleplay that was finished`() {
+        show { PracticeRoute(onOpenStory = {}, onOpenRoleplay = {}, viewModel = practice()) }
+        val done = hasContentDescription("Roleplay completed")
+        composeRule.onNodeWithText("Im Café bestellen").assertIsDisplayed()
+        composeRule.onNode(done).assertDoesNotExist()
+
+        composeRule.runOnUiThread {
+            val vm = roleplay()
+            repeat(5) { vm.sendMessage("Einen Kaffee, bitte.") }
+        }
+        composeRule.onNodeWithText("Im Café bestellen").assert(done)
+        composeRule.onNodeWithText("In der Bäckerei").assertIsDisplayed().assert(!done)
+    }
+
+    private val aReplyCount = hasText("of 5 replies", substring = true)
+
+    private fun sendReplies(vm: RoleplayViewModel, count: Int) {
+        composeRule.runOnUiThread { repeat(count) { vm.sendMessage("Einen Kaffee, bitte.") } }
+        composeRule.waitForIdle()
     }
 
     @Test
@@ -756,12 +1396,22 @@ class PracticeAndLabsTest {
 
     private fun show(owner: LifecycleOwner = ScreenOwner(), screen: @Composable () -> Unit) {
         shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
-        composeRule.setContent {
-            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                DeutschPathTheme { screen() }
-            }
-        }
+        composeRule.setContent { Themed(owner, screen) }
         composeRule.waitForIdle()
+    }
+
+    private val felt = mutableListOf<HapticFeedbackType>()
+    private val haptics = object : HapticFeedback {
+        override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+            felt += hapticFeedbackType
+        }
+    }
+
+    @Composable
+    private fun Themed(owner: LifecycleOwner = ScreenOwner(), screen: @Composable () -> Unit) {
+        CompositionLocalProvider(LocalLifecycleOwner provides owner, LocalHapticFeedback provides haptics) {
+            DeutschPathTheme { screen() }
+        }
     }
 
     private fun waitFor(matcher: SemanticsMatcher) {
@@ -800,8 +1450,11 @@ class PracticeAndLabsTest {
     private fun mastery() = masteryViewModel
     private fun alphabet() = alphabetViewModel
 
-    private fun roleplay(saved: SavedStateHandle = SavedStateHandle(), scenarioId: String = "cafe") =
-        RoleplayViewModel(saved, tutor, tts, stt, progress).also { it.load(scenarioId) }
+    private fun roleplay(
+        saved: SavedStateHandle = SavedStateHandle(),
+        scenarioId: String = "cafe",
+        prefs: FakePrefs = FakePrefs(),
+    ) = RoleplayViewModel(saved, tutor, tts, stt, progress, prefs).also { it.load(scenarioId) }
 
     private fun match() = MatchBlitzViewModel(FakeCurriculum(), progress, tts, FakePrefs(), SilentSounds)
         .also { it.start(null) }
@@ -925,11 +1578,16 @@ class PracticeAndLabsTest {
         val speakingScores = mutableListOf<Int>()
         val practiceXp = mutableListOf<Int>()
         val matchedPairs = mutableListOf<Int>()
+        private val roleplays = MutableStateFlow<Map<String, Int>>(emptyMap())
+        val finishedRoleplays: Map<String, Int> get() = roleplays.value
+        var countFailures = 0
+        var onPracticeSaved: () -> Unit = {}
 
         override fun observeUserProgress(): Flow<UserProgress> = flowOf(UserProgress())
         override fun observeCompletedStoryIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observeCompletedRadioIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observeCompletedVideoIds(): Flow<Set<String>> = flowOf(emptySet())
+        override fun observeCompletedRoleplayIds(): Flow<Set<String>> = roleplays.map { it.keys }
 
         override suspend fun recordSpeakingAttempt(scorePercent: Int, epochDay: Long) {
             write()
@@ -939,6 +1597,29 @@ class PracticeAndLabsTest {
         override suspend fun recordPractice(xpEarned: Int, epochDay: Long) {
             write()
             practiceXp += xpEarned
+            onPracticeSaved()
+        }
+
+        override suspend fun roleplayCompletedCount(scenarioId: String): Int {
+            if (countFailures > 0) {
+                countFailures -= 1
+                throw IOException(EXCEPTION_TEXT)
+            }
+            return roleplays.value[scenarioId] ?: 0
+        }
+
+        override suspend fun recordRoleplayCompletion(
+            scenarioId: String,
+            xpEarned: Int,
+            epochDay: Long,
+            completedCountAtStart: Int?,
+        ) {
+            write()
+            val completedCount = roleplays.value[scenarioId] ?: 0
+            if (completedCountAtStart != null && completedCount > completedCountAtStart) return
+            practiceXp += xpEarned
+            roleplays.value += scenarioId to completedCount + 1
+            onPracticeSaved()
         }
 
         override suspend fun recordMatchBlitzResult(matchedPairs: Int, xpEarned: Int, epochDay: Long) {
@@ -992,6 +1673,12 @@ class PracticeAndLabsTest {
         var failure: Exception? = null
         var explanation = "With 'ich' use 'bin'."
 
+        /** False for a model that first finishes its answer when the learner leaves. */
+        var canStop = true
+
+        /** The scenarios and answers of the app instead of the two short ones below. */
+        var rules: RuleBasedGermanTutor? = null
+
         override val capabilities: StateFlow<DeviceAiCapabilities> = MutableStateFlow(
             DeviceAiCapabilities(
                 totalRamMb = 6144,
@@ -1003,7 +1690,7 @@ class PracticeAndLabsTest {
             ),
         )
 
-        override fun roleplayScenarios(): List<RoleplayScenario> = listOf(
+        override fun roleplayScenarios(): List<RoleplayScenario> = rules?.roleplayScenarios() ?: listOf(
             RoleplayScenario(
                 id = "cafe",
                 unitId = "unit_1",
@@ -1015,6 +1702,17 @@ class PracticeAndLabsTest {
                 openingEnglish = "Good day! What would you like to drink?",
                 suggestedReplies = emptyList(),
             ),
+            RoleplayScenario(
+                id = "bakery",
+                unitId = "unit_2",
+                title = "Buy bread",
+                titleGerman = "In der Bäckerei",
+                setting = "Hamburg bakery",
+                cefrLevel = CefrLevel.A1_INTRO,
+                openingGerman = "Was darf es sein?",
+                openingEnglish = "What can I get you?",
+                suggestedReplies = emptyList(),
+            ),
         )
 
         override suspend fun replyToRoleplay(
@@ -1022,19 +1720,28 @@ class PracticeAndLabsTest {
             userMessage: String,
             history: List<RoleplayMessage>,
         ): RoleplayMessage {
-            gate?.await()
+            think()
             failure?.let { throw it }
+            rules?.let { return it.replyToRoleplay(scenario, userMessage, history.count { said -> said.isUser } + 1) }
             return RoleplayMessage(id = "reply", isUser = false, text = "Gern!", englishTranslation = "Sure!")
         }
 
-        override suspend fun correctSentence(input: String) = TutorCorrectionResult(
-            original = input,
-            corrected = input.replace("ist", "bin"),
-            isCorrect = false,
-            issues = listOf(GrammarIssue("Ich ist", "Verb conjugation (sein)", "Ich bin", explanation)),
-            summary = "Found 1 suggestion.",
-            backendUsed = AiBackendType.OFFLINE_RULE_BASED,
-        )
+        override suspend fun correctSentence(input: String): TutorCorrectionResult {
+            think()
+            return TutorCorrectionResult(
+                original = input,
+                corrected = input.replace("ist", "bin"),
+                isCorrect = false,
+                issues = listOf(GrammarIssue("Ich ist", "Verb conjugation (sein)", "Ich bin", explanation)),
+                summary = "Found 1 suggestion.",
+                backendUsed = AiBackendType.OFFLINE_RULE_BASED,
+            )
+        }
+
+        private suspend fun think() {
+            val answer = gate ?: return
+            if (canStop) answer.await() else withContext(NonCancellable) { answer.await() }
+        }
     }
 
     private object SilentSounds : FeedbackSoundPlayer {

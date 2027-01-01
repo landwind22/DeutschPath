@@ -194,6 +194,54 @@ class ShellGapsTest {
     }
 
     @Test
+    fun `a finished roleplay says so on its stone`() {
+        show { Path(roleplayState(isCompleted = true), onOpenRoleplay = {}) }
+
+        composeRule.onNodeWithContentDescription("Unit 1 roleplay adventure").assert(hasStateDescription("Completed"))
+    }
+
+    @Test
+    fun `the roleplay stone of a locked unit is locked`() {
+        show { Path(roleplayState(isUnlocked = false), onOpenRoleplay = {}) }
+
+        composeRule.onNodeWithContentDescription("Unit 1 roleplay adventure").assert(hasStateDescription("Locked"))
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w800dp-h2000dp")
+    fun `the detail pane says where a roleplay stands`() {
+        var state by mutableStateOf(roleplayState())
+        show { Path(state, onOpenRoleplay = {}) }
+        val button = composeRule.onNodeWithText("Roleplay")
+        button.assert(hasStateDescription("Open"))
+
+        state = roleplayState(isCompleted = true)
+        button.assert(hasStateDescription("Completed"))
+
+        state = roleplayState(isUnlocked = false)
+        button.assert(hasStateDescription("Locked"))
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h4000dp")
+    fun `the place on the main button is whole at twice the font size`() {
+        show(fontScale = 2f) { Path(pathState(unit())) }
+        val place = "Unit 1 · Lesson 1 of 2"
+        val layouts = mutableListOf<TextLayoutResult>()
+
+        composeRule.onNodeWithText(place, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+
+        val layout = layouts.single()
+        val widestLine = (0 until layout.lineCount).maxOf { layout.getLineRight(it) }
+        assertTrue("$place is cut off at the side", widestLine <= layout.size.width)
+        assertFalse("$place is cut off at the bottom", layout.didOverflowHeight)
+        val line = composeRule.onNodeWithText(place, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val button = composeRule.onNodeWithText(place).getUnclippedBoundsInRoot()
+        assertTrue("The line ends at ${line.bottom}, the button at ${button.bottom}", line.bottom < button.bottom)
+    }
+
+    @Test
     fun `daily quests is a heading`() {
         show { Path(pathState(unit()).copy(dailyQuests = listOf(quest()))) }
 
@@ -732,6 +780,10 @@ class ShellGapsTest {
         todayXp = 20,
     )
 
+    private fun roleplayState(isCompleted: Boolean = false, isUnlocked: Boolean = true) =
+        pathState(unit().copy(roleplayId = "cafe", isUnlocked = isUnlocked))
+            .copy(completedRoleplayIds = if (isCompleted) setOf("cafe") else emptySet())
+
     private fun finishedPath(packsLeft: Int) =
         pathState(unit(completed = 2)).copy(availableOptionalPackCount = packsLeft)
 
@@ -870,6 +922,7 @@ class ShellGapsTest {
         override fun observeCompletedStoryIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observeCompletedRadioIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observeCompletedVideoIds(): Flow<Set<String>> = flowOf(emptySet())
+        override fun observeCompletedRoleplayIds(): Flow<Set<String>> = flowOf(emptySet())
         override suspend fun recordSrsReview(card: SrsCard, epochDay: Long, xpEarned: Int) = srs.saveCard(card)
     }
 

@@ -87,14 +87,19 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.ui.compose.ContentFrame
-import com.deutschpath.app.ui.common.CompleteButton
 import com.deutschpath.app.ui.common.CompletedView
 import com.deutschpath.app.ui.common.ContentNotFound
 import com.deutschpath.app.ui.common.ErrorBar
 import com.deutschpath.app.ui.common.ErrorMessage
+import com.deutschpath.app.ui.common.FinishBar
+import com.deutschpath.app.ui.common.GoalLine
 import com.deutschpath.app.ui.common.KEY_EARNED_XP
+import com.deutschpath.app.ui.common.KeepPlayingButton
+import com.deutschpath.app.ui.common.PinnedBar
 import com.deutschpath.app.ui.common.QuizOptions
 import com.deutschpath.app.ui.common.STORAGE_HINT
+import com.deutschpath.app.ui.common.WatchedSeconds
+import com.deutschpath.app.ui.common.WayThrough
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.FeedbackSound
 import com.deutschpath.core.domain.repository.FeedbackSoundPlayer
@@ -139,6 +144,11 @@ data class VideoLessonUiState(
     val saveError: String? = null,
     val earnedXp: Int? = null,
     val hapticsEnabled: Boolean = false,
+    /** Null until a part of the clip was watched in this visit. */
+    val secondsLeft: Int? = null,
+    val isWatched: Boolean = false,
+    /** From the first time in this visit that the phone could not play the clip. */
+    val hasClipFailed: Boolean = false,
 )
 
 @HiltViewModel
@@ -228,6 +238,8 @@ class VideoLessonViewModel @Inject constructor(
                         epochDay = LocalDate.now().toEpochDay(),
                     )
                 }
+                // Not on the next screen, when the learner has left meanwhile.
+                if (isActive && soundsEnabled) feedbackSoundPlayer.play(FeedbackSound.LESSON_COMPLETE)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
@@ -275,6 +287,9 @@ fun VideoLessonRoute(
     ) { mutableStateOf(emptySet()) }
     var lastNarratedCueIdx by remember { mutableIntStateOf(-1) }
     var playerError by remember { mutableStateOf<String?>(null) }
+    var watched by rememberSaveable(videoId, stateSaver = WatchedSeconds.Saver) { mutableStateOf(WatchedSeconds()) }
+    var isWatched by rememberSaveable(videoId) { mutableStateOf(false) }
+    var hasClipFailed by rememberSaveable(videoId) { mutableStateOf(false) }
 
     // Some phones fail on a clip in their hardware decoder. Android's own software decoder can still play it.
     var softwareDecoding by rememberSaveable { mutableStateOf(false) }
@@ -297,6 +312,31 @@ fun VideoLessonRoute(
             .build()
     }
 
+    fun playedTo(ms: Long) {
+        positionMs = ms
+        watched = watched.playedTo(ms)
+        if (watched.secondsLeft(durationMs) == 0) isWatched = true
+    }
+
+    fun jumpTo(ms: Long) {
+        // What ran since the last look at the clip still counts. What the jump leaves out does not.
+        playedTo(exoPlayer.currentPosition.coerceAtLeast(0L))
+        watched = watched.jumpedTo(ms)
+        positionMs = ms
+        exoPlayer.seekTo(ms)
+    }
+
+    fun startClip() {
+        if (exoPlayer.playbackState == Player.STATE_IDLE) {
+            playerError = null
+            exoPlayer.prepare()
+        }
+        // The player takes the audio focus, which would cut a tapped line off with an error. Read it again in sync.
+        viewModel.stopAudio()
+        lastNarratedCueIdx = -1
+        exoPlayer.play()
+    }
+
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
@@ -313,7 +353,7 @@ fun VideoLessonRoute(
                 }
                 if (playbackState == Player.STATE_ENDED) {
                     isPlaying = false
-                    positionMs = durationMs
+                    playedTo(durationMs)
                 }
             }
 
@@ -325,6 +365,7 @@ fun VideoLessonRoute(
                 } else {
                     Log.w("DeutschPath", "Video could not play: ${error.errorCodeName}", error)
                     playerError = "This clip could not play on your phone. Tap a line below to hear it."
+                    hasClipFailed = true
                 }
             }
         }
@@ -374,7 +415,7 @@ fun VideoLessonRoute(
         val currentVideo = video ?: return@LaunchedEffect
         while (isActive && isPlaying && activeCheckpointIndex == null) {
             val pos = exoPlayer.currentPosition.coerceAtLeast(0L)
-            positionMs = pos
+            playedTo(pos)
             val nextCheckpointIdx = currentVideo.checkpoints.indices.firstOrNull { idx ->
                 idx !in answeredCheckpoints && pos >= currentVideo.checkpoints[idx].triggerMs
             } ?: -1
@@ -416,6 +457,9 @@ fun VideoLessonRoute(
             saveError = saveError,
             earnedXp = earnedXp,
             hapticsEnabled = hapticsEnabled,
+            secondsLeft = watched.secondsLeft(durationMs).takeIf { watched.seen.isNotEmpty() },
+            isWatched = isWatched,
+            hasClipFailed = hasClipFailed,
         ),
         videoSurface = {
             ContentFrame(
@@ -430,32 +474,15 @@ fun VideoLessonRoute(
                 exoPlayer.pause()
                 viewModel.stopAudio()
             } else {
-                if (exoPlayer.playbackState == Player.STATE_IDLE) {
-                    playerError = null
-                    exoPlayer.prepare()
-                }
-                if (exoPlayer.playbackState == Player.STATE_ENDED) {
-                    exoPlayer.seekTo(0L)
-                    positionMs = 0L
-                }
-                // The player takes the audio focus, which would cut a tapped line off with an error. Read it again in sync.
-                viewModel.stopAudio()
-                lastNarratedCueIdx = -1
-                exoPlayer.play()
+                if (exoPlayer.playbackState == Player.STATE_ENDED) jumpTo(0L)
+                startClip()
             }
         },
         onRestart = {
-            viewModel.stopAudio()
             answeredCheckpoints = emptySet()
             activeCheckpointIndex = null
-            lastNarratedCueIdx = -1
-            positionMs = 0L
-            if (exoPlayer.playbackState == Player.STATE_IDLE) {
-                playerError = null
-                exoPlayer.prepare()
-            }
-            exoPlayer.seekTo(0L)
-            exoPlayer.play()
+            jumpTo(0L)
+            startClip()
         },
         onSelectSpeed = { playbackSpeed = it },
         onToggleNarration = {
@@ -464,9 +491,8 @@ fun VideoLessonRoute(
         },
         onToggleTranslations = { showTranslations = !showTranslations },
         onTapCue = { cueIndex, german, startMs ->
-            positionMs = startMs
             lastNarratedCueIdx = cueIndex
-            exoPlayer.seekTo(startMs)
+            jumpTo(startMs)
             viewModel.speak(german, playbackSpeed)
         },
         onAnswerCheckpoint = { idx ->
@@ -483,6 +509,14 @@ fun VideoLessonRoute(
             viewModel.completeVideo()
         },
         onAnswer = viewModel::playAnswerSound,
+        onKeepWatching = {
+            playedTo(exoPlayer.currentPosition.coerceAtLeast(0L))
+            val missing = watched.firstMissing()
+            if (!isWatched && !(exoPlayer.isPlaying && watched.isRunningThrough(missing))) {
+                jumpTo(missing * 1000L)
+                startClip()
+            }
+        },
     )
 }
 
@@ -503,6 +537,7 @@ fun VideoLessonScreen(
     onComplete: () -> Unit,
     modifier: Modifier = Modifier,
     onAnswer: (isCorrect: Boolean) -> Unit = {},
+    onKeepWatching: () -> Unit = {},
 ) {
     val video = state.video
     val activeCueIndex = video?.let { activeCueIndexFor(it, state.positionMs) } ?: -1
@@ -513,6 +548,8 @@ fun VideoLessonScreen(
     LaunchedEffect(state.activeCheckpointIndex) {
         if (state.activeCheckpointIndex != null) listState.animateScrollToItem(ITEMS_ABOVE_CHECKPOINT)
     }
+
+    val xp = if (state.isCompleted) ProgressRepository.REPLAY_MEDIA_XP else video?.xpReward ?: 0
 
     Scaffold(
         topBar = {
@@ -563,7 +600,22 @@ fun VideoLessonScreen(
                 },
             )
         },
-        bottomBar = { ErrorBar(state.audioError) },
+        bottomBar = {
+            val isOpen = video != null && state.earnedXp == null
+            PinnedBar(hasAction = isOpen && state.isWatched) {
+                if (isOpen) {
+                    FinishBar(
+                        isReady = state.isWatched,
+                        announcement = "Watched. You can finish now.",
+                        xp = xp,
+                        saveError = state.saveError,
+                        hapticsEnabled = state.hapticsEnabled,
+                        onFinish = onComplete,
+                    )
+                }
+                ErrorBar(state.audioError)
+            }
+        },
         modifier = modifier,
     ) { padding ->
         if (state.isMissing) {
@@ -582,12 +634,15 @@ fun VideoLessonScreen(
             return@Scaffold
         }
         state.earnedXp?.let {
-            CompletedView(it, onDone = onBack, modifier = Modifier.padding(padding))
+            CompletedView(it, state.hapticsEnabled, onDone = onBack, modifier = Modifier.padding(padding))
             return@Scaffold
         }
 
         val checkpointIdx = state.activeCheckpointIndex
         val activeCheckpoint: VideoCheckpoint? = checkpointIdx?.let { video.checkpoints.getOrNull(it) }
+        fun scrollToCheckpoint() {
+            scope.launch { listState.animateScrollToItem(ITEMS_ABOVE_CHECKPOINT) }
+        }
         val progressFraction = (state.positionMs.toFloat() / state.durationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
 
         LazyColumn(
@@ -613,6 +668,14 @@ fun VideoLessonScreen(
                     }
                 }
                 ErrorMessage(state.playerError)
+                if (state.hasClipFailed && !state.isWatched) {
+                    WayThrough(
+                        text = "Read the lines, then finish without the clip.",
+                        label = "Finish without the clip",
+                        saveError = state.saveError,
+                        onFinish = onComplete,
+                    )
+                }
             }
 
             item {
@@ -620,6 +683,14 @@ fun VideoLessonScreen(
                     ExpressiveProgressBar(
                         progress = progressFraction,
                         modifier = Modifier.fillMaxWidth(),
+                    )
+                    GoalLine(
+                        text = when {
+                            state.isWatched -> "Watched"
+                            state.secondsLeft == null -> "Watch to the end to earn $xp XP"
+                            else -> "${formatMs(state.secondsLeft * 1000L)} left to watch"
+                        },
+                        isReached = state.isWatched,
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -633,7 +704,7 @@ fun VideoLessonScreen(
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             FilledTonalButton(
-                                onClick = onTogglePlay,
+                                onClick = { if (activeCheckpoint != null) scrollToCheckpoint() else onTogglePlay() },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             ) {
                                 Icon(
@@ -775,17 +846,18 @@ fun VideoLessonScreen(
                 }
             }
 
-            item {
-                Spacer(Modifier.height(4.dp))
-                CompleteButton(
-                    label = if (state.isCompleted) {
-                        "Re-watch complete (+${ProgressRepository.REPLAY_MEDIA_XP} XP)"
-                    } else {
-                        "Complete Video (+${video.xpReward} XP)"
-                    },
-                    saveError = state.saveError,
-                    onClick = onComplete,
-                )
+            if (!state.isWatched) {
+                item {
+                    Spacer(Modifier.height(4.dp))
+                    KeepPlayingButton("Keep watching") {
+                        if (activeCheckpoint != null) {
+                            scrollToCheckpoint()
+                        } else {
+                            scope.launch { listState.animateScrollToItem(0) }
+                            onKeepWatching()
+                        }
+                    }
+                }
             }
         }
     }

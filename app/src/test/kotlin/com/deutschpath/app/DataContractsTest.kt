@@ -7,6 +7,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.deutschpath.core.data.db.DeutschPathDatabase
 import com.deutschpath.core.data.db.ExerciseEntity
 import com.deutschpath.core.data.db.LessonEntity
+import com.deutschpath.core.data.db.RoleplayCompletionEntity
+import com.deutschpath.core.data.db.UnitEntity
 import com.deutschpath.core.data.db.VocabEntity
 import com.deutschpath.core.data.di.DataProvidesModule
 import com.deutschpath.core.data.packs.ContentPackIngestor
@@ -16,6 +18,7 @@ import com.deutschpath.core.data.repository.JsonProgressBackupRepositoryImpl
 import com.deutschpath.core.data.repository.ProgressRepositoryImpl
 import com.deutschpath.core.data.repository.SrsRepositoryImpl
 import com.deutschpath.core.data.repository.VoiceCallRepositoryImpl
+import com.deutschpath.core.domain.progress.currentLesson
 import com.deutschpath.core.domain.repository.ContentPackRepository
 import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.StudyReminderScheduler
@@ -28,6 +31,7 @@ import com.deutschpath.core.model.AchievementId
 import com.deutschpath.core.model.CallPersona
 import com.deutschpath.core.model.CallSessionRecord
 import com.deutschpath.core.model.CefrLevel
+import com.deutschpath.core.model.CompletionRecord
 import com.deutschpath.core.model.ContentPack
 import com.deutschpath.core.model.DailyActivity
 import com.deutschpath.core.model.Exercise
@@ -43,9 +47,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -222,6 +230,74 @@ class DataContractsTest {
             completedCountAtStart = completedCountAtStart,
         )
 
+    // The learner's place
+
+    @Test
+    fun `a lesson finished for the first time is the learner's place, and a repeat does not move it`() = runBlocking {
+        recordLesson("u16_l1")
+        assertEquals("u16_l1", place())
+        recordLesson("u2_l1")
+        assertEquals("u2_l1", place())
+
+        recordLesson("u16_l1", epochDay = TODAY + 1)
+
+        assertEquals(2, progress.lessonCompletedCount("u16_l1"))
+        assertEquals("u2_l1", place())
+    }
+
+    @Test
+    fun `a lesson that could not be saved does not move the learner's place`() = runBlocking {
+        recordLesson("u2_l1")
+
+        failingWrites("daily_activity") { recordLesson("u16_l1") }
+        assertEquals("u2_l1", place())
+
+        recordLesson("u16_l1")
+        assertEquals("u16_l1", place())
+    }
+
+    private suspend fun recordLesson(lessonId: String, epochDay: Long = TODAY) =
+        progress.recordLessonCompletion(lessonId, unitId = "", scorePercent = 90, xpEarned = 20, epochDay = epochDay)
+
+    private suspend fun place(): String? = progress.observeUserProgress().first().lastNewLessonId
+
+    // Roleplays
+
+    @Test
+    fun `a roleplay session that was saved before the process died is not paid again`() = runBlocking {
+        val countAtStart = progress.roleplayCompletedCount(ROLEPLAY_ID)
+
+        finishRoleplay(countAtStart)
+        finishRoleplay(countAtStart, epochDay = TODAY + 1)
+
+        assertEquals(1, progress.roleplayCompletedCount(ROLEPLAY_ID))
+        assertEquals(setOf(ROLEPLAY_ID), progress.observeCompletedRoleplayIds().first())
+        assertEquals(listOf(day(TODAY, xp = 15, reviews = 1)), progress.observeDailyActivities().first())
+    }
+
+    @Test
+    fun `a new session of the same roleplay is paid again`() = runBlocking {
+        repeat(2) { finishRoleplay(progress.roleplayCompletedCount(ROLEPLAY_ID)) }
+
+        assertEquals(2, progress.roleplayCompletedCount(ROLEPLAY_ID))
+        assertEquals(listOf(day(TODAY, xp = 30, reviews = 2)), progress.observeDailyActivities().first())
+    }
+
+    @Test
+    fun `a roleplay and its day are saved together or not at all`() = runBlocking {
+        listOf("roleplay_completions", "daily_activity").forEach { table ->
+            failingWrites(table) { finishRoleplay(completedCountAtStart = 0) }
+            assertEquals(table, 0, progress.roleplayCompletedCount(ROLEPLAY_ID))
+            assertEquals(table, emptyList<DailyActivity>(), progress.observeDailyActivities().first())
+        }
+
+        finishRoleplay(completedCountAtStart = 0)
+        assertEquals(listOf(day(TODAY, xp = 15, reviews = 1)), progress.observeDailyActivities().first())
+    }
+
+    private suspend fun finishRoleplay(completedCountAtStart: Int, epochDay: Long = TODAY) =
+        progress.recordRoleplayCompletion(ROLEPLAY_ID, xpEarned = 15, epochDay = epochDay, completedCountAtStart = completedCountAtStart)
+
     // Radio
 
     @Test
@@ -335,6 +411,92 @@ class DataContractsTest {
         assertThrows(IOException::class.java) { runBlocking { backups.exportBackup() } }
     }
 
+    @Test
+    fun `finished roleplays and the learner's place survive a reset through a backup`() = runBlocking {
+        storeUnits("unit_2" to 2, "unit_16" to 16)
+        recordLesson("unit_16_l1")
+        recordLesson("unit_2_l1")
+        repeat(2) { finishRoleplay(completedCountAtStart = it) }
+        val exported = backups.exportBackupJson()
+
+        progress.resetAllProgress()
+        assertEquals(emptySet<String>(), progress.observeCompletedRoleplayIds().first())
+        assertNull(place())
+
+        backups.importBackupJson(exported).getOrThrow()
+        assertEquals(RoleplayCompletionEntity(ROLEPLAY_ID, 2, TODAY), db.progressDao().getRoleplayCompletion(ROLEPLAY_ID))
+        assertEquals("unit_2_l1", place())
+    }
+
+    @Test
+    fun `an import keeps no roleplay and no place of the progress that it replaces`() = runBlocking {
+        val empty = backups.exportBackupJson()
+        recordLesson("u2_l1")
+        finishRoleplay(completedCountAtStart = 0)
+
+        backups.importBackupJson(empty).getOrThrow()
+
+        assertEquals(emptySet<String>(), progress.observeCompletedRoleplayIds().first())
+        assertNull(place())
+    }
+
+    @Test
+    fun `a backup from before the place was stored gets one`() = runBlocking {
+        storeUnits("unit_4" to 5, "unit_6" to 9, "unit_8" to 8, "unit_4_home" to 4)
+
+        assertEquals("the latest day", "unit_4_l1", importOldBackup("unit_6_l1" to 100L, "unit_4_l1" to 101L, "unit_8_l1" to 99L))
+        assertEquals(
+            "of the same day the furthest along the path",
+            "unit_6_l2",
+            importOldBackup("unit_8_l1" to 100L, "unit_6_l2" to 100L, "unit_6_l1" to 100L, "unit_4_home_l1" to 100L),
+        )
+        assertNull("no lesson", importOldBackup())
+    }
+
+    @Test
+    fun `a lesson whose pack is still missing counts as further along the path`() = runBlocking {
+        storeUnits("unit_4" to 5, "unit_6" to 9)
+
+        assertEquals("u17_l1", importOldBackup("u18_l1" to 100L, "u17_l1" to 100L, "unit_6_l1" to 100L))
+        assertEquals("unit_4_l1", importOldBackup("u17_l1" to 100L, "unit_4_l1" to 101L))
+    }
+
+    @Test
+    fun `an imported place leads on as soon as its content pack is installed`() = runBlocking {
+        storeUnits("unit_1" to 1)
+        assertEquals("unit_16_l1", importOldBackup("unit_16_l1" to 100L))
+        assertEquals("unit_1_l1", currentLesson(curriculum.observeRoadmap().first().units, place())?.id)
+
+        storeUnits("unit_16" to 16)
+        assertEquals("unit_16_l2", currentLesson(curriculum.observeRoadmap().first().units, place())?.id)
+    }
+
+    /** Stores units by their order on the path, each in its own section with two lessons, `<unit>_l1` and `<unit>_l2`. */
+    private suspend fun storeUnits(vararg orderById: Pair<String, Int>) {
+        db.curriculumDao().upsertUnits(
+            orderById.map { (id, orderIndex) ->
+                UnitEntity(id, "sec_$id", "pack", "", "", "", CefrLevel.A1.name, orderIndex, "star", "[]", hasGuidebook = false, storyId = null)
+            },
+        )
+        db.curriculumDao().upsertLessons(
+            orderById.flatMap { (id, _) ->
+                listOf(2, 1).map { LessonEntity("${id}_l$it", id, "", LessonType.VOCABULARY.name, it, 20, 4) }
+            },
+        )
+    }
+
+    /** Imports a file as app versions before the place wrote it, with lessons by day. Returns the place that comes out. */
+    private suspend fun importOldBackup(vararg dayByLesson: Pair<String, Long>): String? {
+        val backup = backups.exportBackup().copy(
+            completedLessonIds = dayByLesson.map { it.first },
+            lessonCompletions = dayByLesson.map { (id, day) -> CompletionRecord(id, completedCount = 1, lastCompletedEpochDay = day) },
+        )
+        val newFields = setOf("completedRoleplayIds", "roleplayCompletions", "lastNewLessonId")
+        val file = JsonObject(json.encodeToJsonElement(backup).jsonObject - newFields)
+        backups.importBackupJson(file.toString()).getOrThrow()
+        return place()
+    }
+
     private var settingsFailure: IOException? = null
 
     private val requestedPacks = mutableListOf<String>()
@@ -384,6 +546,7 @@ class DataContractsTest {
         const val LESSON_ID = "u3_l1"
         const val MISSED_WORD = "v_kaffee"
         const val OPTIONAL_PACK = "pack_a2_navigator"
+        const val ROLEPLAY_ID = "cafe_order"
         val TODAY = LocalDate.now().toEpochDay()
         val YESTERDAY = TODAY - 1
 
