@@ -217,6 +217,7 @@ class SpeechSynthesizerEngineImpl internal constructor(
             }
             if (isOver()) return@launch
             val hasFocus = audioFocus.acquire(
+                holder = mySession,
                 onLost = {
                     // The focus outlives the line by a moment. Losing it then changes nothing, because the line has ended.
                     emitState(TtsState.Error(AUDIO_TAKEN_MESSAGE))
@@ -226,8 +227,9 @@ class SpeechSynthesizerEngineImpl internal constructor(
                 },
             )
             if (isOver()) {
-                // The line ended while the focus was being acquired, so nothing else would release it.
-                audioFocus.release()
+                // The line ended while the focus was being acquired, so nothing else would release it. The next line may
+                // already have its own.
+                audioFocus.release(holder = mySession)
                 return@launch
             }
             if (!hasFocus) {
@@ -284,13 +286,15 @@ class SpeechSynthesizerEngineImpl internal constructor(
                 // The end of a line cancels its limit, and this one still has the voice to stop.
                 limitJob = null
                 // A blocked call may never return, so nothing of this line may be waited for, neither here nor by the next line.
-                speakJob?.cancel()
+                val hungJob = speakJob
                 speakJob = null
                 playbackMutex = Mutex()
                 val isMlKitHung = isMlKitHanging
                 // Before the error, because the learner may answer that with a tap, which needs the new voice.
                 val stopHungVoice = if (isMlKitHung) ({}) else systemTts.giveUp()
                 emitState(TtsState.Error(systemTtsErrorMessage(TextToSpeech.ERROR)))
+                // Only now, because a call of ML Kit that ends with its line no longer shows that it hung.
+                hungJob?.cancel()
                 if (isMlKitHung) {
                     hungMlKitJob = scope.launch {
                         mlKitTts.stop()

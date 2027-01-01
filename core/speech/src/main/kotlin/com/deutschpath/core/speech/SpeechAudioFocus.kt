@@ -7,8 +7,10 @@ import android.media.AudioManager
 
 internal interface SpeechAudioFocus {
     /** Returns false while something with priority, such as a phone call, holds the audio. */
-    fun acquire(onLost: () -> Unit): Boolean
-    fun release()
+    fun acquire(holder: Any? = null, onLost: () -> Unit): Boolean
+
+    /** With a [holder], only the focus that it acquired is given back, and not one that somebody else has taken since. */
+    fun release(holder: Any? = null)
 }
 
 /** @param focusGain one of the `AudioManager.AUDIOFOCUS_GAIN_*` constants */
@@ -18,9 +20,10 @@ internal class AndroidSpeechAudioFocus(
 ) : SpeechAudioFocus {
     private val audioManager = context.applicationContext.getSystemService(AudioManager::class.java)
     private var active: AudioFocusRequest? = null
+    private var activeHolder: Any? = null
 
     @Synchronized
-    override fun acquire(onLost: () -> Unit): Boolean {
+    override fun acquire(holder: Any?, onLost: () -> Unit): Boolean {
         release()
         val manager = audioManager ?: return true
         val request = AudioFocusRequest.Builder(focusGain)
@@ -31,13 +34,16 @@ internal class AndroidSpeechAudioFocus(
             .build()
         if (manager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) return false
         active = request
+        activeHolder = holder
         return true
     }
 
     @Synchronized
-    override fun release() {
+    override fun release(holder: Any?) {
+        if (holder != null && holder != activeHolder) return
         active?.let { audioManager?.abandonAudioFocusRequest(it) }
         active = null
+        activeHolder = null
     }
 
     companion object {

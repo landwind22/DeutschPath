@@ -740,13 +740,13 @@ class SpeechEnginesTest {
         var onLost: (() -> Unit)? = null
         var onAcquire: () -> Unit = {}
         var onRelease: () -> Unit = {}
-        override fun acquire(onLost: () -> Unit): Boolean {
+        override fun acquire(holder: Any?, onLost: () -> Unit): Boolean {
             onAcquire()
             this.onLost = onLost
             held = granted
             return granted
         }
-        override fun release() {
+        override fun release(holder: Any?) {
             onRelease()
             held = false
         }

@@ -10,6 +10,7 @@ import com.deutschpath.core.model.TtsState
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import kotlin.concurrent.thread
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -44,14 +45,19 @@ private class HeldFocus : SpeechAudioFocus {
     var requests = 0
     var onLost: () -> Unit = {}
     var onAcquire: () -> Unit = {}
-    override fun acquire(onLost: () -> Unit): Boolean {
+    var onAcquired: () -> Unit = {}
+    private var holder: Any? = null
+    override fun acquire(holder: Any?, onLost: () -> Unit): Boolean {
         requests += 1
         onAcquire()
         this.onLost = onLost
         held = true
+        this.holder = holder
+        onAcquired()
         return true
     }
-    override fun release() {
+    override fun release(holder: Any?) {
+        if (holder != null && holder != this.holder) return
         held = false
     }
 }
@@ -107,8 +113,11 @@ class SpeechTimeLimitTest {
     private val events = mutableListOf<TtsEvent>()
     private var onEvent: (TtsEvent) -> Unit = {}
 
-    private fun TestScope.startEngine(mlKit: MlKitTtsBackend = SilentMlKit()): SpeechSynthesizerEngineImpl {
-        val engine = SpeechSynthesizerEngineImpl(mlKit, voice, focus, StandardTestDispatcher(testScheduler))
+    private fun TestScope.startEngine(
+        mlKit: MlKitTtsBackend = SilentMlKit(),
+        dispatcher: CoroutineDispatcher = StandardTestDispatcher(testScheduler),
+    ): SpeechSynthesizerEngineImpl {
+        val engine = SpeechSynthesizerEngineImpl(mlKit, voice, focus, dispatcher)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             engine.events.collect {
                 events += it
@@ -337,6 +346,42 @@ class SpeechTimeLimitTest {
             }
             assertEquals(listOf(LINE), mlKit.asked)
         }
+    }
+
+    @Test
+    fun `ML Kit that hung is left alone also when its call ends together with its line`() = runTest {
+        val mlKit = HungMlKit()
+        // Here a cancelled call comes back at once, and not only after the limit has done its work.
+        val engine = startEngine(mlKit, UnconfinedTestDispatcher(testScheduler))
+        engine.speak(LINE)
+        pass(20_000L)
+        assertEquals(TtsState.Error(HUNG_MESSAGE), engine.state.value)
+        assertEquals("the system voice did nothing wrong", 0, voice.givenUp)
+
+        engine.speak("Danke")
+        runCurrent()
+        assertEquals(listOf(LINE), mlKit.asked)
+        assertEquals(listOf("Danke"), voice.playing)
+    }
+
+    @Test
+    fun `a line that comes back late leaves the audio focus of the next line alone`() = runTest {
+        val engine = startEngine()
+        focus.onAcquired = {
+            focus.onAcquired = {}
+            pass(15_000L)
+            engine.speak("Danke")
+            runCurrent()
+        }
+        engine.speak(LINE)
+        runCurrent()
+        assertEquals(listOf("Danke"), voice.playing)
+        assertTrue(focus.held)
+
+        voice.say(TtsState.Speaking("Danke"))
+        voice.say(TtsState.Idle)
+        pass(700L)
+        assertFalse(focus.held)
     }
 
     @Test
