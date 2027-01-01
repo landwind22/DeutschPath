@@ -5,6 +5,7 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.Intent
 import android.net.Uri
+import android.os.Looper
 import android.provider.Settings
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -55,6 +56,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.deutschpath.app.ui.alphabet.AlphabetLabRoute
 import com.deutschpath.app.ui.alphabet.AlphabetLabScreen
@@ -147,6 +149,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -162,6 +165,8 @@ private const val PHONE = "w411dp-h891dp"
 
 /** Every item of the long Profile list fits on this screen, so a missing node is really missing. */
 private const val TALL_PHONE = "w411dp-h4000dp"
+
+private const val QUICK_PAIRS = 3_000
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = PHONE)
@@ -374,6 +379,28 @@ class ProfileReviewPracticeTest {
 
         waitFor(hasText("Daily offline reminder updated to 20:00."))
         assertEquals(listOf(8, 20), reminders.scheduledHours)
+    }
+
+    /** The older message came last only when the second save ended within microseconds, so it takes many pairs to see it. */
+    @Test
+    fun `the message about the last of two quick reminder times always comes last`() {
+        val vm = profileViewModel(prefs = FakePrefs(UserPreferences(dailyReminderEnabled = true)))
+        val store = ViewModelStore().apply { put("profile", vm) }
+        vm.viewModelScope.launch { vm.uiState.collect {} }
+
+        val lastMessages = (1..QUICK_PAIRS).map { pair ->
+            vm.setDailyReminderHour(8)
+            vm.setDailyReminderHour(20)
+            val deadline = System.nanoTime() + 15_000_000_000L
+            while (vm.uiState.value.status?.seq != pair * 2L) {
+                check(System.nanoTime() < deadline) { "Pair $pair was not saved" }
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+            vm.uiState.value.status?.message
+        }
+        store.clear()
+
+        assertEquals(mapOf("Daily offline reminder updated to 20:00." to QUICK_PAIRS), lastMessages.groupingBy { it }.eachCount())
     }
 
     @Test

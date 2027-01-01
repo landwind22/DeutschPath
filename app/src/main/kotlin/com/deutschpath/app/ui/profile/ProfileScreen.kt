@@ -553,73 +553,64 @@ class ProfileViewModel @Inject constructor(
 
     private val reminderWriteMutex = Mutex()
 
-    private suspend fun persistAndSyncReminder(
+    /** Each change reports before it lets the next one start, so the last message is always about the last change. */
+    private fun changeReminder(
+        failureMessage: String,
         transform: (UserPreferences) -> UserPreferences,
-    ): UserPreferences = withContext(NonCancellable) {
-        reminderWriteMutex.withLock {
-            withContext(Dispatchers.IO) {
-                preferencesRepository.update(transform)
-                studyReminderScheduler.syncLatest {
-                    preferencesRepository.savedPreferences()
+        reportSaved: (UserPreferences) -> Unit,
+    ) {
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                reminderWriteMutex.withLock {
+                    try {
+                        val saved = withContext(Dispatchers.IO) {
+                            preferencesRepository.update(transform)
+                            studyReminderScheduler.syncLatest {
+                                preferencesRepository.savedPreferences()
+                            }
+                        }
+                        reportSaved(saved)
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        reportFailure(failureMessage, e)
+                    }
                 }
             }
         }
     }
 
-    fun setDailyReminderEnabled(enabled: Boolean, notificationsEnabled: Boolean = true) {
-        viewModelScope.launch {
-            try {
-                val latest = persistAndSyncReminder { current ->
-                    current.copy(dailyReminderEnabled = enabled)
-                }
-                setLocalStatus(
-                    when {
-                        !latest.dailyReminderEnabled -> "Daily offline reminder turned off."
-                        !notificationsEnabled -> "Daily offline reminder saved for ${StudyReminderSchedule.formatHourLabel(latest.dailyReminderHour)}, but notifications are turned off in Android settings."
-                        else -> "Daily offline reminder scheduled for ${StudyReminderSchedule.formatHourLabel(latest.dailyReminderHour)}."
-                    },
-                    offersNotificationSettings = latest.dailyReminderEnabled && !notificationsEnabled,
-                )
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                reportFailure("The reminder was not changed. $STORAGE_HINT", e)
-            }
+    fun setDailyReminderEnabled(enabled: Boolean, notificationsEnabled: Boolean = true) = changeReminder(
+        failureMessage = "The reminder was not changed. $STORAGE_HINT",
+        transform = { it.copy(dailyReminderEnabled = enabled) },
+    ) { saved ->
+        setLocalStatus(
+            when {
+                !saved.dailyReminderEnabled -> "Daily offline reminder turned off."
+                !notificationsEnabled -> "Daily offline reminder saved for ${StudyReminderSchedule.formatHourLabel(saved.dailyReminderHour)}, but notifications are turned off in Android settings."
+                else -> "Daily offline reminder scheduled for ${StudyReminderSchedule.formatHourLabel(saved.dailyReminderHour)}."
+            },
+            offersNotificationSettings = saved.dailyReminderEnabled && !notificationsEnabled,
+        )
+    }
+
+    fun setDailyReminderHour(hour: Int) = changeReminder(
+        failureMessage = "The reminder time was not changed. $STORAGE_HINT",
+        transform = { it.copy(dailyReminderHour = hour.coerceIn(0, 23)) },
+    ) { saved ->
+        if (saved.dailyReminderEnabled) {
+            setLocalStatus("Daily offline reminder updated to ${StudyReminderSchedule.formatHourLabel(saved.dailyReminderHour)}.")
         }
     }
 
-    fun setDailyReminderHour(hour: Int) {
-        val clamped = hour.coerceIn(0, 23)
-        viewModelScope.launch {
-            try {
-                val latest = persistAndSyncReminder { current ->
-                    current.copy(dailyReminderHour = clamped)
-                }
-                if (latest.dailyReminderEnabled) {
-                    setLocalStatus("Daily offline reminder updated to ${StudyReminderSchedule.formatHourLabel(latest.dailyReminderHour)}.")
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                reportFailure("The reminder time was not changed. $STORAGE_HINT", e)
-            }
-        }
-    }
-
-    fun onNotificationPermissionDenied() {
-        viewModelScope.launch {
-            try {
-                persistAndSyncReminder { it.copy(dailyReminderEnabled = false) }
-                setLocalStatus(
-                    "Enable notification permission in Android settings to receive daily study reminders.",
-                    offersNotificationSettings = true,
-                )
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                reportFailure("The reminder was not changed. $STORAGE_HINT", e)
-            }
-        }
+    fun onNotificationPermissionDenied() = changeReminder(
+        failureMessage = "The reminder was not changed. $STORAGE_HINT",
+        transform = { it.copy(dailyReminderEnabled = false) },
+    ) {
+        setLocalStatus(
+            "Enable notification permission in Android settings to receive daily study reminders.",
+            offersNotificationSettings = true,
+        )
     }
 
     private fun launchReporting(doneMessage: String?, action: suspend () -> Unit) {

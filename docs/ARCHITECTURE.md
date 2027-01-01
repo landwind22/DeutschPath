@@ -109,7 +109,7 @@ Full-screen destinations (navigation chrome hidden):
 
 `EvaluateExerciseAnswerUseCase.gradeText` returns `CORRECT`, `TYPO` or `WRONG`. `ae`, `oe`, `ue` and `ss` count as correct spellings of `ä`, `ö`, `ü` and `ß`. A single slip in a consonant counts as a typo: the answer is accepted and the right spelling is shown. A slip in a vowel, an umlaut or the ending is wrong, because it changes the grammar. When only an umlaut is missing, the sheet says so. A noun typed without its capital is accepted and shown with it.
 
-Daily offline reminders run via `StudyReminderWorker` (WorkManager) and reschedule on startup and timezone/time changes. While Android blocks the notifications, Profile says so, and the switch keeps showing the saved setting so that it can be turned off.
+Daily offline reminders run via `StudyReminderWorker` (WorkManager) and reschedule on startup and timezone/time changes. Reminder changes in Profile are saved one after another, and each reports its result before the next one starts, so the message on screen is about the last change. While Android blocks the notifications, Profile says so, and the switch keeps showing the saved setting so that it can be turned off.
 
 ---
 
