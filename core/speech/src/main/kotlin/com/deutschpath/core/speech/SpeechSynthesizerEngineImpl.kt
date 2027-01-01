@@ -186,11 +186,14 @@ class SpeechSynthesizerEngineImpl internal constructor(
                 }
                 return@launch
             }
-            if (isOver()) return@launch
-            _activeEngineName.value = "Android Offline TTS (de-DE)"
-            systemTts.speak(cleaned, speed, emitState)
-            // When the line ended between the check and this call, its stop came too early.
-            if (isOver()) systemTts.stop()
+            // Under the lock the next line cannot start before the late stop of this one.
+            playbackMutex.withLock {
+                if (isOver()) return@launch
+                _activeEngineName.value = "Android Offline TTS (de-DE)"
+                systemTts.speak(cleaned, speed, emitState)
+                // When the line ended between the check and this call, its stop came too early.
+                if (isOver()) systemTts.stop()
+            }
         }
         synchronized(jobLock) {
             if (sessionSeq.get() == mySession) {

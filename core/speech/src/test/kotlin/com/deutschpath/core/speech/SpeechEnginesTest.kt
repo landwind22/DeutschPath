@@ -10,7 +10,9 @@ import com.deutschpath.core.model.TtsState
 import com.deutschpath.core.model.UserPreferences
 import java.util.Locale
 import kotlin.concurrent.thread
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
@@ -537,6 +539,31 @@ class SpeechEnginesTest {
         callback!!.invoke(TtsState.Speaking("Tschüss"))
         callback!!.invoke(TtsState.Idle)
         assertEquals("a late callback", TtsState.Error(AUDIO_TAKEN_MESSAGE), engine.state.value)
+    }
+
+    @Test
+    fun `the late stop of a line that was cut off does not silence the next line`() {
+        val inPlace = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) = block.run()
+        }
+        lateinit var engine: SpeechSynthesizerEngineImpl
+        var playing: String? = null
+        val system = object : SystemTtsBackend {
+            override fun speak(text: String, speed: TtsSpeed, onState: (TtsState) -> Unit) {
+                playing = text
+                if (text == "Hallo") {
+                    engine.stop()
+                    engine.speak("Tschüss")
+                }
+            }
+            override fun stop() {
+                playing = null
+            }
+            override fun release() = Unit
+        }
+        engine = SpeechSynthesizerEngineImpl(silentMlKitTts(), system, FakeAudioFocus(), inPlace)
+        engine.speak("Hallo")
+        assertEquals("Tschüss", playing)
     }
 
     @Test

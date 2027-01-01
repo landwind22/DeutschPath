@@ -356,6 +356,7 @@ class TinyAsrEngineTest {
             val zeroCapture = object : TinyAsrAudioCapture {
                 var reads = 0
                 override fun openSession(): TinyAsrAudioSession = object : TinyAsrAudioSession {
+                    override val startedAtNanos = System.nanoTime()
                     override fun read(buffer: ShortArray): Int {
                         reads++
                         return 0
@@ -521,6 +522,7 @@ class TinyAsrEngineTest {
             }
             val blockingCapture = object : TinyAsrAudioCapture {
                 override fun openSession(): TinyAsrAudioSession = object : TinyAsrAudioSession {
+                    override val startedAtNanos = System.nanoTime()
                     override fun read(buffer: ShortArray): Int {
                         enteredRead.countDown()
                         allowReadExit.await(5, TimeUnit.SECONDS)
@@ -610,14 +612,14 @@ class TinyAsrEngineTest {
     }
 
     @Test
-    fun `a take holds what was said while the model was loading, but nothing from after the tap on Stop`() = runTest {
+    fun `a take holds what was said while the mic opened and the model loaded, but nothing from after the tap on Stop`() = runTest {
         withTempModelRoot { root ->
             var now = 0L
             lateinit var adapter: TinyAsrSttAdapter
             val runtime = object : TinyAsrNativeRuntime by FakeNativeRuntime() {
                 var pushes = 0
                 override fun loadModels(asrBytes: ByteArray, vadBytes: ByteArray): Long {
-                    now += 300_000_000L
+                    now += 200_000_000L
                     runBlocking { adapter.finishListening() }
                     return 1L
                 }
@@ -632,7 +634,11 @@ class TinyAsrEngineTest {
             adapter = TinyAsrSttAdapter(
                 modelStore = TinyAsrModelStore(root),
                 runtime = runtime,
-                audioCapture = FakeAudioCapture(frames = emptyList(), buffered = List(8) { ShortArray(1600) { 10 } }),
+                audioCapture = FakeAudioCapture(
+                    frames = emptyList(),
+                    buffered = List(8) { ShortArray(1600) { 10 } },
+                    beginRecording = { now.also { now += 100_000_000L } },
+                ),
                 shadowRecorder = recorder,
                 nativeDispatcher = StandardTestDispatcher(testScheduler),
                 nanoTime = { now },
@@ -775,12 +781,14 @@ class TinyAsrEngineTest {
     private class FakeAudioCapture(
         private val frames: List<ShortArray>,
         private val buffered: List<ShortArray> = emptyList(),
+        private val beginRecording: () -> Long = System::nanoTime,
     ) : TinyAsrAudioCapture {
         var closed = false
         override fun openSession(): TinyAsrAudioSession {
             var index = 0
             val waiting = buffered.toMutableList()
             return object : TinyAsrAudioSession {
+                override val startedAtNanos = beginRecording()
                 override fun readBuffered(buffer: ShortArray): Int =
                     waiting.removeFirstOrNull()?.also { it.copyInto(buffer) }?.size ?: 0
                 override fun read(buffer: ShortArray): Int {

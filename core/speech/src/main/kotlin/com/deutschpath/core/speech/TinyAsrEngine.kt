@@ -66,6 +66,9 @@ internal interface TinyAsrNativeRuntime {
 }
 
 internal interface TinyAsrAudioSession {
+    /** When the recording began, on the clock of [System.nanoTime]. */
+    val startedAtNanos: Long
+
     /** Waits for the next samples. */
     fun read(buffer: ShortArray): Int
 
@@ -431,10 +434,12 @@ internal class AndroidTinyAsrAudioCapture(
             minBufferFloorBytes = SAMPLE_RATE * 2 * BUFFER_SECONDS,
         ) ?: return null
         return try {
+            val startedAt = System.nanoTime()
             recorder.startRecording()
             val focus = AndroidSpeechAudioFocus(appContext, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
             focus.acquire(onLost = {})
             object : TinyAsrAudioSession {
+                override val startedAtNanos = startedAt
                 override fun read(buffer: ShortArray): Int = recorder.read(buffer, 0, buffer.size)
                 override fun readBuffered(buffer: ShortArray): Int =
                     recorder.read(buffer, 0, buffer.size, AudioRecord.READ_NON_BLOCKING)
@@ -543,7 +548,6 @@ internal class TinyAsrSttAdapter(
                         drainPendingUnloadLocked()
                         return@withLock false
                     }
-                    val openedAtNanos = nanoTime()
                     val modelsPtr = ensureModelsLoadedLocked()
                     if (modelsPtr == null || isSessionAbortedLocked(mySession, epochBeforeLoad)) {
                         audioSession.close()
@@ -595,7 +599,7 @@ internal class TinyAsrSttAdapter(
                             val finishing = finishedAt != null
                             if (finishing && samplesAfterFinish >= AndroidTinyAsrAudioCapture.BUFFER_SAMPLES) break
                             // The recorder runs on while the model loads or decodes. What came after the tap is not part of the take.
-                            if (finishedAt != null && totalPcmBytes / 2 >= (finishedAt - openedAtNanos) * AndroidTinyAsrAudioCapture.SAMPLE_RATE / 1_000_000_000L) break
+                            if (finishedAt != null && totalPcmBytes / 2 >= (finishedAt - audioSession.startedAtNanos) * AndroidTinyAsrAudioCapture.SAMPLE_RATE / 1_000_000_000L) break
                             val read = if (finishing) audioSession.readBuffered(shortBuf) else audioSession.read(shortBuf)
                             if (read < 0) break
                             if (finishing) samplesAfterFinish += read
