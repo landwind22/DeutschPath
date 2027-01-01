@@ -26,14 +26,15 @@ class LocalPcmAudioRecorderTest {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val recorder = LocalPcmAudioRecorder(app)
         try {
-            assertFalse(recorder.ingestExternalPcm16k(ByteArray(0)))
-            assertFalse(recorder.ingestExternalPcm16k(ByteArray(3)))
-            assertFalse(recorder.ingestExternalPcm16k(ByteArray(16_000 * 2 * 60 + 2)))
+            assertNull(recorder.ingestExternalPcm16k(ByteArray(0)))
+            assertNull(recorder.ingestExternalPcm16k(ByteArray(3)))
+            assertNull(recorder.ingestExternalPcm16k(ByteArray(16_000 * 2 * 60 + 2)))
             assertNull(recorder.takeId.value)
 
             val pcm = ByteArray(3200) { index -> (index % 127).toByte() }
-            assertTrue(recorder.ingestExternalPcm16k(pcm))
-            assertNotNull(recorder.takeId.value)
+            val takeId = recorder.ingestExternalPcm16k(pcm)
+            assertNotNull(takeId)
+            assertEquals(takeId, recorder.takeId.value)
 
             val wavFile = app.cacheDir
                 .listFiles { _, name -> name.startsWith("shadow_attempt_") && name.endsWith(".wav") }
@@ -60,7 +61,7 @@ class LocalPcmAudioRecorderTest {
         val recorder = LocalPcmAudioRecorder(app)
         try {
             assertNotNull(recorder.startRecording())
-            assertFalse(recorder.ingestExternalPcm16k(ByteArray(3200)))
+            assertNull(recorder.ingestExternalPcm16k(ByteArray(3200)))
             assertTrue(recorder.isRecording.value)
         } finally {
             recorder.release()

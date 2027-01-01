@@ -562,7 +562,7 @@ class PracticeAndLabsTest {
         composeRule.waitForIdle()
         composeRule.onNode(replay).assertDoesNotExist()
 
-        score(hear = recorder::keepWhatTinyAsrHeard)
+        score(hear = { stt.keptTakeId = recorder.keepWhatTinyAsrHeard() })
         waitFor(replay)
 
         composeRule.runOnUiThread { recorder.keepWhatTinyAsrHeard() }
@@ -572,6 +572,24 @@ class PracticeAndLabsTest {
         waitFor(hasText("Stop rec"))
         composeRule.onNodeWithText("Stop rec").performClick()
         waitFor(replay)
+    }
+
+    @Test
+    fun `a take that is kept late is not offered for the next phrase`() {
+        val vm = practice()
+        show { PracticeRoute(onOpenStory = {}, onOpenRoleplay = {}, viewModel = vm) }
+        recorder.savesLate = true
+
+        composeRule.runOnUiThread {
+            vm.toggleShadowRecord()
+            vm.selectPhrase(ShadowPhrase("other", CefrLevel.A1_INTRO, "Guten Tag!", "Good day!", "", ""))
+            vm.toggleStt()
+            recorder.finishSaving()
+            vm.toggleStt()
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Replay your recording").assertDoesNotExist()
     }
 
     @Test
@@ -845,6 +863,7 @@ class PracticeAndLabsTest {
         override val state = MutableStateFlow<SttState>(SttState.Idle)
         override val activeEngineName: StateFlow<String> = MutableStateFlow("Fake STT")
         var heard = ""
+        var keptTakeId: Long? = null
 
         override fun startListening() {
             sounds.start("scoring")
@@ -853,7 +872,7 @@ class PracticeAndLabsTest {
 
         override fun finishListening() {
             sounds.stop("scoring")
-            state.value = SttState.Result(heard)
+            state.value = SttState.Result(heard, takeId = keptTakeId)
         }
 
         override fun stopListening() {
@@ -881,12 +900,16 @@ class PracticeAndLabsTest {
         }
 
         /** What TinyASR heard, on this or another screen. */
-        fun keepWhatTinyAsrHeard() {
-            takeId.value = ++lastId
+        fun keepWhatTinyAsrHeard(): Long = (++lastId).also { takeId.value = it }
+
+        /** The real recorder writes the file after the stop, so a take can be kept later than that. */
+        var savesLate = false
+        fun finishSaving() {
+            takeId.value = lastId
         }
 
         override fun stopRecording() {
-            if (isRecording.value) takeId.value = lastId
+            if (isRecording.value && !savesLate) finishSaving()
             sounds.stop("recording")
             isRecording.value = false
         }

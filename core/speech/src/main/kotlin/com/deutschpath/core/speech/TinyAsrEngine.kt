@@ -648,19 +648,17 @@ internal class TinyAsrSttAdapter(
                             val finalUpdate = parser.consume(runtime.finishSession(sessionPtr))
                             currentCoroutineContext().ensureActive()
                             val capturedPcm = pcmOut.toByteArray()
-                            var ingestFailed = false
+                            var takeId: Long? = null
                             val stillActive = synchronized(stateLock) {
                                 if (released || sessionSeq != mySession) {
                                     false
                                 } else {
-                                    if (capturedPcm.isNotEmpty() && !shadowRecorder.ingestExternalPcm16k(capturedPcm)) {
-                                        ingestFailed = true
-                                    }
+                                    if (capturedPcm.isNotEmpty()) takeId = shadowRecorder.ingestExternalPcm16k(capturedPcm)
                                     true
                                 }
                             }
                             if (stillActive) {
-                                if (ingestFailed) {
+                                if (capturedPcm.isNotEmpty() && takeId == null) {
                                     onWarning("TinyASR shadow audio ingestion failed", null)
                                 }
                                 if (finalUpdate.displayText.isNotBlank()) {
@@ -669,6 +667,7 @@ internal class TinyAsrSttAdapter(
                                             transcript = finalUpdate.displayText,
                                             engineName = ENGINE_LABEL,
                                             wordTimestamps = finalUpdate.wordTimestamps,
+                                            takeId = takeId,
                                         ),
                                     )
                                 } else {

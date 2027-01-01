@@ -645,7 +645,9 @@ class TinyAsrEngineTest {
             )
             val states = mutableListOf<SttState>()
             assertTrue(adapter.startListening { states += it })
-            assertEquals("Tisch", states.filterIsInstance<SttState.Result>().single().transcript)
+            val result = states.filterIsInstance<SttState.Result>().single()
+            assertEquals("Tisch", result.transcript)
+            assertEquals("the result names the take that was kept", 7L, result.takeId)
             assertEquals(3 * 1600 * 2, recorder.ingestedBytes?.size)
         }
     }
@@ -848,9 +850,9 @@ class TinyAsrEngineTest {
         override val takeId: StateFlow<Long?> = MutableStateFlow(null)
         override fun startRecording(): Long? = null
         override fun stopRecording() = Unit
-        override fun ingestExternalPcm16k(pcmBytes: ByteArray): Boolean {
+        override fun ingestExternalPcm16k(pcmBytes: ByteArray): Long? {
             ingestedBytes = pcmBytes
-            return true
+            return 7L
         }
         override fun playLastRecording(onComplete: () -> Unit) = Unit
         override fun stopPlayback() = Unit

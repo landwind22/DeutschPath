@@ -192,7 +192,6 @@ class PracticeViewModel @Inject constructor(
 
     /** The take of the phrase on the screen. The recorder may hold one of another phrase or screen. */
     private val phraseTakeIdFlow = MutableStateFlow<Long?>(null)
-    private var takeIdBeforeScoring: Long? = null
     private var currentPhrase: ShadowPhrase = shadowDrills.first()
     private var awaitingSttResult = false
 
@@ -203,8 +202,7 @@ class PracticeViewModel @Inject constructor(
                     is SttState.Result -> {
                         if (!awaitingSttResult) return@collect
                         awaitingSttResult = false
-                        // TinyASR keeps what it heard. The other recognizers leave the recorder as it was.
-                        shadowRecorder.takeId.value.takeIf { it != takeIdBeforeScoring }?.let { phraseTakeIdFlow.value = it }
+                        stt.takeId?.let { phraseTakeIdFlow.value = it }
                         val phrase = currentPhrase
                         val score = evaluateSpeechAttempt.scoreAndSave(phrase.german, stt)
                         if (currentPhrase == phrase) scoreFlow.value = score
@@ -355,7 +353,6 @@ class PracticeViewModel @Inject constructor(
             voice.stop()
             stopRecorder()
             awaitingSttResult = true
-            takeIdBeforeScoring = shadowRecorder.takeId.value
             sttEngine.startListening()
         }
     }

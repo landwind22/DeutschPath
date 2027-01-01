@@ -238,7 +238,9 @@ interface LocalAudioShadowRecorder {
     /** Returns the id that the take will have, or null if the microphone could not be opened. */
     fun startRecording(): Long?
     fun stopRecording()
-    fun ingestExternalPcm16k(pcmBytes: ByteArray): Boolean = false
+
+    /** Keeps what another part of the app recorded. Returns the id of that take, or null if it was not kept. */
+    fun ingestExternalPcm16k(pcmBytes: ByteArray): Long? = null
     fun playLastRecording(onComplete: () -> Unit = {})
     fun stopPlayback()
     fun release()

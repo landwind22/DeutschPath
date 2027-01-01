@@ -156,14 +156,14 @@ class LocalPcmAudioRecorder @Inject constructor(
         }
     }
 
-    override fun ingestExternalPcm16k(pcmBytes: ByteArray): Boolean {
+    override fun ingestExternalPcm16k(pcmBytes: ByteArray): Long? {
         if (pcmBytes.isEmpty() || pcmBytes.size > MAX_PCM_BYTES || pcmBytes.size % 2 != 0) {
-            return false
+            return null
         }
         stopPlayback()
         synchronized(lifecycleLock) {
             if (recording.get()) {
-                return false
+                return null
             }
             val sessionId = sessionSeq.incrementAndGet()
             val sessionFile = File(context.cacheDir, "$SHADOW_FILE_PREFIX$sessionId.wav")
@@ -173,10 +173,10 @@ class LocalPcmAudioRecorder @Inject constructor(
                     out.write(pcmBytes)
                 }
                 commitCompletedFileLocked(sessionId, sessionFile)
-                true
+                sessionId
             } catch (_: Exception) {
                 runCatching { sessionFile.delete() }
-                false
+                null
             }
         }
     }
