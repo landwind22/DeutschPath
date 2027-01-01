@@ -905,6 +905,18 @@ class SystemVoiceRecoveryTest {
     }
 
     @Test
+    fun `a voice app that is installed but does not connect asks for another try`() = runTest {
+        onCreate = {
+            it.hasVoiceApp = true
+            it.connect(TextToSpeech.ERROR)
+        }
+        val engine = startEngine()
+        val line = engine.speakTracked("Hallo")
+        runCurrent()
+        assertEquals(listOf(TtsEvent.Failed(line, HUNG_MESSAGE)), events)
+    }
+
+    @Test
     fun `a line gets its answer while the voice can be given up`() {
         onCreate = { it.connect(TextToSpeech.ERROR) }
         val adapter = newAdapter()
@@ -923,6 +935,7 @@ class SystemVoiceRecoveryTest {
         val utterances = mutableListOf<String>()
         lateinit var progress: UtteranceProgressListener
         var isShutDown = false
+        var hasVoiceApp = false
         var onSetLanguage: () -> Int = { LANG_COUNTRY_AVAILABLE }
         var onSpeak: () -> Int = { SUCCESS }
         var onShutdown: () -> Unit = {}
@@ -937,6 +950,7 @@ class SystemVoiceRecoveryTest {
 
         override fun setLanguage(loc: Locale?): Int = onSetLanguage()
         override fun getVoices(): Set<Voice> = emptySet()
+        override fun getEngines(): List<EngineInfo> = if (hasVoiceApp) listOf(EngineInfo()) else emptyList()
         override fun setSpeechRate(speechRate: Float): Int = SUCCESS
         override fun setOnUtteranceProgressListener(listener: UtteranceProgressListener): Int {
             progress = listener

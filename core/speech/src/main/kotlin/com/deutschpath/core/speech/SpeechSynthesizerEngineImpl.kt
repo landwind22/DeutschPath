@@ -556,6 +556,8 @@ internal class AndroidSystemTtsAdapter(
             tts
         } ?: return
         val error = when {
+            // Android also reports a voice app that is installed but does not answer.
+            status != TextToSpeech.SUCCESS && engine.engines.isNotEmpty() -> systemTtsErrorMessage(status)
             status != TextToSpeech.SUCCESS -> "This phone has no app that can speak. Install one, for example Speech Services by Google."
             engine.setLanguage(Locale.GERMANY) < TextToSpeech.LANG_AVAILABLE -> VOICE_MISSING_MESSAGE
             else -> null
