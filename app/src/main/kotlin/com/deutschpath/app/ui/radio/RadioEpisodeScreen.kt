@@ -47,12 +47,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,6 +109,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -452,8 +455,13 @@ fun RadioEpisodeScreen(
     val isPlayButtonScrolledAway by remember { derivedStateOf { listState.firstVisibleItemIndex >= ITEMS_ABOVE_LINES } }
 
     // Follows the show only while the learner is near the active line. Scrolling away from it stops the following.
+    // A page that Android builds again, such as after a rotation, keeps its place unless the show is playing.
+    var followedLine by rememberSaveable { mutableIntStateOf(state.activeLineIndex) }
     LaunchedEffect(state.activeLineIndex) {
-        val layout = listState.layoutInfo
+        if (state.activeLineIndex == followedLine && !state.isAutoPlaying) return@LaunchedEffect
+        followedLine = state.activeLineIndex
+        // A page that was just built has no lines yet.
+        val layout = snapshotFlow { listState.layoutInfo }.first { it.visibleItemsInfo.isNotEmpty() }
         val nearbyLines = layout.visibleItemsInfo.filter { item ->
             (state.activeLineIndex - 1..state.activeLineIndex + 1).any { item.key == lineKey(it) }
         }

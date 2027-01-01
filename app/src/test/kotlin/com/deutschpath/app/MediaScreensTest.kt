@@ -43,6 +43,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
@@ -1414,6 +1415,23 @@ class MediaScreensTest {
 
         composeRule.onNodeWithText("Play Show").assertIsDisplayed()
         assertFalse(voice.isSpeaking)
+    }
+
+    @Test
+    fun `after a rotation the page goes to the active line only while the show is playing`() {
+        open(Media.RADIO)
+        // The text itself, because the lower edge of its card is still on the screen.
+        val firstLine = composeRule.onNodeWithText("Satz 1", useUnmergedTree = true)
+        // The player card and the first line are above the second one.
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToIndex(2)
+        firstLine.assertIsNotDisplayed()
+
+        rotate()
+        firstLine.assertIsNotDisplayed()
+
+        composeRule.onNodeWithContentDescription("Play Show").performClick()
+        rotate()
+        firstLine.assertIsDisplayed()
     }
 
     @Test
