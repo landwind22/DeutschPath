@@ -23,7 +23,8 @@ reached the review queue, and a finished lesson made the whole unit's words due 
 Keep the SM-2 scheduler and fix what feeds it:
 
 - A word missed in a lesson is due for review the same day.
-- A finished lesson adds only its own words, first due the next day.
+- A finished lesson adds only its own words, first due the next day. A lesson without linked words, such as `u19_l3`,
+  adds the words of its unit instead.
 - "Again" keeps a card due today. Several "Again" ratings in a row count as one lapse, because the card comes back in the
   same session. "Easy" starts with a longer interval than "Good".
 - A card counts as mastered at an interval of 21 days, not 6.

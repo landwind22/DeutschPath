@@ -66,6 +66,9 @@ internal interface TinyAsrNativeRuntime {
 }
 
 internal interface TinyAsrAudioSession {
+    /** When the recording began, on the clock of [System.nanoTime]. */
+    val startedAtNanos: Long
+
     /** Waits for the next samples. */
     fun read(buffer: ShortArray): Int
 
@@ -431,10 +434,12 @@ internal class AndroidTinyAsrAudioCapture(
             minBufferFloorBytes = SAMPLE_RATE * 2 * BUFFER_SECONDS,
         ) ?: return null
         return try {
+            val startedAt = System.nanoTime()
             recorder.startRecording()
             val focus = AndroidSpeechAudioFocus(appContext, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
             focus.acquire(onLost = {})
             object : TinyAsrAudioSession {
+                override val startedAtNanos = startedAt
                 override fun read(buffer: ShortArray): Int = recorder.read(buffer, 0, buffer.size)
                 override fun readBuffered(buffer: ShortArray): Int =
                     recorder.read(buffer, 0, buffer.size, AudioRecord.READ_NON_BLOCKING)
@@ -467,6 +472,7 @@ internal class TinyAsrSttAdapter(
     private val shadowRecorder: LocalAudioShadowRecorder,
     nativeDispatcher: CoroutineDispatcher? = null,
     private val admissionGate: LocalModelAdmissionGate = LocalModelAdmissionGate { true },
+    private val nanoTime: () -> Long = System::nanoTime,
     private val onWarning: (String, Throwable?) -> Unit = { _, _ -> },
 ) : TinyAsrSttBackend {
 
@@ -492,7 +498,10 @@ internal class TinyAsrSttAdapter(
     private val engineMutex = Mutex()
     private val stateLock = Any()
     private val listening = AtomicBoolean(false)
-    private val finishRequested = AtomicBoolean(false)
+
+    /** When the learner tapped Stop, or null while they talk. [stopListening] clears it, and runs before every take. */
+    @Volatile
+    private var finishedAtNanos: Long? = null
 
     private var idleUnloadJob: Job? = null
     private var loadedModelsPtr: Long = 0L
@@ -525,7 +534,6 @@ internal class TinyAsrSttAdapter(
             if (released) return false
             idleUnloadJob?.cancel()
             idleUnloadJob = null
-            finishRequested.set(false)
             ++sessionSeq
         }
         return try {
@@ -533,7 +541,7 @@ internal class TinyAsrSttAdapter(
                 engineMutex.withLock {
                     drainPendingUnloadLocked()
                     val epochBeforeLoad = synchronized(stateLock) {
-                        if (released || sessionSeq != mySession) return@withLock false
+                        if (released || sessionSeq != mySession || finishedAtNanos != null) return@withLock false
                         unloadEpoch
                     }
                     val audioSession = audioCapture.openSession() ?: run {
@@ -582,12 +590,21 @@ internal class TinyAsrSttAdapter(
                     var lastText = ""
                     var samplesSinceNewText = 0
                     var samplesAfterFinish = 0
+
+                    /** The recorder runs on while the model loads or decodes. What came after the tap on Stop is not part of the take. */
+                    fun samplesLeft(): Long {
+                        val kept = totalPcmBytes / 2
+                        val cap = MAX_CAPTURE_PCM_BYTES / 2 - kept
+                        val finishedAt = finishedAtNanos ?: return cap
+                        val beforeStop = (finishedAt - audioSession.startedAtNanos) * AndroidTinyAsrAudioCapture.SAMPLE_RATE / 1_000_000_000L
+                        return minOf(cap, beforeStop - kept)
+                    }
                     onState(SttState.Listening(engineName = ENGINE_LABEL))
                     try {
-                        while (listening.get() && totalPcmBytes < MAX_CAPTURE_PCM_BYTES) {
+                        while (listening.get() && samplesLeft() > 0) {
                             currentCoroutineContext().ensureActive()
                             // Speech from before the tap can still wait in the buffer, so it is read before the take ends.
-                            val finishing = finishRequested.get()
+                            val finishing = finishedAtNanos != null
                             if (finishing && samplesAfterFinish >= AndroidTinyAsrAudioCapture.BUFFER_SAMPLES) break
                             val read = if (finishing) audioSession.readBuffered(shortBuf) else audioSession.read(shortBuf)
                             if (read < 0) break
@@ -601,8 +618,8 @@ internal class TinyAsrSttAdapter(
                             }
                             zeroReads = 0
 
-                            val remainingCap = (MAX_CAPTURE_PCM_BYTES - totalPcmBytes).toInt()
-                            val samplesToKeep = minOf(read, remainingCap / 2)
+                            // Asked again, because the tap can come during the read.
+                            val samplesToKeep = minOf(read.toLong(), samplesLeft()).toInt()
                             if (samplesToKeep <= 0) break
                             val (byteBuf, rms) = packPcm16LeAndRms(shortBuf, samplesToKeep, floatBuf)
                             pcmOut.write(byteBuf)
@@ -631,19 +648,17 @@ internal class TinyAsrSttAdapter(
                             val finalUpdate = parser.consume(runtime.finishSession(sessionPtr))
                             currentCoroutineContext().ensureActive()
                             val capturedPcm = pcmOut.toByteArray()
-                            var ingestFailed = false
+                            var takeId: Long? = null
                             val stillActive = synchronized(stateLock) {
                                 if (released || sessionSeq != mySession) {
                                     false
                                 } else {
-                                    if (capturedPcm.isNotEmpty() && !shadowRecorder.ingestExternalPcm16k(capturedPcm)) {
-                                        ingestFailed = true
-                                    }
+                                    if (capturedPcm.isNotEmpty()) takeId = shadowRecorder.ingestExternalPcm16k(capturedPcm)
                                     true
                                 }
                             }
                             if (stillActive) {
-                                if (ingestFailed) {
+                                if (capturedPcm.isNotEmpty() && takeId == null) {
                                     onWarning("TinyASR shadow audio ingestion failed", null)
                                 }
                                 if (finalUpdate.displayText.isNotBlank()) {
@@ -652,6 +667,7 @@ internal class TinyAsrSttAdapter(
                                             transcript = finalUpdate.displayText,
                                             engineName = ENGINE_LABEL,
                                             wordTimestamps = finalUpdate.wordTimestamps,
+                                            takeId = takeId,
                                         ),
                                     )
                                 } else {
@@ -695,13 +711,15 @@ internal class TinyAsrSttAdapter(
         }
     }
 
-    override suspend fun finishListening() {
-        finishRequested.set(true)
+    /** Another tap on Stop while the model loads does not move the end of the take. */
+    override suspend fun finishListening() = synchronized(stateLock) {
+        if (finishedAtNanos == null) finishedAtNanos = nanoTime()
     }
 
     override suspend fun stopListening() {
         synchronized(stateLock) {
             sessionSeq++
+            finishedAtNanos = null
         }
         listening.set(false)
     }

@@ -142,7 +142,9 @@ class DeutschPathEmulatorRegressionTest {
         val completeMatcher = hasText("Complete Story", substring = true) or hasText("Re-read complete", substring = true)
         composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(completeMatcher)
         composeRule.onAllNodes(completeMatcher).onFirst().performClick()
-        waitForGone("Comprehension Check")
+        waitForText("Gut gemacht!", substring = true)
+        composeRule.onNodeWithText("Finish").performClick()
+        waitForGone("Gut gemacht!", substring = true)
         val completedStoryMatcher = hasText("Im Treppenhaus — Neue Nachbarn", substring = true) and
             hasContentDescription("Story completed")
         composeRule.waitUntil(timeoutMillis = 10_000L) {
@@ -286,8 +288,8 @@ class DeutschPathEmulatorRegressionTest {
 
         composeRule.onNodeWithText("Profile").performClick()
         waitForText("Profile & Offline Lab")
-        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("6 GB RAM & On-Device AI Governor"))
-        composeRule.onNodeWithText("6 GB RAM & On-Device AI Governor").assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("On-device AI and memory"))
+        composeRule.onNodeWithText("On-device AI and memory").assertIsDisplayed()
         composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(bridgePackTitle))
 
         var installedBridge = false

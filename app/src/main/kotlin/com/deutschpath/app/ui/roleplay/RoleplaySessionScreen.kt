@@ -87,6 +87,7 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -94,6 +95,7 @@ import androidx.lifecycle.viewModelScope
 import com.deutschpath.app.ui.common.germanKeyboardOptions
 import com.deutschpath.app.ui.common.insertAtCursor
 import com.deutschpath.app.ui.common.openAppPermissionSettings
+import com.deutschpath.app.ui.practice.ScreenVoice
 import com.deutschpath.core.domain.repository.LocalAiTutorEngine
 import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.SpeechRecognizerEngine
@@ -110,11 +112,14 @@ import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 
 data class RoleplaySummary(
     val learnerTurns: Int,
@@ -129,12 +134,23 @@ data class RoleplayUiState(
     val activeBackend: String = "Offline German Tutor",
     val isThinking: Boolean = false,
     val summary: RoleplaySummary? = null,
-)
+    val audioError: String? = null,
+    val saveError: String? = null,
+) {
+    val replyError: String?
+        get() = "Your message got no answer. Please send it again."
+            .takeIf { messages.lastOrNull()?.id.orEmpty().startsWith(NO_ANSWER_ID) }
+
+    companion object {
+        const val NO_ANSWER_ID = "err_"
+    }
+}
 
 @HiltViewModel
 class RoleplayViewModel @Inject constructor(
+    private val savedStateHandle: SavedStateHandle,
     private val aiTutorEngine: LocalAiTutorEngine,
-    private val ttsEngine: SpeechSynthesizerEngine,
+    ttsEngine: SpeechSynthesizerEngine,
     private val sttEngine: SpeechRecognizerEngine,
     private val progressRepository: ProgressRepository,
 ) : ViewModel() {
@@ -147,11 +163,20 @@ class RoleplayViewModel @Inject constructor(
 
     val sttState: StateFlow<SttState> = sttEngine.state
 
-    private val messageSeq = AtomicLong(0L)
+    private val voice = ScreenVoice(ttsEngine)
+    private val messageSeq = AtomicLong(savedStateHandle[KEY_SEQ] ?: 0L)
     private var awaitingSttResult = false
-    private var practiceRewarded = false
+    private var isRewarding = false
+    private var practiceRewarded: Boolean
+        get() = savedStateHandle[KEY_REWARDED] ?: false
+        set(value) {
+            savedStateHandle[KEY_REWARDED] = value
+        }
 
     init {
+        viewModelScope.launch {
+            voice.error.collect { error -> _uiState.update { it.copy(audioError = error) } }
+        }
         viewModelScope.launch {
             aiTutorEngine.capabilities.collect { caps ->
                 _uiState.update { it.copy(activeBackend = caps.activeBackend.label) }
@@ -174,38 +199,60 @@ class RoleplayViewModel @Inject constructor(
 
     fun load(scenarioId: String) {
         if (_uiState.value.messages.isNotEmpty()) return
-        if (scenarioId == "free_tutor") {
-            _uiState.update {
-                it.copy(
-                    isFreeTutor = true,
-                    messages = listOf(
-                        RoleplayMessage(
-                            id = "welcome_tutor",
-                            isUser = false,
-                            text = "Schreibe einen deutschen Satz!",
-                            englishTranslation = "Type or speak any German sentence and I'll check conjugation, gender, accusative case, capitalization, and V2 word order offline.",
-                        ),
-                    ),
-                )
-            }
+        val restored = restoredMessages()
+        val opening = if (scenarioId == "free_tutor") {
+            _uiState.update { it.copy(isFreeTutor = true, messages = restored) }
+            RoleplayMessage(
+                id = "welcome_tutor",
+                isUser = false,
+                text = "Schreibe einen deutschen Satz!",
+                englishTranslation = "Type or speak a German sentence. I check for common mistakes: sein and haben, " +
+                    "articles, cases, capital letters and word order. I can miss others.",
+            )
         } else {
             val scenario = aiTutorEngine.roleplayScenarios().firstOrNull { it.id == scenarioId }
                 ?: aiTutorEngine.roleplayScenarios().first()
-            _uiState.update {
-                it.copy(
-                    scenario = scenario,
-                    messages = listOf(
-                        RoleplayMessage(
-                            id = "opening_${scenario.id}",
-                            isUser = false,
-                            text = scenario.openingGerman,
-                            englishTranslation = scenario.openingEnglish,
-                        ),
-                    ),
-                )
-            }
+            _uiState.update { it.copy(scenario = scenario, messages = restored) }
+            RoleplayMessage(
+                id = "opening_${scenario.id}",
+                isUser = false,
+                text = scenario.openingGerman,
+                englishTranslation = scenario.openingEnglish,
+            )
+        }
+        when {
+            restored.isEmpty() -> add(opening)
+            // The process was killed before the reply came.
+            restored.last().isUser -> addNoAnswer()
         }
     }
+
+    private fun restoredMessages(): List<RoleplayMessage> =
+        savedStateHandle.get<ArrayList<String>>(KEY_MESSAGES).orEmpty()
+            .mapNotNull { runCatching { Json.decodeFromString<RoleplayMessage>(it) }.getOrNull() }
+
+    /** Android closes the app when it has to save more than about 500 KB, so a very long chat keeps its newest messages. */
+    private fun add(message: RoleplayMessage) {
+        _uiState.update { it.copy(messages = it.messages + message) }
+        val saved = savedStateHandle.get<ArrayList<String>>(KEY_MESSAGES).orEmpty() + Json.encodeToString(message)
+        var room = MAX_SAVED_CHARS
+        savedStateHandle[KEY_MESSAGES] = ArrayList(
+            saved.takeLastWhile {
+                room -= it.length
+                room >= 0
+            },
+        )
+        savedStateHandle[KEY_SEQ] = messageSeq.get()
+    }
+
+    private fun addNoAnswer() = add(
+        RoleplayMessage(
+            id = "${RoleplayUiState.NO_ANSWER_ID}${messageSeq.incrementAndGet()}",
+            isUser = false,
+            text = "Entschuldigung, bitte versuche es noch einmal.",
+            englishTranslation = "Sorry, please try again.",
+        ),
+    )
 
     fun consumeTranscript(): String {
         val current = _transcriptInput.value
@@ -222,7 +269,8 @@ class RoleplayViewModel @Inject constructor(
             isUser = true,
             text = text,
         )
-        _uiState.update { it.copy(messages = it.messages + userMsg, isThinking = true, summary = null) }
+        _uiState.update { it.copy(isThinking = true, summary = null) }
+        add(userMsg)
 
         viewModelScope.launch {
             try {
@@ -242,22 +290,12 @@ class RoleplayViewModel @Inject constructor(
                     aiTutorEngine.replyToRoleplay(scenario, text, state.messages)
                         .copy(id = "ai_${messageSeq.incrementAndGet()}")
                 }
-                _uiState.update {
-                    it.copy(messages = it.messages + reply)
-                }
+                add(reply)
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                _uiState.update {
-                    it.copy(
-                        messages = it.messages + RoleplayMessage(
-                            id = "err_${messageSeq.incrementAndGet()}",
-                            isUser = false,
-                            text = "Entschuldigung, bitte versuche es noch einmal.",
-                            englishTranslation = e.message ?: "Offline tutor encountered an error.",
-                        ),
-                    )
-                }
+                Log.e("DeutschPath", "The roleplay reply failed", e)
+                addNoAnswer()
             } finally {
                 _uiState.update { it.copy(isThinking = false) }
             }
@@ -268,19 +306,28 @@ class RoleplayViewModel @Inject constructor(
     private suspend fun rewardFinishedPractice() {
         val messages = _uiState.value.messages
         val learnerTurns = messages.count { it.isUser }
-        if (practiceRewarded || learnerTurns < TURNS_TO_FINISH) return
-        practiceRewarded = true
+        if (practiceRewarded || isRewarding || learnerTurns < TURNS_TO_FINISH) return
+        isRewarding = true
         try {
-            progressRepository.recordPractice(xpEarned = PRACTICE_XP, epochDay = LocalDate.now().toEpochDay())
+            // Leaving the screen must not throw away a practice that the learner has already finished.
+            withContext(NonCancellable) {
+                progressRepository.recordPractice(xpEarned = PRACTICE_XP, epochDay = LocalDate.now().toEpochDay())
+                practiceRewarded = true
+            }
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
             Log.w("DeutschPath", "Roleplay practice was not saved, the next reply retries", e)
-            practiceRewarded = false
+            _uiState.update {
+                it.copy(saveError = "Your XP was not saved. Check that the phone has free storage, then send another message.")
+            }
             return
+        } finally {
+            isRewarding = false
         }
         _uiState.update {
             it.copy(
+                saveError = null,
                 summary = RoleplaySummary(
                     learnerTurns = learnerTurns,
                     grammarTips = messages.count { msg -> msg.correction?.issues?.isNotEmpty() == true },
@@ -292,11 +339,11 @@ class RoleplayViewModel @Inject constructor(
 
     fun speak(text: String) {
         dropOpenMic()
-        ttsEngine.speak(text, TtsSpeed.NORMAL)
+        voice.speak(text, TtsSpeed.NORMAL)
     }
 
     fun startMic() {
-        ttsEngine.stop()
+        voice.stop()
         awaitingSttResult = true
         sttEngine.startListening()
     }
@@ -314,13 +361,19 @@ class RoleplayViewModel @Inject constructor(
 
     fun stopAudio() {
         awaitingSttResult = false
-        ttsEngine.stop()
+        voice.stop()
         sttEngine.reset()
     }
 
     private companion object {
         const val TURNS_TO_FINISH = 5
         const val PRACTICE_XP = 15
+        const val KEY_MESSAGES = "roleplay_messages"
+        const val KEY_SEQ = "roleplay_message_seq"
+        const val KEY_REWARDED = "roleplay_rewarded"
+
+        /** Two bytes each in the saved state. */
+        const val MAX_SAVED_CHARS = 150_000
     }
 }
 
@@ -427,6 +480,19 @@ fun RoleplaySessionRoute(
                 micLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
         }
+    }
+
+    val sessionErrors: @Composable () -> Unit = {
+        SessionErrors(
+            messages = listOfNotNull(
+                state.replyError,
+                state.saveError,
+                state.audioError,
+                (sttState as? SttState.Error)?.message,
+                micDeniedMessage,
+            ),
+            onOpenSettings = context::openAppPermissionSettings.takeIf { micDeniedMessage != null },
+        )
     }
 
     Scaffold(
@@ -584,19 +650,6 @@ fun RoleplaySessionRoute(
 
                     LiveWaveformMeter(rmsLevel = rms, isRecording = isListening)
 
-                    if (currentStt is SttState.Error) {
-                        Text(
-                            currentStt.message,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                    micDeniedMessage?.let { msg ->
-                        Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
-                        TextButton(onClick = context::openAppPermissionSettings) { Text("Open settings") }
-                    }
-
                     FilledTonalIconButton(
                         onClick = triggerMic,
                         enabled = !state.isThinking,
@@ -636,6 +689,7 @@ fun RoleplaySessionRoute(
                 }
 
                 Spacer(Modifier.height(10.dp))
+                sessionErrors()
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -759,29 +813,7 @@ fun RoleplaySessionRoute(
                 }
             }
 
-            val chatSttError = sttState as? SttState.Error
-            chatSttError?.let { err ->
-                Text(
-                    text = err.message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-                )
-            }
-            micDeniedMessage?.let { msg ->
-                Text(
-                    text = msg,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-                )
-                TextButton(
-                    onClick = context::openAppPermissionSettings,
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                ) {
-                    Text("Open settings")
-                }
-            }
+            sessionErrors()
 
             GermanUmlautToolbar(
                 onInsertChar = { input = input.insertAtCursor(it) },
@@ -822,6 +854,29 @@ fun RoleplaySessionRoute(
                 }
             }
         }
+    }
+}
+
+/** Always on the page, because a screen reader announces only changes in a region that it already knows. */
+@Composable
+private fun SessionErrors(messages: List<String>, onOpenSettings: (() -> Unit)?) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 1.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+    ) {
+        messages.forEach { message ->
+            Text(
+                message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+            )
+        }
+    }
+    onOpenSettings?.let {
+        TextButton(onClick = it, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Open settings") }
     }
 }
 

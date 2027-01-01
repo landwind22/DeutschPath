@@ -150,12 +150,13 @@ fun TactileButton(
     }
 }
 
-enum class AnswerOptionState { IDLE, SELECTED, CORRECT, INCORRECT, DIMMED }
+/** [CORRECT_PICK] is the right answer when the learner chose it, [CORRECT] when they did not. */
+enum class AnswerOptionState { IDLE, SELECTED, CORRECT, CORRECT_PICK, INCORRECT, DIMMED }
 
 /** Which look an option takes, before and after the answer is checked. */
 fun answerOptionState(index: Int, selectedIndex: Int, correctIndex: Int, revealed: Boolean): AnswerOptionState = when {
     !revealed -> if (index == selectedIndex) AnswerOptionState.SELECTED else AnswerOptionState.IDLE
-    index == correctIndex -> AnswerOptionState.CORRECT
+    index == correctIndex -> if (index == selectedIndex) AnswerOptionState.CORRECT_PICK else AnswerOptionState.CORRECT
     index == selectedIndex -> AnswerOptionState.INCORRECT
     else -> AnswerOptionState.DIMMED
 }
@@ -168,7 +169,8 @@ private fun AnswerOptionState.colors(): Triple<Color, Color, Color> {
     return when (this) {
         AnswerOptionState.IDLE -> Triple(scheme.surfaceContainerLowest, scheme.onSurface, scheme.outlineVariant)
         AnswerOptionState.SELECTED -> Triple(scheme.primaryContainer, scheme.onPrimaryContainer, scheme.primary)
-        AnswerOptionState.CORRECT -> Triple(semantic.successContainer, semantic.onSuccessContainer, semantic.success)
+        AnswerOptionState.CORRECT, AnswerOptionState.CORRECT_PICK ->
+            Triple(semantic.successContainer, semantic.onSuccessContainer, semantic.success)
         AnswerOptionState.INCORRECT -> Triple(scheme.errorContainer, scheme.onErrorContainer, scheme.error)
         AnswerOptionState.DIMMED -> Triple(scheme.surfaceContainerLow, scheme.onSurfaceVariant, scheme.outlineVariant)
     }
@@ -183,6 +185,7 @@ fun TactileTile(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     stateLabel: String? = null,
+    role: Role = Role.Button,
 ) {
     val (face, foreground, outline) = state.colors()
     val interactionSource = remember { MutableInteractionSource() }
@@ -199,7 +202,7 @@ fun TactileTile(
                 interactionSource = interactionSource,
                 indication = null,
                 enabled = enabled,
-                role = Role.Button,
+                role = role,
                 onClick = onClick,
             )
             .semantics { stateLabel?.let { stateDescription = it } },
@@ -226,8 +229,10 @@ fun AnswerOptionCard(
     val semantic = LocalDeutschPathColors.current
     val (face, foreground, outline) = state.colors()
     val answerable = state == AnswerOptionState.IDLE || state == AnswerOptionState.SELECTED
+    val picked = state == AnswerOptionState.SELECTED || state == AnswerOptionState.CORRECT_PICK || state == AnswerOptionState.INCORRECT
     val verdict = when (state) {
         AnswerOptionState.CORRECT -> "Correct answer"
+        AnswerOptionState.CORRECT_PICK -> "Your answer, correct"
         AnswerOptionState.INCORRECT -> "Your answer, incorrect"
         else -> null
     }
@@ -243,7 +248,7 @@ fun AnswerOptionCard(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 60.dp)
             .selectable(
-                selected = state == AnswerOptionState.SELECTED || state == AnswerOptionState.INCORRECT,
+                selected = picked,
                 interactionSource = interactionSource,
                 indication = null,
                 enabled = answerable,
@@ -266,12 +271,14 @@ fun AnswerOptionCard(
                 color = foreground,
                 modifier = Modifier.weight(1f),
             )
-            when (state) {
-                AnswerOptionState.CORRECT ->
-                    Icon(Icons.Rounded.CheckCircle, null, tint = semantic.success, modifier = Modifier.size(24.dp))
-                AnswerOptionState.INCORRECT ->
-                    Icon(Icons.Rounded.Cancel, null, tint = scheme.error, modifier = Modifier.size(24.dp))
-                else -> Unit
+            // The mark has its place before the check too. Otherwise a long answer wraps when it appears and moves the rest.
+            Box(Modifier.size(24.dp)) {
+                when (state) {
+                    AnswerOptionState.CORRECT, AnswerOptionState.CORRECT_PICK ->
+                        Icon(Icons.Rounded.CheckCircle, null, tint = semantic.success)
+                    AnswerOptionState.INCORRECT -> Icon(Icons.Rounded.Cancel, null, tint = scheme.error)
+                    else -> Unit
+                }
             }
         }
     }

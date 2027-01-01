@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -26,6 +27,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -52,7 +54,7 @@ import com.deutschpath.core.ui.components.TactileTile
 import com.deutschpath.core.ui.components.answerOptionState
 import kotlin.random.Random
 
-private const val GAP = "___"
+internal const val GAP = "___"
 
 /** The learner's unsubmitted answer for one step. It survives rotation and process death. */
 @Stable
@@ -126,11 +128,13 @@ internal fun ExerciseView(
     revealed: Boolean,
     isSpeaking: Boolean,
     sttState: SttState,
+    isScoring: Boolean,
     pronunciation: PronunciationResult?,
     speakingTriesLeft: Int,
     defaultSpeed: TtsSpeed,
     onSpeak: (String, TtsSpeed) -> Unit,
     onSubmit: (LessonAnswer) -> Unit,
+    onPairChecked: (Boolean) -> Unit,
 ) {
     when (exercise) {
         is Exercise.MultipleChoice -> {
@@ -159,11 +163,12 @@ internal fun ExerciseView(
         }
         is Exercise.FillInTheBlank -> FillInBlankView(exercise, step, draft, revealed, onSubmit)
         is Exercise.SentenceBuild -> SentenceBuildView(exercise, step, draft, revealed)
-        is Exercise.WordMatch -> WordMatchView(exercise, step, draft, revealed, onSubmit)
+        is Exercise.WordMatch -> WordMatchView(exercise, step, draft, revealed, onSubmit, onPairChecked)
         is Exercise.SpeakingDrill -> SpeakingView(
             exercise = exercise,
             isSpeaking = isSpeaking,
             sttState = sttState,
+            isScoring = isScoring,
             pronunciation = pronunciation,
             triesLeft = speakingTriesLeft,
             revealed = revealed,
@@ -196,7 +201,7 @@ private fun OptionList(
     revealed: Boolean,
 ) {
     val order = remember(exercise.id, step) { options.indices.shuffled(exercise.orderSeed(step)) }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         order.forEach { index ->
             AnswerOptionCard(
                 text = options[index],
@@ -240,6 +245,7 @@ private fun FillInBlankView(
     if (exercise.hintsAreChoices) {
         val choices = remember(exercise.id, step) { exercise.wordHints.shuffled(exercise.orderSeed(step)) }
         FlowRow(
+            modifier = Modifier.selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -248,6 +254,7 @@ private fun FillInBlankView(
                     text = choice,
                     selected = draft.text.text == choice,
                     enabled = !revealed,
+                    role = Role.RadioButton,
                     onClick = { draft.text = TextFieldValue(choice, TextRange(choice.length)) },
                 )
             }
@@ -279,7 +286,7 @@ private fun FillInBlankView(
 }
 
 @Composable
-private fun WordChip(text: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun WordChip(text: String, selected: Boolean, enabled: Boolean, role: Role = Role.Button, onClick: () -> Unit) {
     TactileTile(
         text = text,
         state = when {
@@ -288,6 +295,7 @@ private fun WordChip(text: String, selected: Boolean, enabled: Boolean, onClick:
             else -> AnswerOptionState.DIMMED
         },
         enabled = enabled,
+        role = role,
         onClick = onClick,
     )
 }
@@ -360,6 +368,7 @@ private fun WordMatchView(
     draft: ExerciseDraft,
     revealed: Boolean,
     onSubmit: (LessonAnswer) -> Unit,
+    onPairChecked: (Boolean) -> Unit,
 ) {
     val pairs = exercise.pairs
     val germanOrder = remember(exercise.id, step) { pairs.indices.shuffled(exercise.orderSeed(step, "_de")) }
@@ -376,10 +385,12 @@ private fun WordMatchView(
         pickedEnglish = -1
         if (german == english) {
             draft.matchedPairs += german
-            draft.answerFor(exercise, step)?.let(onSubmit)
+            val answer = draft.answerFor(exercise, step)
+            if (answer != null) onSubmit(answer) else onPairChecked(true)
         } else {
             wrongPair = german to english
             draft.mistakes++
+            onPairChecked(false)
         }
     }
 
@@ -459,6 +470,7 @@ private fun SpeakingView(
     exercise: Exercise.SpeakingDrill,
     isSpeaking: Boolean,
     sttState: SttState,
+    isScoring: Boolean,
     pronunciation: PronunciationResult?,
     triesLeft: Int,
     revealed: Boolean,
@@ -492,10 +504,11 @@ private fun SpeakingView(
     if (listening != null || pronunciation == null) {
         LiveWaveformMeter(
             rmsLevel = ((listening?.rmsDb ?: 0f) / 10f).coerceIn(0f, 1f),
-            isRecording = listening != null,
+            isRecording = listening != null && !isScoring,
         )
     }
     val status = when {
+        isScoring -> "Checking what you said…"
         listening != null && listening.partialText.isNotBlank() -> "Hearing: \"${listening.partialText}\""
         listening != null -> "Listening… say the phrase aloud."
         pronunciation != null && !revealed ->

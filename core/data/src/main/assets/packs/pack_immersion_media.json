@@ -1,6 +1,6 @@
 {
   "packId": "pack_immersion_media",
-  "version": 1,
+  "version": 2,
   "title": "Immersion Media Pack (Stories, Radio & Video)",
   "description": "Bonus standalone cultural stories, DeutschRadio episodes, and short city video lessons.",
   "cefrLevel": "A1_A2_BRIDGE",
@@ -110,7 +110,7 @@
         {
           "speaker": "Ben",
           "german": "Oben machen wir Pause und essen Käsebrot.",
-          "english": "At the top we take a break and eat cheese bread."
+          "english": "At the top we take a break and eat cheese sandwiches."
         }
       ],
       "questions": [
@@ -118,7 +118,7 @@
           "question": "What will they eat at the top?",
           "options": [
             "Cake",
-            "Cheese bread",
+            "Cheese sandwiches",
             "Soup"
           ],
           "correctIndex": 1,
@@ -243,8 +243,8 @@
         {
           "speaker": "Kellner",
           "isHost": false,
-          "german": "Eine Melange oder ein Verlängerter, bitte?",
-          "english": "A Melange or a Verlängerter, please?",
+          "german": "Eine Melange oder einen Verlängerten?",
+          "english": "A Melange or a Verlängerter?",
           "focusNote": null
         },
         {
@@ -290,7 +290,7 @@
         {
           "speaker": "Hanna",
           "isHost": false,
-          "german": "Fünf Minuten vor dem Termin da zu sein gilt als ideal!",
+          "german": "Fünf Minuten vor dem Termin da zu sein, gilt als ideal!",
           "english": "Arriving five minutes before the appointment is considered ideal!",
           "focusNote": null
         },

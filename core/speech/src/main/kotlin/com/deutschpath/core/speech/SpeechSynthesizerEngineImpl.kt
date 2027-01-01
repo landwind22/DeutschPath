@@ -7,6 +7,8 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
+import android.util.Log
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
 import com.deutschpath.core.model.TtsEvent
 import com.deutschpath.core.model.TtsSpeed
@@ -32,6 +34,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -43,6 +46,28 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+/** The message of a line that ended because another app took the audio. The call screen pauses Hands-Free on it. */
+const val AUDIO_TAKEN_MESSAGE = "Another app is using the sound right now. Try again in a moment."
+
+internal fun bestGermanVoice(voices: Collection<Voice>): Voice? = voices
+    .filter {
+        it.locale.language == Locale.GERMAN.language &&
+            !it.isNetworkConnectionRequired &&
+            TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in it.features.orEmpty()
+    }
+    .maxByOrNull { it.quality }
+
+private const val VOICE_MISSING_MESSAGE =
+    "This phone has no German voice yet. Add German in the text-to-speech settings of Android."
+
+internal fun systemTtsErrorMessage(errorCode: Int): String = when (errorCode) {
+    TextToSpeech.ERROR_NOT_INSTALLED_YET,
+    TextToSpeech.ERROR_NETWORK,
+    TextToSpeech.ERROR_NETWORK_TIMEOUT,
+    -> VOICE_MISSING_MESSAGE
+    else -> "The voice could not play this. Tap again to retry."
+}
 
 internal interface MlKitTtsBackend {
     suspend fun probeGermanVoiceAvailability(): Boolean
@@ -107,26 +132,26 @@ class SpeechSynthesizerEngineImpl internal constructor(
         val cleaned = text.trim()
         if (cleaned.isEmpty()) return 0L
 
-        val mySession = sessionSeq.incrementAndGet()
+        val mySession: Long
         val prevJob = synchronized(jobLock) {
+            mySession = sessionSeq.incrementAndGet()
             speakJob.also { speakJob = null }
         }
         val ended = AtomicBoolean(false)
-        val emitState: (TtsState) -> Unit = { newState ->
+        fun isOver() = ended.get() || sessionSeq.get() != mySession
+        // The first end counts: a voice can still call back after its line was cut off.
+        val emitState: (TtsState) -> Unit = emit@{ newState ->
             synchronized(jobLock) {
-                if (sessionSeq.get() == mySession) {
-                    _state.value = newState
-                    when (newState) {
-                        TtsState.Idle -> _events.tryEmit(TtsEvent.Completed(mySession))
-                        is TtsState.Error -> _events.tryEmit(TtsEvent.Failed(mySession, newState.message))
-                        is TtsState.Speaking -> Unit
-                    }
+                if (isOver()) return@emit
+                ended.set(newState !is TtsState.Speaking)
+                _state.value = newState
+                when (newState) {
+                    TtsState.Idle -> _events.tryEmit(TtsEvent.Completed(mySession))
+                    is TtsState.Error -> _events.tryEmit(TtsEvent.Failed(mySession, newState.message))
+                    is TtsState.Speaking -> Unit
                 }
             }
-            if (newState !is TtsState.Speaking) {
-                ended.set(true)
-                releaseFocusAfterPause(mySession)
-            }
+            if (newState !is TtsState.Speaking) releaseFocusAfterPause(mySession)
         }
         val job = scope.launch {
             prevJob?.cancelAndJoin()
@@ -139,8 +164,9 @@ class SpeechSynthesizerEngineImpl internal constructor(
             if (sessionSeq.get() != mySession) return@launch
             val hasFocus = audioFocus.acquire(
                 onLost = {
-                    // The focus outlives the line by a moment. Losing it then is no fault the learner should see.
-                    if (!ended.get()) emitState(TtsState.Error("Playback stopped because another app started using audio."))
+                    // The focus outlives the line by a moment. Losing it then changes nothing, because the line has ended.
+                    emitState(TtsState.Error(AUDIO_TAKEN_MESSAGE))
+                    cancel()
                     mlKitTts.stop()
                     systemTts.stop()
                 },
@@ -151,7 +177,7 @@ class SpeechSynthesizerEngineImpl internal constructor(
                 return@launch
             }
             if (!hasFocus) {
-                emitState(TtsState.Error("Another app is using audio right now. Try again in a moment."))
+                emitState(TtsState.Error(AUDIO_TAKEN_MESSAGE))
                 return@launch
             }
             if (speed == TtsSpeed.NORMAL && mlKitTts.trySpeak(cleaned, emitState)) {
@@ -160,9 +186,14 @@ class SpeechSynthesizerEngineImpl internal constructor(
                 }
                 return@launch
             }
-            if (sessionSeq.get() != mySession) return@launch
-            _activeEngineName.value = "Android Offline TTS (de-DE)"
-            systemTts.speak(cleaned, speed, emitState)
+            // Under the lock the next line cannot start before the late stop of this one.
+            playbackMutex.withLock {
+                if (isOver()) return@launch
+                _activeEngineName.value = "Android Offline TTS (de-DE)"
+                systemTts.speak(cleaned, speed, emitState)
+                // When the line ended between the check and this call, its stop came too early.
+                if (isOver()) systemTts.stop()
+            }
         }
         synchronized(jobLock) {
             if (sessionSeq.get() == mySession) {
@@ -190,7 +221,8 @@ class SpeechSynthesizerEngineImpl internal constructor(
     private fun releaseFocusAfterPause(session: Long) {
         scope.launch {
             delay(FOCUS_LINGER_MS)
-            if (sessionSeq.get() == session) audioFocus.release()
+            // Under the lock no new line can start and take the focus between the check and the release.
+            synchronized(jobLock) { if (sessionSeq.get() == session) audioFocus.release() }
         }
     }
 
@@ -398,9 +430,8 @@ private class AndroidSystemTtsAdapter(
     override fun onInit(status: Int) {
         val engine = synchronized(stateLock) { tts }
         val error = when {
-            status != TextToSpeech.SUCCESS || engine == null -> "No German text-to-speech engine is available on this device."
-            engine.setLanguage(Locale.GERMANY) < TextToSpeech.LANG_AVAILABLE ->
-                "German voice missing. Install the offline German (de-DE) voice in Android text-to-speech settings."
+            status != TextToSpeech.SUCCESS || engine == null -> "This phone has no app that can speak. Install one, for example Speech Services by Google."
+            engine.setLanguage(Locale.GERMANY) < TextToSpeech.LANG_AVAILABLE -> VOICE_MISSING_MESSAGE
             else -> null
         }
         if (error != null) {
@@ -413,10 +444,7 @@ private class AndroidSystemTtsAdapter(
             return
         }
         checkNotNull(engine)
-        engine.voices
-            ?.filter { it.locale.language == Locale.GERMAN.language && !it.isNetworkConnectionRequired }
-            ?.maxByOrNull { it.quality }
-            ?.let { engine.voice = it }
+        bestGermanVoice(engine.voices.orEmpty())?.let { engine.voice = it }
         engine.setAudioAttributes(AndroidSpeechAudioFocus.SPEECH_ATTRIBUTES)
         engine.setOnUtteranceProgressListener(progressListener)
         val waiting = synchronized(stateLock) {
@@ -455,9 +483,10 @@ private class AndroidSystemTtsAdapter(
         }
 
         override fun onError(utteranceId: String?, errorCode: Int) {
+            Log.w("SystemTts", "Speaking failed with code $errorCode")
             activeRequest(utteranceId, clear = true)
                 ?.onState
-                ?.invoke(TtsState.Error("Audio playback failed (code $errorCode)."))
+                ?.invoke(TtsState.Error(systemTtsErrorMessage(errorCode)))
         }
     }
 
@@ -514,7 +543,7 @@ private class AndroidSystemTtsAdapter(
             }
             activeRequest(utteranceId, clear = true)
                 ?.onState
-                ?.invoke(TtsState.Error("Audio playback failed. Tap again to retry."))
+                ?.invoke(TtsState.Error(systemTtsErrorMessage(TextToSpeech.ERROR)))
         }
     }
 

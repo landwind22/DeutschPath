@@ -22,6 +22,7 @@ import com.deutschpath.core.domain.usecase.EvaluateSpeechAttemptUseCase
 import com.deutschpath.core.model.AchievementId
 import com.deutschpath.core.model.AnswerExplanation
 import com.deutschpath.core.model.Exercise
+import com.deutschpath.core.model.GermanText
 import com.deutschpath.core.model.Lesson
 import com.deutschpath.core.model.PronunciationResult
 import com.deutschpath.core.model.SpokenWordTimestamp
@@ -35,6 +36,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -75,9 +77,12 @@ data class LessonSummary(
     val newlyUnlocked: List<AchievementId>,
 )
 
-/** What the learner had when the lesson was opened, so its end can show what the whole lesson earned. */
+/**
+ * What the learner had when the lesson was opened, so its end can show what the whole lesson earned.
+ * State from an older version has no [completedCount].
+ */
 @Serializable
-private data class LessonStart(val streakDays: Int, val unlocked: Set<AchievementId>)
+private data class LessonStart(val streakDays: Int, val unlocked: Set<AchievementId>, val completedCount: Int? = null)
 
 enum class LessonProblem { LOAD_FAILED, SAVE_FAILED }
 
@@ -100,6 +105,7 @@ data class LessonPlayerUiState(
     val isSpeaking: Boolean = false,
     val audioError: String? = null,
     val sttState: SttState = SttState.Idle,
+    val isScoring: Boolean = false,
 ) {
     val currentExercise: Exercise?
         get() = session.currentIndex?.let { lesson?.exercises?.getOrNull(it) }
@@ -136,6 +142,7 @@ class LessonPlayerViewModel @Inject constructor(
     private var savingCompletion = false
     private var loadJob: Job? = null
     private var explainJob: Job? = null
+    private var scoringTimeout: Job? = null
     private var resumedAtNanos: Long? = null
     private var activeNanos = savedStateHandle.get<Long>(KEY_ACTIVE_NANOS) ?: 0L
 
@@ -162,8 +169,12 @@ class LessonPlayerViewModel @Inject constructor(
                         awaitingSttResult = false
                         scoreSpeakingAttempt(stt.transcript, stt.wordTimestamps)
                     }
-                    is SttState.Error -> awaitingSttResult = false
-                    else -> Unit
+                    is SttState.Error -> {
+                        awaitingSttResult = false
+                        endScoring()
+                    }
+                    SttState.Idle -> endScoring()
+                    is SttState.Listening -> Unit
                 }
             }
         }
@@ -227,7 +238,8 @@ class LessonPlayerViewModel @Inject constructor(
     private suspend fun rememberStart(streakDays: Int) {
         if (KEY_START in savedStateHandle) return
         val unlocked = progressRepository.observeAchievements().first().filter { it.isUnlocked }.map { it.id }.toSet()
-        savedStateHandle[KEY_START] = Json.encodeToString(LessonStart(streakDays, unlocked))
+        val completedCount = progressRepository.lessonCompletedCount(lessonId)
+        savedStateHandle[KEY_START] = Json.encodeToString(LessonStart(streakDays, unlocked, completedCount))
     }
 
     private fun restoreSummary(): LessonSummary? =
@@ -259,6 +271,7 @@ class LessonPlayerViewModel @Inject constructor(
     fun speak(text: String, speed: TtsSpeed = _uiState.value.defaultTtsSpeed) {
         if (_uiState.value.sttState is SttState.Listening) {
             awaitingSttResult = false
+            endScoring()
             sttEngine.reset()
         }
         _uiState.update { it.copy(audioError = null) }
@@ -278,19 +291,35 @@ class LessonPlayerViewModel @Inject constructor(
     private fun showHeartsFailure() = _uiState.update { it.copy(heartsSaveFailed = true) }
 
     fun startListening() {
-        if (_uiState.value.feedback != null || scoringSpeech) return
+        val state = _uiState.value
+        if (state.feedback != null || state.isScoring || scoringSpeech) return
         ttsEngine.stop()
+        _uiState.update { it.copy(audioError = null) }
         awaitingSttResult = true
         sttEngine.startListening()
     }
 
     /** The learner has finished talking: score what was heard. */
     fun finishListening() {
+        if (!awaitingSttResult || _uiState.value.isScoring) return
+        _uiState.update { it.copy(isScoring = true) }
         sttEngine.finishListening()
+        // A recognizer ends its take within seconds. This is for one that never answers.
+        scoringTimeout = viewModelScope.launch {
+            delay(SCORING_TIMEOUT_MILLIS)
+            _uiState.update { it.copy(audioError = "Could not score that take. Try again.") }
+            stopAudio()
+        }
+    }
+
+    private fun endScoring() {
+        scoringTimeout?.cancel()
+        _uiState.update { it.copy(isScoring = false) }
     }
 
     fun stopAudio() {
         awaitingSttResult = false
+        endScoring()
         ttsEngine.stop()
         sttEngine.reset()
     }
@@ -308,21 +337,7 @@ class LessonPlayerViewModel @Inject constructor(
             gradeOption(exercise.options, exercise.correctIndex, answer.index, exercise.grammarHint)
         exercise is Exercise.ListeningComprehension && answer is LessonAnswer.Option ->
             gradeOption(exercise.options, exercise.correctIndex, answer.index, exercise.grammarHint)
-        exercise is Exercise.FillInTheBlank && answer is LessonAnswer.Text -> {
-            val submitted = answer.value.trim()
-            when (evaluateAnswerUseCase.gradeText(exercise, submitted)) {
-                AnswerGrade.CORRECT -> correct(note = exercise.grammarHint, submitted = submitted)
-                AnswerGrade.TYPO -> LessonFeedback(
-                    outcome = StepOutcome.CORRECT,
-                    title = "Almost perfect!",
-                    solutionLabel = "Watch the spelling:",
-                    solution = evaluateAnswerUseCase.intendedAnswer(exercise, submitted) ?: exercise.blankAnswer,
-                    note = exercise.grammarHint,
-                    submittedAnswer = submitted,
-                )
-                AnswerGrade.WRONG -> incorrect(exercise.blankAnswer, exercise.grammarHint, submitted)
-            }
-        }
+        exercise is Exercise.FillInTheBlank && answer is LessonAnswer.Text -> gradeBlank(exercise, answer.value.trim())
         exercise is Exercise.SentenceBuild && answer is LessonAnswer.Tokens -> {
             val submitted = answer.tokens.joinToString(" ")
             if (evaluateAnswerUseCase.evaluateSentenceBuild(exercise, answer.tokens)) {
@@ -342,6 +357,34 @@ class LessonPlayerViewModel @Inject constructor(
                 )
             }
         else -> null
+    }
+
+    private fun gradeBlank(exercise: Exercise.FillInTheBlank, submitted: String): LessonFeedback {
+        val answers = listOf(exercise.blankAnswer) + exercise.acceptedAnswers
+        return when (evaluateAnswerUseCase.gradeText(exercise, submitted)) {
+            AnswerGrade.CORRECT -> {
+                val noun = answers.firstOrNull {
+                    GermanText.fold(it) == GermanText.fold(submitted) && exercise.isNounWithoutCapital(submitted, it)
+                }
+                val praise = correct(note = exercise.grammarHint, submitted = submitted)
+                if (noun == null) praise else praise.copy(solutionLabel = "Nouns start with a capital letter:", solution = noun)
+            }
+            AnswerGrade.TYPO -> LessonFeedback(
+                outcome = StepOutcome.CORRECT,
+                title = "Almost perfect!",
+                solutionLabel = "Watch the spelling:",
+                solution = evaluateAnswerUseCase.intendedAnswer(exercise, submitted) ?: exercise.blankAnswer,
+                note = exercise.grammarHint,
+                submittedAnswer = submitted,
+            )
+            AnswerGrade.WRONG -> {
+                val intended = answers.firstOrNull { missingUmlauts(submitted, it) > 0 && !exercise.isNounWithoutCapital(submitted, it) }
+                    ?: return incorrect(exercise.blankAnswer, exercise.grammarHint, submitted)
+                val isOne = missingUmlauts(submitted, intended) == 1
+                incorrect(intended, exercise.grammarHint, submitted)
+                    .copy(solutionLabel = if (isOne) "Only the umlaut is missing:" else "Only the umlauts are missing:")
+            }
+        }
     }
 
     private fun gradeOption(options: List<String>, correctIndex: Int, picked: Int, hint: String): LessonFeedback {
@@ -364,6 +407,9 @@ class LessonPlayerViewModel @Inject constructor(
         note = note,
         submittedAnswer = submitted,
     )
+
+    /** Not for the last pair: it ends the exercise, and the verdict has its own sound. */
+    fun onPairChecked(isRight: Boolean) = play(if (isRight) FeedbackSound.CORRECT else FeedbackSound.INCORRECT)
 
     fun skipExercise() {
         val state = _uiState.value
@@ -409,6 +455,7 @@ class LessonPlayerViewModel @Inject constructor(
                 _uiState.update { it.copy(sttState = SttState.Error("Could not score that take. Try again.")) }
             } finally {
                 scoringSpeech = false
+                endScoring()
             }
         }
     }
@@ -501,6 +548,7 @@ class LessonPlayerViewModel @Inject constructor(
                         todayEpochDay = LocalDate.now().toEpochDay(),
                         streakAtStart = start.streakDays,
                         unlockedAtStart = start.unlocked,
+                        completedCountAtStart = start.completedCount,
                     )
                 }
                 val summary = LessonSummary(
@@ -556,6 +604,24 @@ class LessonPlayerViewModel @Inject constructor(
         const val KEY_ACTIVE_NANOS = "lesson_active_nanos"
         const val SPEAKING_PASS_SCORE = 60
         const val ALLOWED_MATCH_MISTAKES = 1
+        const val SCORING_TIMEOUT_MILLIS = 20_000L
         val PRAISE = listOf("Richtig!", "Sehr gut!", "Genau!", "Super!")
     }
+}
+
+private val PoliteForms = setOf("Sie", "Ihnen", "Ihr", "Ihre", "Ihrem", "Ihren", "Ihrer", "Ihres")
+
+/** Every word has a capital at the start of a sentence, and the polite "Sie" always has one. Elsewhere it marks a noun. */
+private fun Exercise.FillInTheBlank.isNounWithoutCapital(typed: String, answer: String): Boolean {
+    val before = sentenceTemplate.substringBefore(GAP).trimEnd().lastOrNull() ?: return false
+    return (before.isLetterOrDigit() || before == ',') &&
+        answer.first().isUpperCase() && typed.first().isLowerCase() && answer !in PoliteForms
+}
+
+/** How many umlauts [typed] lacks when everything else is spelled like [answer], or 0 when something else differs. */
+private fun missingUmlauts(typed: String, answer: String): Int {
+    if (GermanText.withoutAccents(typed) != GermanText.withoutAccents(answer)) return 0
+    fun letters(text: String) = text.lowercase().replace("ß", "ss").filter { it.isLetter() }
+    val different = letters(typed).zip(letters(answer)).filter { (given, right) -> given != right }
+    return if (different.all { (_, right) -> right in "äöü" }) different.size else 0
 }

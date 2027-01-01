@@ -1,6 +1,7 @@
 package com.deutschpath.app.ui.video
 
 import android.util.Log
+import androidx.activity.compose.LocalActivity
 import androidx.annotation.OptIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,7 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
@@ -61,13 +62,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -82,12 +87,21 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.ui.compose.ContentFrame
-import com.deutschpath.app.ui.common.ErrorBar
+import com.deutschpath.app.ui.common.CompleteButton
+import com.deutschpath.app.ui.common.CompletedView
 import com.deutschpath.app.ui.common.ContentNotFound
+import com.deutschpath.app.ui.common.ErrorBar
+import com.deutschpath.app.ui.common.ErrorMessage
+import com.deutschpath.app.ui.common.KEY_EARNED_XP
 import com.deutschpath.app.ui.common.QuizOptions
+import com.deutschpath.app.ui.common.STORAGE_HINT
 import com.deutschpath.core.domain.repository.CurriculumRepository
+import com.deutschpath.core.domain.repository.FeedbackSound
+import com.deutschpath.core.domain.repository.FeedbackSoundPlayer
 import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
+import com.deutschpath.core.domain.repository.UserPreferencesRepository
+import com.deutschpath.core.domain.repository.currentOrDefault
 import com.deutschpath.core.model.TtsSpeed
 import com.deutschpath.core.model.TtsState
 import com.deutschpath.core.model.VideoCheckpoint
@@ -98,6 +112,7 @@ import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -106,6 +121,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class VideoLessonUiState(
     val video: VideoLesson? = null,
@@ -120,6 +136,9 @@ data class VideoLessonUiState(
     val activeCheckpointIndex: Int? = null,
     val playerError: String? = null,
     val audioError: String? = null,
+    val saveError: String? = null,
+    val earnedXp: Int? = null,
+    val hapticsEnabled: Boolean = false,
 )
 
 @HiltViewModel
@@ -127,6 +146,9 @@ class VideoLessonViewModel @Inject constructor(
     private val curriculumRepository: CurriculumRepository,
     private val progressRepository: ProgressRepository,
     private val ttsEngine: SpeechSynthesizerEngine,
+    private val preferencesRepository: UserPreferencesRepository,
+    private val feedbackSoundPlayer: FeedbackSoundPlayer,
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
     private val _video = MutableStateFlow<VideoLesson?>(null)
@@ -138,14 +160,26 @@ class VideoLessonViewModel @Inject constructor(
     private val _isMissing = MutableStateFlow(false)
     val isMissing: StateFlow<Boolean> = _isMissing.asStateFlow()
 
+    private val _saveError = MutableStateFlow<String?>(null)
+    val saveError: StateFlow<String?> = _saveError.asStateFlow()
+
+    val earnedXp: StateFlow<Int?> = savedState.getStateFlow(KEY_EARNED_XP, null)
+
+    private val _hapticsEnabled = MutableStateFlow(false)
+    val hapticsEnabled: StateFlow<Boolean> = _hapticsEnabled.asStateFlow()
+
     val ttsState: StateFlow<TtsState> = ttsEngine.state
 
     private var loadJob: Job? = null
     private var isCompleting = false
+    private var soundsEnabled = false
 
     fun load(videoId: String) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
+            val preferences = preferencesRepository.currentOrDefault()
+            soundsEnabled = preferences.soundEffectsEnabled
+            _hapticsEnabled.value = preferences.hapticsEnabled
             combine(
                 curriculumRepository.observeVideoLesson(videoId),
                 progressRepository.observeCompletedVideoIds(),
@@ -175,30 +209,34 @@ class VideoLessonViewModel @Inject constructor(
         ttsEngine.stop()
     }
 
-    fun completeVideo(onDone: () -> Unit) {
+    fun playAnswerSound(isCorrect: Boolean) {
+        if (soundsEnabled) feedbackSoundPlayer.play(if (isCorrect) FeedbackSound.CORRECT else FeedbackSound.INCORRECT)
+    }
+
+    fun completeVideo() {
         val current = _video.value ?: return
         if (isCompleting) return
         isCompleting = true
+        _saveError.value = null
         viewModelScope.launch {
             try {
-                progressRepository.recordVideoCompletion(
-                    videoId = current.id,
-                    xpEarned = current.xpReward,
-                    epochDay = LocalDate.now().toEpochDay(),
-                )
-                onDone()
+                // Leaving the screen must not throw away a video the learner has already finished.
+                savedState[KEY_EARNED_XP] = withContext(NonCancellable) {
+                    progressRepository.recordVideoCompletion(
+                        videoId = current.id,
+                        xpEarned = current.xpReward,
+                        epochDay = LocalDate.now().toEpochDay(),
+                    )
+                }
             } catch (ce: CancellationException) {
-                isCompleting = false
                 throw ce
             } catch (e: Exception) {
+                Log.w("DeutschPath", "Video completion was not saved", e)
                 isCompleting = false
-                _completionError.value = e.message ?: "Could not save video progress."
+                _saveError.value = "Could not save this video. $STORAGE_HINT"
             }
         }
     }
-
-    private val _completionError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-    val completionError: StateFlow<String?> = _completionError
 }
 
 @OptIn(UnstableApi::class)
@@ -212,10 +250,13 @@ fun VideoLessonRoute(
     val video by viewModel.video.collectAsStateWithLifecycle()
     val isCompleted by viewModel.isCompleted.collectAsStateWithLifecycle()
     val isMissing by viewModel.isMissing.collectAsStateWithLifecycle()
-    val completionError by viewModel.completionError.collectAsStateWithLifecycle()
+    val saveError by viewModel.saveError.collectAsStateWithLifecycle()
+    val earnedXp by viewModel.earnedXp.collectAsStateWithLifecycle()
+    val hapticsEnabled by viewModel.hapticsEnabled.collectAsStateWithLifecycle()
     val ttsState by viewModel.ttsState.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
+    val activity = LocalActivity.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var positionMs by rememberSaveable(videoId) { mutableLongStateOf(0L) }
@@ -237,7 +278,8 @@ fun VideoLessonRoute(
 
     // Some phones fail on a clip in their hardware decoder. Android's own software decoder can still play it.
     var softwareDecoding by rememberSaveable { mutableStateOf(false) }
-    var playsAfterSwitch by remember { mutableStateOf(false) }
+    // Saved, because a rotation also needs a new player.
+    var playsAfterSwitch by rememberSaveable { mutableStateOf(false) }
     val exoPlayer = remember(context, softwareDecoding) {
         val renderers = DefaultRenderersFactory(context)
             .setEnableDecoderFallback(true)
@@ -293,9 +335,11 @@ fun VideoLessonRoute(
         }
     }
 
-    DisposableEffect(lifecycleOwner, exoPlayer) {
+    DisposableEffect(lifecycleOwner, activity, exoPlayer) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) {
+                playsAfterSwitch = activity?.isChangingConfigurations == true &&
+                    exoPlayer.playWhenReady && exoPlayer.playbackState != Player.STATE_ENDED
                 exoPlayer.pause()
                 viewModel.stopAudio()
             }
@@ -348,6 +392,13 @@ fun VideoLessonRoute(
         }
     }
 
+    // The clip can be started again while the video is being saved.
+    LaunchedEffect(earnedXp, exoPlayer) {
+        if (earnedXp == null) return@LaunchedEffect
+        exoPlayer.pause()
+        viewModel.stopAudio()
+    }
+
     VideoLessonScreen(
         state = VideoLessonUiState(
             video = video,
@@ -360,8 +411,11 @@ fun VideoLessonRoute(
             narrationEnabled = narrationEnabled,
             showTranslations = showTranslations,
             activeCheckpointIndex = activeCheckpointIndex,
-            playerError = playerError ?: completionError,
+            playerError = playerError,
             audioError = (ttsState as? TtsState.Error)?.message,
+            saveError = saveError,
+            earnedXp = earnedXp,
+            hapticsEnabled = hapticsEnabled,
         ),
         videoSurface = {
             ContentFrame(
@@ -423,7 +477,12 @@ fun VideoLessonRoute(
             viewModel.stopAudio()
             exoPlayer.play()
         },
-        onComplete = { viewModel.completeVideo(onBack) },
+        onComplete = {
+            exoPlayer.pause()
+            viewModel.stopAudio()
+            viewModel.completeVideo()
+        },
+        onAnswer = viewModel::playAnswerSound,
     )
 }
 
@@ -443,6 +502,7 @@ fun VideoLessonScreen(
     onResumeAfterCheckpoint: () -> Unit,
     onComplete: () -> Unit,
     modifier: Modifier = Modifier,
+    onAnswer: (isCorrect: Boolean) -> Unit = {},
 ) {
     val video = state.video
     val activeCueIndex = video?.let { activeCueIndexFor(it, state.positionMs) } ?: -1
@@ -451,10 +511,7 @@ fun VideoLessonScreen(
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(state.activeCheckpointIndex) {
-        if (state.activeCheckpointIndex != null) {
-            val itemsAboveCheckpoint = if (state.playerError == null) 2 else 3
-            listState.animateScrollToItem(itemsAboveCheckpoint)
-        }
+        if (state.activeCheckpointIndex != null) listState.animateScrollToItem(ITEMS_ABOVE_CHECKPOINT)
     }
 
     Scaffold(
@@ -506,7 +563,7 @@ fun VideoLessonScreen(
                 },
             )
         },
-        bottomBar = { state.audioError?.let { ErrorBar(it) } },
+        bottomBar = { ErrorBar(state.audioError) },
         modifier = modifier,
     ) { padding ->
         if (state.isMissing) {
@@ -524,6 +581,10 @@ fun VideoLessonScreen(
             }
             return@Scaffold
         }
+        state.earnedXp?.let {
+            CompletedView(it, onDone = onBack, modifier = Modifier.padding(padding))
+            return@Scaffold
+        }
 
         val checkpointIdx = state.activeCheckpointIndex
         val activeCheckpoint: VideoCheckpoint? = checkpointIdx?.let { video.checkpoints.getOrNull(it) }
@@ -538,28 +599,20 @@ fun VideoLessonScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .clip(MaterialTheme.shapes.large)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                ) {
-                    videoSurface()
-                }
-            }
-
-            state.playerError?.let { err ->
-                item {
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.errorContainer,
-                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.fillMaxWidth(),
+                // On a phone held sideways the full width would push half the picture and the controls off the screen.
+                val maxPictureHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() * 0.4f }
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .heightIn(max = maxPictureHeight)
+                            .aspectRatio(16f / 9f)
+                            .clip(MaterialTheme.shapes.large)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
                     ) {
-                        Text(err, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(12.dp))
+                        videoSurface()
                     }
                 }
+                ErrorMessage(state.playerError)
             }
 
             item {
@@ -633,10 +686,12 @@ fun VideoLessonScreen(
                                 correctIndex = activeCheckpoint.correctIndex,
                                 explanation = activeCheckpoint.explanation,
                                 pickedIndex = pickedCheckpointOption,
+                                hapticsEnabled = state.hapticsEnabled,
                                 onPick = {
                                     pickedCheckpointOption = it
                                     onAnswerCheckpoint(checkpointIdx)
                                 },
+                                onAnswer = onAnswer,
                             )
                             if (pickedCheckpointOption != null) {
                                 Button(
@@ -679,7 +734,8 @@ fun VideoLessonScreen(
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onTapCue(idx, cue.german, cue.startMs) },
+                        .clickable { onTapCue(idx, cue.german, cue.startMs) }
+                        .semantics { if (isActive) stateDescription = "Current line" },
                 ) {
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
@@ -721,26 +777,22 @@ fun VideoLessonScreen(
 
             item {
                 Spacer(Modifier.height(4.dp))
-                Button(
+                CompleteButton(
+                    label = if (state.isCompleted) {
+                        "Re-watch complete (+${ProgressRepository.REPLAY_MEDIA_XP} XP)"
+                    } else {
+                        "Complete Video (+${video.xpReward} XP)"
+                    },
+                    saveError = state.saveError,
                     onClick = onComplete,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 52.dp),
-                ) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        if (state.isCompleted) {
-                            "Re-watch complete (+${ProgressRepository.REPLAY_MEDIA_XP} XP)"
-                        } else {
-                            "Complete Video (+${video.xpReward} XP)"
-                        },
-                    )
-                }
+                )
             }
         }
     }
 }
+
+/** The picture and the controls. */
+private const val ITEMS_ABOVE_CHECKPOINT = 2
 
 private val DecoderErrors =
     PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED

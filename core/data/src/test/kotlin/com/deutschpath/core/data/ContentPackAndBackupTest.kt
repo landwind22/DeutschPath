@@ -156,6 +156,69 @@ class ContentPackAndBackupTest {
     }
 
     @Test
+    fun `a sentence build shows one English sentence`() {
+        val twoSentences = exercisesOf<Exercise.SentenceBuild>()
+            .filterNot { it.prompt.contains(it.englishPrompt.trimEnd('.', '!', '?'), ignoreCase = true) }
+            .map { "${it.id}: ${it.prompt} / ${it.englishPrompt}" }
+        assertEquals(emptyList<String>(), twoSentences)
+    }
+
+    @Test
+    fun `no clip gives the answer away before the check`() {
+        val spoilers = exercisesOf<Exercise.MultipleChoice>().mapNotNull { ex ->
+            val clip = ex.germanAudioText.orEmpty()
+            val answer = ex.options[ex.correctIndex]
+            // The lesson keeps a clip that says the whole answer for after the check.
+            if (clip.contains(answer.trim('.', '!', '?', ' '), ignoreCase = true)) return@mapNotNull null
+            val known = (ex.options - answer + ex.prompt).flatMap { phrasesOf(it) }.toSet()
+            val given = phrasesOf(answer).filter { it !in known && it in phrasesOf(clip) }
+            "${ex.id}: $given".takeIf { given.isNotEmpty() }
+        }
+        assertEquals(emptyList<String>(), spoilers)
+    }
+
+    @Test
+    fun `no word hint spells the answer`() {
+        val spoilers = exercisesOf<Exercise.FillInTheBlank>().flatMap { ex ->
+            val answers = (ex.acceptedAnswers + ex.blankAnswer).map { it.lowercase() }
+            val areChoices = ex.wordHints.any { it.lowercase() in answers }
+            // "Complete the advice with 'sollen'" names the verb on purpose.
+            val secret = answers.filter { it !in wordsOf(ex.prompt) }
+            ex.wordHints
+                .filter { hint -> !areChoices && secret.any { it in wordsOf(hint) || it == wordsOf(hint).joinToString("") } }
+                .map { "${ex.id}: $it" }
+        }
+        assertEquals(emptyList<String>(), spoilers)
+    }
+
+    @Test
+    fun `a hint about a sound names a word of its own sentence`() {
+        val soundInWord = Regex("""'?([äöüß]|(?<=')\p{L}{1,4}(?='))'? in (?!position)(\p{L}+)""")
+        val strayHints = exercisesOf<Exercise.SpeakingDrill>().flatMap { ex ->
+            listOfNotNull(ex.grammarHint, ex.phoneticFocus).flatMap { hint ->
+                soundInWord.findAll(hint).filter { match ->
+                    val (sound, word) = match.destructured
+                    word.lowercase() !in wordsOf(ex.targetGerman) || (sound in listOf("ä", "ö", "ü", "ß") && sound !in word)
+                }.map { "${ex.id}: ${it.value}" }
+            }
+        }
+        assertEquals(emptyList<String>(), strayHints)
+    }
+
+    private inline fun <reified T : Exercise> exercisesOf(): List<T> =
+        DatabaseSeeder.CATALOG
+            .flatMap { json.decodeFromString<ContentPackPayload>(File("src/main/assets/packs/${it.assetFileName}").readText()).exercises }
+            .filterIsInstance<T>()
+
+    private fun wordsOf(text: String): List<String> = Regex("\\p{L}+").findAll(text.lowercase()).map { it.value }.toList()
+
+    /** Every run of words in [text], so "ohne mich" is found in "ohne mich zu fragen". */
+    private fun phrasesOf(text: String): Set<List<String>> {
+        val words = wordsOf(text)
+        return words.indices.flatMap { from -> (from + 1..words.size).map { to -> words.subList(from, to) } }.toSet()
+    }
+
+    @Test
     fun `a pack whose upgrade failed is tried again as long as its old content is there`() {
         val catalog = DatabaseSeeder.CATALOG.first { it.id == DatabaseSeeder.BRIDGE_PACK_ID }
         val outdated = catalog.copy(version = catalog.version - 1)

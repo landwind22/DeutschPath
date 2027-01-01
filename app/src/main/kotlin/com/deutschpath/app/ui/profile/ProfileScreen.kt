@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -96,8 +98,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.app.ui.common.CenteredSpinner
+import com.deutschpath.app.ui.common.ConfirmDialog
 import com.deutschpath.app.ui.common.STORAGE_HINT
+import com.deutschpath.app.ui.common.count
+import com.deutschpath.app.ui.common.label
 import com.deutschpath.app.ui.common.openNotificationSettings
+import com.deutschpath.app.ui.common.sentence
 import com.deutschpath.core.data.packs.DatabaseSeeder
 import com.deutschpath.core.domain.progress.LearningAnalyticsCalculator
 import com.deutschpath.core.domain.progress.StreakCalculator
@@ -117,7 +124,9 @@ import com.deutschpath.core.domain.usecase.ExportBackupUseCase
 import com.deutschpath.core.domain.usecase.ImportBackupUseCase
 import com.deutschpath.core.model.Achievement
 import com.deutschpath.core.model.AiEnginePreference
+import com.deutschpath.core.model.AiModelKind
 import com.deutschpath.core.model.AiModelSpec
+import com.deutschpath.core.model.BackupImport
 import com.deutschpath.core.model.BackupPreview
 import com.deutschpath.core.model.CefrEstimate
 import com.deutschpath.core.model.ContentPack
@@ -137,6 +146,7 @@ import com.deutschpath.core.ui.components.CefrReadinessCard
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.time.Duration
 import java.time.LocalDate
@@ -157,7 +167,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -168,7 +177,10 @@ import kotlinx.coroutines.withContext
 /** Empties the chosen file first. Plain "w" can leave the end of a longer, older backup behind the new one. */
 private const val REPLACE_FILE = "wt"
 
-private fun count(number: Int, noun: String): String = if (number == 1) "1 $noun" else "$number ${noun}s"
+
+/** Engine and model texts come from other modules and use "STT" and "TTS". */
+private fun plainSpeechTerms(text: String): String =
+    text.replace(" STT", "").replace("TTS", "voice")
 
 data class ProfileStatusEvent(
     val seq: Long,
@@ -247,13 +259,11 @@ class LocalModelOperationsCoordinator private constructor(
                             "Imported ${imported.spec.name} (${formatByteSize(imported.bytesWritten)}, SHA-256 ${imported.sha256.take(12)}…).$warningSuffix",
                         )
                     }
-                    .onFailure { error ->
-                        _status.value = nextStatusEvent("Model import failed: ${error.message}")
-                    }
+                    .onFailure { error -> reportImportFailure(error) }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                _status.value = nextStatusEvent("Model import failed: ${e.message}")
+                reportImportFailure(e)
             } finally {
                 notifyIfLocalSttModel(modelId)
                 _busyModelId.value = null
@@ -272,12 +282,12 @@ class LocalModelOperationsCoordinator private constructor(
                     }
                     .onFailure { error ->
                         notifyIfLocalSttModel(modelId)
-                        _status.value = nextStatusEvent("Verification failed: ${error.message}")
+                        reportVerifyFailure(error)
                     }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                _status.value = nextStatusEvent("Verification failed: ${e.message}")
+                reportVerifyFailure(e)
             } finally {
                 _busyModelId.value = null
             }
@@ -293,18 +303,43 @@ class LocalModelOperationsCoordinator private constructor(
                     .onSuccess {
                         _status.value = nextStatusEvent("Removed local model file and released RAM if active.")
                     }
-                    .onFailure { error ->
-                        _status.value = nextStatusEvent("Model removal failed: ${error.message}")
-                    }
+                    .onFailure { error -> reportRemoveFailure(error) }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                _status.value = nextStatusEvent("Model removal failed: ${e.message}")
+                reportRemoveFailure(e)
             } finally {
                 notifyIfLocalSttModel(modelId)
                 _busyModelId.value = null
             }
         }
+    }
+
+    private fun reportImportFailure(error: Throwable) {
+        val advice = when (error) {
+            is IOException -> STORAGE_HINT
+            is IllegalArgumentException -> "Check the file's format, size and SHA-256."
+            else -> "Try again."
+        }
+        report("The model was not imported. $advice", error)
+    }
+
+    private fun reportVerifyFailure(error: Throwable) {
+        val message = if (error is IOException) {
+            "The model file could not be read. Try again."
+        } else {
+            "The model file did not pass the check. Import it again."
+        }
+        report(message, error)
+    }
+
+    private fun reportRemoveFailure(error: Throwable) {
+        report("The model was not removed. Close anything that uses it, then try again.", error)
+    }
+
+    private fun report(message: String, error: Throwable) {
+        Log.e("DeutschPath", message, error)
+        _status.value = nextStatusEvent(message)
     }
 
     private fun notifyIfLocalSttModel(modelId: String) {
@@ -362,6 +397,7 @@ data class PendingImport(
 )
 
 data class ProfileUiState(
+    val isLoading: Boolean = false,
     val progress: UserProgress = UserProgress(),
     val cefrEstimate: CefrEstimate? = null,
     val studyAnalytics: StudyAnalyticsSummary = StudyAnalyticsSummary(),
@@ -406,6 +442,11 @@ class ProfileViewModel @Inject constructor(
     private fun setLocalStatus(message: String, offersNotificationSettings: Boolean = false) {
         localStatusFlow.value = modelOpsCoordinator.nextStatusEvent(message)
             .copy(offersNotificationSettings = offersNotificationSettings)
+    }
+
+    private fun reportFailure(message: String, error: Throwable) {
+        Log.e("DeutschPath", message, error)
+        setLocalStatus(message)
     }
 
     fun onStatusShown(seq: Long) {
@@ -494,10 +535,10 @@ class ProfileViewModel @Inject constructor(
             status = meta.status,
             pendingImport = pendingImport,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileUiState(isLoading = true))
 
     fun updatePreferences(transform: (UserPreferences) -> UserPreferences) {
-        viewModelScope.launch {
+        launchReporting(doneMessage = null) {
             var sttChanged = false
             preferencesRepository.update { current ->
                 val next = transform(current)
@@ -512,85 +553,75 @@ class ProfileViewModel @Inject constructor(
 
     private val reminderWriteMutex = Mutex()
 
-    private suspend fun persistAndSyncReminder(
+    /** Each change reports before it lets the next one start, so the last message is always about the last change. */
+    private fun changeReminder(
+        failureMessage: String,
         transform: (UserPreferences) -> UserPreferences,
-    ): UserPreferences = withContext(NonCancellable) {
-        reminderWriteMutex.withLock {
-            withContext(Dispatchers.IO) {
-                preferencesRepository.update(transform)
-                studyReminderScheduler.syncLatest {
-                    preferencesRepository.observePreferences().first()
-                }
-            }
-        }
-    }
-
-    fun setDailyReminderEnabled(enabled: Boolean, notificationsEnabled: Boolean = true) {
+        reportSaved: (UserPreferences) -> Unit,
+    ) {
         viewModelScope.launch {
-            try {
-                val latest = persistAndSyncReminder { current ->
-                    current.copy(dailyReminderEnabled = enabled)
+            withContext(NonCancellable) {
+                reminderWriteMutex.withLock {
+                    try {
+                        val saved = withContext(Dispatchers.IO) {
+                            preferencesRepository.update(transform)
+                            studyReminderScheduler.syncLatest {
+                                preferencesRepository.savedPreferences()
+                            }
+                        }
+                        reportSaved(saved)
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (e: Exception) {
+                        reportFailure(failureMessage, e)
+                    }
                 }
-                setLocalStatus(
-                    when {
-                        !latest.dailyReminderEnabled -> "Daily offline reminder turned off."
-                        !notificationsEnabled -> "Daily offline reminder saved for ${StudyReminderSchedule.formatHourLabel(latest.dailyReminderHour)}, but notifications are turned off in Android settings."
-                        else -> "Daily offline reminder scheduled for ${StudyReminderSchedule.formatHourLabel(latest.dailyReminderHour)}."
-                    },
-                    offersNotificationSettings = latest.dailyReminderEnabled && !notificationsEnabled,
-                )
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                setLocalStatus("Could not update reminder: ${e.message ?: "storage error"}")
             }
         }
     }
 
-    fun setDailyReminderHour(hour: Int) {
-        val clamped = hour.coerceIn(0, 23)
-        viewModelScope.launch {
-            try {
-                val latest = persistAndSyncReminder { current ->
-                    current.copy(dailyReminderHour = clamped)
-                }
-                if (latest.dailyReminderEnabled) {
-                    setLocalStatus("Daily offline reminder updated to ${StudyReminderSchedule.formatHourLabel(latest.dailyReminderHour)}.")
-                }
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                setLocalStatus("Could not update reminder time: ${e.message ?: "storage error"}")
-            }
+    fun setDailyReminderEnabled(enabled: Boolean, notificationsEnabled: Boolean = true) = changeReminder(
+        failureMessage = "The reminder was not changed. $STORAGE_HINT",
+        transform = { it.copy(dailyReminderEnabled = enabled) },
+    ) { saved ->
+        setLocalStatus(
+            when {
+                !saved.dailyReminderEnabled -> "Daily offline reminder turned off."
+                !notificationsEnabled -> "Daily offline reminder saved for ${StudyReminderSchedule.formatHourLabel(saved.dailyReminderHour)}, but notifications are turned off in Android settings."
+                else -> "Daily offline reminder scheduled for ${StudyReminderSchedule.formatHourLabel(saved.dailyReminderHour)}."
+            },
+            offersNotificationSettings = saved.dailyReminderEnabled && !notificationsEnabled,
+        )
+    }
+
+    fun setDailyReminderHour(hour: Int) = changeReminder(
+        failureMessage = "The reminder time was not changed. $STORAGE_HINT",
+        transform = { it.copy(dailyReminderHour = hour.coerceIn(0, 23)) },
+    ) { saved ->
+        if (saved.dailyReminderEnabled) {
+            setLocalStatus("Daily offline reminder updated to ${StudyReminderSchedule.formatHourLabel(saved.dailyReminderHour)}.")
         }
     }
 
-    fun onNotificationPermissionDenied() {
-        viewModelScope.launch {
-            try {
-                persistAndSyncReminder { it.copy(dailyReminderEnabled = false) }
-                setLocalStatus(
-                    "Enable notification permission in Android settings to receive daily study reminders.",
-                    offersNotificationSettings = true,
-                )
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                setLocalStatus("Could not update reminder: ${e.message ?: "storage error"}")
-            }
-        }
+    fun onNotificationPermissionDenied() = changeReminder(
+        failureMessage = "The reminder was not changed. $STORAGE_HINT",
+        transform = { it.copy(dailyReminderEnabled = false) },
+    ) {
+        setLocalStatus(
+            "Enable notification permission in Android settings to receive daily study reminders.",
+            offersNotificationSettings = true,
+        )
     }
 
-    private fun launchReporting(doneMessage: String, action: suspend () -> Unit) {
+    private fun launchReporting(doneMessage: String?, action: suspend () -> Unit) {
         viewModelScope.launch {
             try {
                 action()
-                setLocalStatus(doneMessage)
+                doneMessage?.let { setLocalStatus(it) }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                Log.e("DeutschPath", "A profile change was not saved", e)
-                setLocalStatus("That was not saved. $STORAGE_HINT")
+                reportFailure("That was not saved. $STORAGE_HINT", e)
             }
         }
     }
@@ -635,17 +666,35 @@ class ProfileViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    val json = exportBackup()
+                    val bytes = exportBackup().toByteArray(Charsets.UTF_8)
                     val stream = contentResolver.openOutputStream(uri, REPLACE_FILE)
-                        ?: throw IllegalStateException("Could not open destination file.")
-                    stream.use { it.write(json.toByteArray(Charsets.UTF_8)) }
+                        ?: throw IOException("Could not open destination file.")
+                    stream.use { it.write(bytes) }
+                    check(fileHolds(uri, contentResolver, bytes)) { "The exported file differs from the backup." }
                 }
                 setLocalStatus("Exported DeutschPath backup successfully.")
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                setLocalStatus("Export failed: ${e.message}")
+                reportFailure("The backup could not be confirmed. Do not rely on that file. $STORAGE_HINT", e)
             }
+        }
+    }
+
+    /** Compares chunk by chunk, so a large backup is not held in memory a second time. */
+    private fun fileHolds(uri: Uri, contentResolver: ContentResolver, expected: ByteArray): Boolean {
+        val stream = contentResolver.openInputStream(uri) ?: return false
+        return stream.use { input ->
+            val buffer = ByteArray(8192)
+            var offset = 0
+            while (true) {
+                val read = input.read(buffer)
+                if (read == -1) break
+                if (read > expected.size - offset) return false
+                for (i in 0 until read) if (buffer[i] != expected[offset + i]) return false
+                offset += read
+            }
+            offset == expected.size
         }
     }
 
@@ -664,7 +713,7 @@ class ProfileViewModel @Inject constructor(
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                setLocalStatus("Import failed: ${e.message}")
+                reportFailure("Import failed. Choose a DeutschPath backup file. Your progress did not change.", e)
             }
         }
     }
@@ -673,20 +722,25 @@ class ProfileViewModel @Inject constructor(
         pendingImportFlow.value = null
     }
 
+    private fun BackupImport.summary(): String = buildString {
+        append("Restored backup (${count(backup.completedLessonIds.size, "lesson")}, ")
+        append("${count(backup.srsCards.size, "review card")}).")
+        if (!settingsRestored) append(" Your settings were not restored.")
+        if (!packsRequested) append(" Some content packs were not installed. Install them here in Profile.")
+    }
+
     fun confirmImport() {
         val pending = pendingImportFlow.value ?: return
         pendingImportFlow.value = null
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { importBackup(pending.json) }
-                    .onSuccess {
-                        setLocalStatus("Restored backup (${it.completedLessonIds.size} lessons, ${it.srsCards.size} review cards).")
-                    }
-                    .onFailure { setLocalStatus("Import failed: ${it.message}") }
+                    .onSuccess { setLocalStatus(it.summary()) }
+                    .onFailure { reportFailure("The backup was not restored. $STORAGE_HINT", it) }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
-                setLocalStatus("Import failed: ${e.message}")
+                reportFailure("The backup was not restored. $STORAGE_HINT", e)
             }
         }
     }
@@ -762,6 +816,8 @@ class ProfileViewModel @Inject constructor(
 @Composable
 fun ProfileRoute(
     viewModel: ProfileViewModel = hiltViewModel(),
+    showPacks: Boolean = false,
+    onPacksShown: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -901,6 +957,8 @@ fun ProfileRoute(
         onConfirmImport = viewModel::confirmImport,
         onCancelImport = viewModel::cancelImport,
         onStatusShown = viewModel::onStatusShown,
+        showPacks = showPacks,
+        onPacksShown = onPacksShown,
     )
 }
 
@@ -928,9 +986,13 @@ internal fun ProfileScreen(
     onConfirmImport: () -> Unit = {},
     onCancelImport: () -> Unit = {},
     onStatusShown: (Long) -> Unit = {},
+    showPacks: Boolean = false,
+    onPacksShown: () -> Unit = {},
 ) {
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
     var showClearMemoriesDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingForgetFactId by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingForgetFact = pendingForgetFactId?.let { id -> state.memoryFacts.firstOrNull { it.id == id } }
     var pendingRemovePackId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingImportModelId by rememberSaveable { mutableStateOf<String?>(null) }
     var expectedSha256Input by rememberSaveable { mutableStateOf("") }
@@ -940,6 +1002,8 @@ internal fun ProfileScreen(
     val pendingRemoveSpec = pendingRemoveModelId?.let { id -> state.modelCatalog.firstOrNull { it.id == id } }
     val pendingRemovePack = pendingRemovePackId?.let { id -> state.packs.firstOrNull { it.id == id } }
     val snackbarHostState = remember { SnackbarHostState() }
+    val phoneListState = rememberLazyListState()
+    val packsColumnState = rememberLazyListState()
 
     LaunchedEffect(state.status?.seq) {
         val status = state.status ?: return@LaunchedEffect
@@ -959,6 +1023,20 @@ internal fun ProfileScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         val isWide = maxWidth >= 700.dp
+
+        // A wide screen has the packs at the top of its second column. The packs arrive after the first frame, and the
+        // cards above them with them.
+        LaunchedEffect(showPacks, state.packs.isNotEmpty()) {
+            if (!showPacks || state.packs.isEmpty()) return@LaunchedEffect
+            if (isWide) packsColumnState.scrollToItem(0) else phoneListState.scrollToItem(packsHeaderIndex(state))
+            onPacksShown()
+        }
+
+        // Zeros here would look like lost progress.
+        if (state.isLoading) {
+            CenteredSpinner()
+            return@BoxWithConstraints
+        }
 
         if (isWide) {
             Column(
@@ -984,7 +1062,7 @@ internal fun ProfileScreen(
                         profileOverviewItems(
                             state = state,
                             onClearMemoryFacts = { showClearMemoriesDialog = true },
-                            onDeleteMemoryFact = onDeleteMemoryFact,
+                            onDeleteMemoryFact = { pendingForgetFactId = it },
                         )
                         profileSettingsAndBackupItems(
                             state = state,
@@ -1000,6 +1078,7 @@ internal fun ProfileScreen(
                         )
                     }
                     LazyColumn(
+                        state = packsColumnState,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight(),
@@ -1025,6 +1104,7 @@ internal fun ProfileScreen(
             }
         } else {
             LazyColumn(
+                state = phoneListState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -1035,7 +1115,7 @@ internal fun ProfileScreen(
                 profileOverviewItems(
                     state = state,
                     onClearMemoryFacts = { showClearMemoriesDialog = true },
-                    onDeleteMemoryFact = onDeleteMemoryFact,
+                    onDeleteMemoryFact = { pendingForgetFactId = it },
                 )
                 profilePacksAndAiItems(
                     state = state,
@@ -1183,6 +1263,19 @@ internal fun ProfileScreen(
         )
     }
 
+    pendingForgetFact?.let { fact ->
+        ConfirmDialog(
+            title = "Delete this fact?",
+            text = "Klara and Bruno forget “${fact.sentence}”. You cannot undo this.",
+            confirmLabel = "Delete",
+            onConfirm = {
+                pendingForgetFactId = null
+                onDeleteMemoryFact(fact.id)
+            },
+            onDismiss = { pendingForgetFactId = null },
+        )
+    }
+
     if (showClearMemoriesDialog) {
         ConfirmDialog(
             title = "Clear all memories?",
@@ -1208,34 +1301,6 @@ internal fun ProfileScreen(
             onDismiss = { showResetDialog = false },
         )
     }
-}
-
-@Composable
-private fun ConfirmDialog(
-    title: String,
-    text: String,
-    confirmLabel: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(text, modifier = Modifier.verticalScroll(rememberScrollState())) },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) {
-                Text(confirmLabel)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        },
-    )
 }
 
 private fun LazyListScope.profileOverviewItems(
@@ -1325,7 +1390,7 @@ private fun LazyListScope.profileOverviewItems(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                "${fact.factKey.replace('_', ' ').replaceFirstChar { it.uppercaseChar() }}: ${fact.factValue}",
+                                fact.sentence,
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.weight(1f),
                             )
@@ -1333,7 +1398,7 @@ private fun LazyListScope.profileOverviewItems(
                                 onClick = { onDeleteMemoryFact(fact.id) },
                                 modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete memory ${fact.factKey}")
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete memory: ${fact.label}")
                             }
                         }
                     }
@@ -1341,6 +1406,15 @@ private fun LazyListScope.profileOverviewItems(
             }
         }
     }
+}
+
+/** Where "packs_header" sits in the one-column list: the title and the overview items come before it. */
+private fun packsHeaderIndex(state: ProfileUiState): Int {
+    var index = 1
+    if (state.cefrEstimate != null) index++
+    index++ // stats
+    if (state.studyAnalytics.days.isNotEmpty()) index++
+    return index + 1 // call memories
 }
 
 private fun LazyListScope.profilePacksAndAiItems(
@@ -1429,6 +1503,14 @@ private fun LazyListScope.profilePacksAndAiItems(
                         progress = { pack.progressPercent / 100f },
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    TextButton(
+                        onClick = { onInstallPack(pack.id) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .semantics { contentDescription = "Restart installing ${pack.title}" },
+                    ) {
+                        Text("Restart")
+                    }
                 }
             }
         }
@@ -1445,7 +1527,7 @@ private fun LazyListScope.profilePacksAndAiItems(
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Rounded.Memory, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("6 GB RAM & On-Device AI Governor", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                        Text("On-device AI and memory", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                     }
                     Text(
                         "Device RAM: ${caps.totalRamMb} MB total · ${caps.availableRamMb} MB free · Safe model budget: ${caps.safeModelBudgetMb} MB",
@@ -1530,13 +1612,15 @@ private fun LazyListScope.profileAchievementsItems(state: ProfileUiState) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            if (ach.isUnlocked) {
-                                Icon(
-                                    Icons.Rounded.CheckCircle,
-                                    contentDescription = "Unlocked",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            }
+                            Icon(
+                                if (ach.isUnlocked) Icons.Rounded.CheckCircle else Icons.Rounded.Lock,
+                                contentDescription = if (ach.isUnlocked) "Unlocked" else "Locked",
+                                tint = if (ach.isUnlocked) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
                             Text(ach.id.title, style = MaterialTheme.typography.titleSmall)
                         }
                         Text(
@@ -1580,7 +1664,7 @@ private fun LazyListScope.profileSettingsAndBackupItems(
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Theme", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThemeMode.entries.forEach { mode ->
                         FilterChip(
                             selected = state.preferences.themeMode == mode,
@@ -1592,7 +1676,7 @@ private fun LazyListScope.profileSettingsAndBackupItems(
                 }
 
                 Text("Daily XP Goal", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(30, 50, 75, 100).forEach { goal ->
                         FilterChip(
                             selected = state.preferences.dailyXpGoal == goal,
@@ -1605,7 +1689,7 @@ private fun LazyListScope.profileSettingsAndBackupItems(
 
                 ToggleRow(
                     label = "Daily Offline Reminder",
-                    checked = state.preferences.dailyReminderEnabled && notificationsEnabled,
+                    checked = state.preferences.dailyReminderEnabled,
                     onCheckedChange = onToggleDailyReminder,
                 )
                 Text(
@@ -1627,7 +1711,7 @@ private fun LazyListScope.profileSettingsAndBackupItems(
                     }
                 } else if (state.preferences.dailyReminderEnabled) {
                     Text("Reminder Time", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         StudyReminderSchedule.PRESET_REMINDER_HOURS.forEach { hour ->
                             FilterChip(
                                 selected = state.preferences.dailyReminderHour == hour,
@@ -1640,7 +1724,7 @@ private fun LazyListScope.profileSettingsAndBackupItems(
                 }
 
                 Text("Default Audio Speed", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TtsSpeed.entries.forEach { speed ->
                         FilterChip(
                             selected = state.preferences.defaultTtsSpeed == speed,
@@ -1652,7 +1736,7 @@ private fun LazyListScope.profileSettingsAndBackupItems(
                 }
 
                 Text("AI Tutor Engine", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AiEnginePreference.entries
                         .filter { it != AiEnginePreference.LITERT_LOCAL || it == state.preferences.aiEnginePreference }
                         .forEach { pref ->
@@ -1666,18 +1750,18 @@ private fun LazyListScope.profileSettingsAndBackupItems(
                 }
 
                 Text("Speech Recognition Engine", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SttEnginePreference.entries.forEach { pref ->
                         FilterChip(
                             selected = state.preferences.sttEnginePreference == pref,
                             onClick = { onUpdatePreferences { it.copy(sttEnginePreference = pref) } },
-                            label = { Text(pref.label) },
+                            label = { Text(plainSpeechTerms(pref.label)) },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         )
                     }
                 }
                 Text(
-                    "Active STT: ${state.activeSttEngine}",
+                    "In use now: ${plainSpeechTerms(state.activeSttEngine)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1754,6 +1838,13 @@ private fun LazyListScope.profileSettingsAndBackupItems(
     }
 }
 
+private val AiModelKind.plainLabel: String
+    get() = when (this) {
+        AiModelKind.LLM -> label
+        AiModelKind.TTS -> "Neural voice"
+        AiModelKind.STT -> "Speech recognition"
+    }
+
 /** No code loads the other slots yet, so importing a file of more than 1 GB there would do nothing. */
 private val AiModelSpec.isUsedByApp: Boolean
     get() = isBuiltInSystemService ||
@@ -1828,7 +1919,7 @@ internal fun LocalModelCatalogCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
-                    "${spec.kind.label} · ${spec.estimatedSizeMb} MB disk · ~${spec.estimatedPeakRamMb} MB peak RAM",
+                    "${spec.kind.plainLabel} · ${spec.estimatedSizeMb} MB disk · ~${spec.estimatedPeakRamMb} MB peak RAM",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -1881,7 +1972,7 @@ internal fun LocalModelCatalogCard(
             }
 
             Text(
-                if (spec.isUsedByApp) spec.notes else "The app cannot use this file yet. Remove it to free storage.",
+                if (spec.isUsedByApp) spec.notes.replace("STT", "speech recognition").replace("TTS", "voice") else "The app cannot use this file yet. Remove it to free storage.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -2148,7 +2239,12 @@ private fun StatTile(label: String, value: String, modifier: Modifier = Modifier
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(value, style = MaterialTheme.typography.titleLarge)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

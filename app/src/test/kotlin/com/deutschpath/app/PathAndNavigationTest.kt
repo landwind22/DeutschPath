@@ -5,6 +5,7 @@ import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -189,7 +190,7 @@ class PathAndNavigationTest {
             .build()
         composeRule.setContent {
             DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(insets)) {
-                TopLevelDestination { Box(Modifier.fillMaxSize().testTag("page")) }
+                TopLevelDestination { Box(Modifier.fillMaxSize().navigationBarsPadding().testTag("page")) }
             }
         }
         val screenBottom = composeRule.onAllNodes(isRoot()).onFirst().fetchSemanticsNode().boundsInRoot.bottom
@@ -299,7 +300,7 @@ class PathAndNavigationTest {
 
     @Test
     fun `streak line shows only until today counts`() {
-        val line = "Practise today to keep your 5-day streak"
+        val line = "Practice today to keep your 5-day streak"
         val state = homeState(
             unit(1, isUnlocked = true),
             progress = UserProgress(totalXp = 100, currentStreakDays = 5, streakFreezeProtected = true),
@@ -314,11 +315,11 @@ class PathAndNavigationTest {
         composeRule.onNodeWithText(line).assertDoesNotExist()
 
         composeRule.runOnIdle { home = state.copy(todayXp = 0, progress = UserProgress(totalXp = 100)) }
-        composeRule.onNodeWithText("Practise today", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Practice today", substring = true).assertDoesNotExist()
     }
 
     @Test
-    fun `claiming a quest confirms it and follows the haptics setting`() {
+    fun `claiming a quest follows the haptics setting`() {
         val quest = DailyQuest(
             id = "quest_1_xp",
             epochDay = 1L,
@@ -333,7 +334,6 @@ class PathAndNavigationTest {
         showHome(state)
 
         composeRule.onNodeWithContentDescription("Claim 15 XP").performClick()
-        composeRule.onNodeWithText("15 XP claimed").assertIsDisplayed()
         assertEquals(listOf(HapticFeedbackType.Confirm), performedHaptics)
 
         composeRule.runOnIdle { home = state.copy(preferences = UserPreferences(hapticsEnabled = false)) }
@@ -543,7 +543,7 @@ class PathViewModelTest {
 
         curriculum.seeding.completeExceptionally(IllegalStateException("Disk full"))
         val failedAgain = viewModel.uiState.first { it.seedError != null }
-        assertEquals("Disk full", failedAgain.seedError)
+        assertEquals("Check that the phone has free storage, then try again.", failedAgain.seedError)
         assertFalse(failedAgain.isLoading)
     }
 }

@@ -1,6 +1,6 @@
 {
   "packId": "pack_a2_navigator",
-  "version": 2,
+  "version": 3,
   "title": "Section 4: Navigator A2 Core (Units 12–15)",
   "description": "Health & doctor, workplace calls, dative & two-way prepositions, and subordinate clauses.",
   "cefrLevel": "A2",
@@ -578,7 +578,7 @@
       "type": "fill_in_blank",
       "id": "u13_e4",
       "lessonId": "u13_l1",
-      "prompt": "Complete 'I send the email'.",
+      "prompt": "Complete 'I send you the email'.",
       "grammarHint": "schicken = to send.",
       "relatedVocabIds": [
         "v13_schicken"
@@ -1102,7 +1102,7 @@
       "type": "speaking",
       "id": "u14_e15",
       "lessonId": "u14_l3",
-      "prompt": "Describe walking across the bridge.",
+      "prompt": "Say where you are standing.",
       "grammarHint": "Clear rounded 'ü' in Brücke.",
       "relatedVocabIds": [
         "v14_bruecke"
@@ -1121,8 +1121,7 @@
       "relatedVocabIds": [
         "v15_weil",
         "v15_dass",
-        "v15_wenn",
-        "v15_lieber"
+        "v15_wenn"
       ],
       "pairs": [
         {
@@ -1136,10 +1135,6 @@
         {
           "german": "wenn",
           "english": "if / when"
-        },
-        {
-          "german": "lieber",
-          "english": "preferably"
         }
       ]
     },

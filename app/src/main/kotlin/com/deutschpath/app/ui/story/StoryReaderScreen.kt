@@ -15,9 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,14 +43,21 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.deutschpath.app.ui.common.ErrorBar
+import com.deutschpath.app.ui.common.CompleteButton
+import com.deutschpath.app.ui.common.CompletedView
 import com.deutschpath.app.ui.common.ContentNotFound
+import com.deutschpath.app.ui.common.ErrorBar
+import com.deutschpath.app.ui.common.KEY_EARNED_XP
 import com.deutschpath.app.ui.common.QuizOptions
+import com.deutschpath.app.ui.common.STORAGE_HINT
 import com.deutschpath.core.domain.repository.CurriculumRepository
+import com.deutschpath.core.domain.repository.FeedbackSound
+import com.deutschpath.core.domain.repository.FeedbackSoundPlayer
 import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
@@ -65,6 +70,7 @@ import javax.inject.Inject
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -72,6 +78,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class StoryReaderUiState(
     val story: StoryDialogue? = null,
@@ -79,6 +86,8 @@ data class StoryReaderUiState(
     val isCompleted: Boolean = false,
     val audioError: String? = null,
     val saveError: String? = null,
+    val earnedXp: Int? = null,
+    val hapticsEnabled: Boolean = false,
 )
 
 @HiltViewModel
@@ -87,13 +96,17 @@ class StoryReaderViewModel @Inject constructor(
     private val progressRepository: ProgressRepository,
     private val preferencesRepository: UserPreferencesRepository,
     private val ttsEngine: SpeechSynthesizerEngine,
+    private val feedbackSoundPlayer: FeedbackSoundPlayer,
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(StoryReaderUiState())
+    private val _uiState = MutableStateFlow(StoryReaderUiState(earnedXp = savedState[KEY_EARNED_XP]))
     val uiState: StateFlow<StoryReaderUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
+    /** From the tap that completes the story, so that nothing talks over the result. */
     private var isCompleting = false
+    private var soundsEnabled = false
 
     init {
         viewModelScope.launch {
@@ -106,6 +119,9 @@ class StoryReaderViewModel @Inject constructor(
     fun load(storyId: String) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
+            val preferences = preferencesRepository.currentOrDefault()
+            soundsEnabled = preferences.soundEffectsEnabled
+            _uiState.update { it.copy(hapticsEnabled = preferences.hapticsEnabled) }
             combine(
                 curriculumRepository.observeStory(storyId),
                 progressRepository.observeCompletedStoryIds(),
@@ -121,6 +137,7 @@ class StoryReaderViewModel @Inject constructor(
     }
 
     fun speak(text: String) {
+        if (isCompleting) return
         viewModelScope.launch {
             ttsEngine.speak(text, preferencesRepository.currentOrDefault().defaultTtsSpeed)
         }
@@ -130,27 +147,35 @@ class StoryReaderViewModel @Inject constructor(
         ttsEngine.stop()
     }
 
-    fun completeStory(onDone: () -> Unit) {
+    fun playAnswerSound(isCorrect: Boolean) {
+        if (soundsEnabled) feedbackSoundPlayer.play(if (isCorrect) FeedbackSound.CORRECT else FeedbackSound.INCORRECT)
+    }
+
+    fun completeStory() {
         val current = _uiState.value.story ?: return
         if (isCompleting) return
         isCompleting = true
         _uiState.update { it.copy(saveError = null) }
+        stopAudio()
         viewModelScope.launch {
             try {
-                progressRepository.recordStoryCompletion(
-                    storyId = current.id,
-                    xpEarned = current.xpReward,
-                    epochDay = LocalDate.now().toEpochDay(),
-                )
+                // Leaving the screen must not throw away a story the learner has already finished.
+                val earnedXp = withContext(NonCancellable) {
+                    progressRepository.recordStoryCompletion(
+                        storyId = current.id,
+                        xpEarned = current.xpReward,
+                        epochDay = LocalDate.now().toEpochDay(),
+                    )
+                }
+                savedState[KEY_EARNED_XP] = earnedXp
+                _uiState.update { it.copy(earnedXp = earnedXp) }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
                 Log.w("DeutschPath", "Story completion was not saved", e)
                 isCompleting = false
-                _uiState.update { it.copy(saveError = "Could not save your story. Tap the button to try again.") }
-                return@launch
+                _uiState.update { it.copy(saveError = "Could not save your story. $STORAGE_HINT") }
             }
-            onDone()
         }
     }
 }
@@ -212,13 +237,17 @@ fun StoryReaderRoute(
                 },
             )
         },
-        bottomBar = { state.audioError?.let { ErrorBar(it) } },
+        bottomBar = { ErrorBar(state.audioError) },
     ) { padding ->
         val data = state.story
         if (data == null) {
             if (state.isMissing) {
                 ContentNotFound("This story could not be opened.", onBack = onBack, modifier = Modifier.padding(padding))
             }
+            return@Scaffold
+        }
+        state.earnedXp?.let {
+            CompletedView(it, onDone = onBack, modifier = Modifier.padding(padding))
             return@Scaffold
         }
 
@@ -300,7 +329,9 @@ fun StoryReaderRoute(
                                 correctIndex = q.correctIndex,
                                 explanation = q.explanation,
                                 pickedIndex = pickedAnswers[qIdx],
+                                hapticsEnabled = state.hapticsEnabled,
                                 onPick = { pickedAnswers[qIdx] = it },
+                                onAnswer = viewModel::playAnswerSound,
                                 order = optionOrder,
                             )
                         }
@@ -316,31 +347,23 @@ fun StoryReaderRoute(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (unanswered > 0) {
+                        val questions = if (data.questions.size == 1) "question" else "questions"
                         Text(
-                            "Answer the comprehension questions to finish. $unanswered to go.",
+                            "Answer the comprehension $questions to finish. $unanswered to go.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    state.saveError?.let {
-                        Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
-                    }
-                    Button(
-                        onClick = { viewModel.completeStory(onBack) },
+                    CompleteButton(
+                        label = if (state.isCompleted) {
+                            "Re-read complete (+${ProgressRepository.REPLAY_STORY_XP} XP)"
+                        } else {
+                            "Complete Story (+${data.xpReward} XP)"
+                        },
+                        saveError = state.saveError,
+                        onClick = viewModel::completeStory,
                         enabled = unanswered <= 0,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 52.dp),
-                    ) {
-                        Icon(Icons.Rounded.CheckCircle, contentDescription = null)
-                        Text(
-                            if (state.isCompleted) {
-                                " Re-read complete (+${ProgressRepository.REPLAY_STORY_XP} XP)"
-                            } else {
-                                " Complete Story (+${data.xpReward} XP)"
-                            },
-                        )
-                    }
+                    )
                 }
             }
         }

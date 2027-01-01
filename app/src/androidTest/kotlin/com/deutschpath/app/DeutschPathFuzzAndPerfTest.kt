@@ -224,7 +224,7 @@ class DeutschPathFuzzAndPerfTest {
                 storiesCompleted = 999_999,
                 heartsRemaining = -10,
             )
-            val restored = backupRepo.importBackupJson(prodJson.encodeToString(extreme)).getOrThrow()
+            val restored = backupRepo.importBackupJson(prodJson.encodeToString(extreme)).getOrThrow().backup
             assertEquals(listOf("u1_l1"), restored.completedLessonIds)
             assertEquals(listOf("story_u1"), restored.completedStoryIds)
             assertEquals(100, restored.lessonBestScores["u1_l1"])
@@ -243,7 +243,7 @@ class DeutschPathFuzzAndPerfTest {
             assertEquals(0, card.lapses)
 
             val optionalBackup = extreme.copy(installedPackIds = listOf("pack_a1_core", "pack_a2_bridge", "../evil"))
-            val restoredOptional = backupRepo.importBackupJson(prodJson.encodeToString(optionalBackup)).getOrThrow()
+            val restoredOptional = backupRepo.importBackupJson(prodJson.encodeToString(optionalBackup)).getOrThrow().backup
             assertEquals(listOf("pack_a1_core", "pack_a2_bridge"), restoredOptional.installedPackIds)
             assertEquals(listOf("pack_a2_bridge"), deps.installedPackRequests)
 
@@ -483,7 +483,7 @@ class DeutschPathFuzzAndPerfTest {
                 v1.execSQL("INSERT INTO `lesson_completions` VALUES ('u1_l1','unit_1',95,2,20000)")
                 v1.execSQL("INSERT INTO `story_completions` VALUES ('story_u1',1,20000)")
                 v1.execSQL("INSERT INTO `daily_activity` VALUES (20000,50,1,2,1)")
-                v1.execSQL("INSERT INTO `srs_cards` VALUES ('srs_v1','v1','unit_1','der Kaffee','coffee','[ˈkafe]','DER','Ich trinke Kaffee.',2,6,2.6,20006,3,0)")
+                v1.execSQL("INSERT INTO `srs_cards` VALUES ('srs_v1','v_kaffee','unit_3','der Kaffee','coffee','[ˈkafe]','DER','Ich trinke ein Kaffee.',2,6,2.6,20006,3,0)")
                 v1.execSQL("INSERT INTO `achievements` VALUES ('FIRST_LESSON',20000)")
                 v1.execSQL("INSERT INTO `user_stats` VALUES (0,4,88,1)")
                 v1.execSQL("INSERT INTO `content_packs` VALUES ('pack_a1_core','Core v1','Old','A1_INTRO',1,'pack_a1_core.json',40,1,'INSTALLED',100,'abc')")
@@ -519,13 +519,25 @@ class DeutschPathFuzzAndPerfTest {
 
                 val ingestor = ContentPackIngestor(context, db.curriculumDao(), db.packDao(), prodJson)
                 val seeder = DatabaseSeeder(db.packDao(), ingestor)
+                val catalogVersion = DatabaseSeeder.CATALOG.first { it.id == "pack_a1_core" }.version
+                val oldVersion = db.packDao().getPack("pack_a1_core")!!.version
+                assertTrue("v$oldVersion must be older than the catalog's v$catalogVersion", oldVersion < catalogVersion)
+                val oldCard = db.srsDao().getAllCardsOnce().single()
+
                 seeder.ensureSeeded()
-                val upgradedPack = db.packDao().getPack("pack_a1_core")
-                assertEquals(3, upgradedPack?.version)
+
+                assertEquals(catalogVersion, db.packDao().getPack("pack_a1_core")?.version)
                 assertEquals(1, db.progressDao().getCompletionsOnce().size)
                 assertEquals(1, db.progressDao().getStoryCompletionsOnce().size)
-                assertEquals(1, db.srsDao().getAllCardsOnce().size)
-                Log.i("DeutschPathDb", "MIGRATION_1_2 verified: v1 progress preserved & core pack upgraded v1->v3")
+                val card = db.srsDao().getAllCardsOnce().single()
+                val word = db.vocabDao().getByIds(listOf("v_kaffee")).single()
+                assertFalse("The wrong example is still on the card", card.exampleGerman == oldCard.exampleGerman)
+                assertEquals(word.exampleGerman, card.exampleGerman)
+                assertEquals(
+                    listOf(oldCard.repetitions, oldCard.intervalDays, oldCard.easeFactor, oldCard.nextReviewEpochDay, oldCard.totalReviews, oldCard.lapses),
+                    listOf(card.repetitions, card.intervalDays, card.easeFactor, card.nextReviewEpochDay, card.totalReviews, card.lapses),
+                )
+                Log.i("DeutschPathDb", "MIGRATION_1_2 verified: v1 progress preserved & core pack upgraded v$oldVersion->v$catalogVersion")
             } finally {
                 db.close()
             }

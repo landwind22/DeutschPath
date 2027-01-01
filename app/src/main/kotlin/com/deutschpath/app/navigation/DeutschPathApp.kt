@@ -20,8 +20,15 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
@@ -57,10 +64,25 @@ private enum class TopLevelTab(
     PROFILE(AppRoute.Profile, "Profile", Icons.Rounded.Person),
 }
 
+/** Four names share the width of the phone. Past this text size the longest one would break inside the word. */
+private const val MAX_TAB_LABEL_SCALE = 1.5f
+
+@Composable
+internal fun TabLabel(text: String) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(MAX_TAB_LABEL_SCALE)),
+    ) {
+        Text(text, maxLines = 1)
+    }
+}
+
 @Composable
 fun DeutschPathApp() {
     val backStack = rememberNavBackStack(AppRoute.Path)
     val currentKey = backStack.lastOrNull()
+    // Set when the path sends the learner to Profile for a pack, so that Profile opens at the packs.
+    var showPacks by rememberSaveable { mutableStateOf(false) }
     val isTopLevel = currentKey is AppRoute.Path ||
         currentKey is AppRoute.Review ||
         currentKey is AppRoute.Practice ||
@@ -80,7 +102,7 @@ fun DeutschPathApp() {
                     selected = currentKey == tab.route,
                     onClick = { navigateTopLevel(backStack, tab.route) },
                     icon = { Icon(tab.icon, contentDescription = tab.label) },
-                    label = { Text(tab.label) },
+                    label = { TabLabel(tab.label) },
                 )
             }
         },
@@ -121,6 +143,13 @@ fun DeutschPathApp() {
                             onOpenProfile = {
                                 pushFrom(backStack, key, AppRoute.Profile)
                             },
+                            onOpenPacks = {
+                                showPacks = true
+                                pushFrom(backStack, key, AppRoute.Profile)
+                            },
+                            onOpenReview = {
+                                pushFrom(backStack, key, AppRoute.Review)
+                            },
                         )
                     }
                 }
@@ -158,7 +187,9 @@ fun DeutschPathApp() {
                     }
                 }
                 entry<AppRoute.Profile> {
-                    TopLevelDestination { ProfileRoute() }
+                    TopLevelDestination {
+                        ProfileRoute(showPacks = showPacks, onPacksShown = { showPacks = false })
+                    }
                 }
                 entry<AppRoute.LessonPlayer> { key ->
                     LessonPlayerRoute(
@@ -262,7 +293,7 @@ private val BottomBarTypes = setOf(
     NavigationSuiteType.NavigationBar,
 )
 
-/** A tab page. The bar or rail beside it already keeps clear of the system bars on its own side. */
+/** A tab page. The bar or rail beside it keeps clear of the system bars on its own side, so nothing in the page adds them again. */
 @Composable
 internal fun TopLevelDestination(content: @Composable () -> Unit) {
     val besideBottomBar =
@@ -277,7 +308,7 @@ internal fun TopLevelDestination(content: @Composable () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .consumeWindowInsets(innerPadding),
+                .consumeWindowInsets(ScaffoldDefaults.contentWindowInsets),
         ) {
             content()
         }

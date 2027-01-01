@@ -1,5 +1,6 @@
 package com.deutschpath.app
 
+import androidx.lifecycle.SavedStateHandle
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.LocalAiTutorEngine
 import com.deutschpath.core.domain.repository.ProgressRepository
@@ -113,25 +114,35 @@ class LearningLoopViewModelTest {
         override fun observeCompletedVideoIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observeClaimedQuestIds(epochDay: Long): Flow<Set<String>> = flowOf(emptySet())
         override fun observeAllClaimedQuestIds(): Flow<Set<String>> = flowOf(emptySet())
-        override suspend fun recordLessonCompletion(lessonId: String, unitId: String, scorePercent: Int, xpEarned: Int, epochDay: Long) {
+        override suspend fun lessonCompletedCount(lessonId: String): Int = progress.value.lessonsCompletedCount
+        override suspend fun recordLessonCompletion(
+            lessonId: String,
+            unitId: String,
+            scorePercent: Int,
+            xpEarned: Int,
+            epochDay: Long,
+            completedCountAtStart: Int?,
+        ) {
+            if (completedCountAtStart != null && lessonCompletedCount(lessonId) > completedCountAtStart) return
             progress.value = progress.value.copy(
                 totalXp = progress.value.totalXp + xpEarned,
                 lessonsCompletedCount = progress.value.lessonsCompletedCount + 1,
                 currentStreakDays = maxOf(1, progress.value.currentStreakDays),
             )
         }
-        override suspend fun recordStoryCompletion(storyId: String, xpEarned: Int, epochDay: Long) {
+        override suspend fun recordStoryCompletion(storyId: String, xpEarned: Int, epochDay: Long): Int {
             stories.value = stories.value + storyId
+            return xpEarned
         }
-        override suspend fun recordRadioCompletion(episodeId: String, xpEarned: Int, epochDay: Long) = Unit
-        override suspend fun recordVideoCompletion(videoId: String, xpEarned: Int, epochDay: Long) = Unit
+        override suspend fun recordRadioCompletion(episodeId: String, xpEarned: Int, epochDay: Long, usedBlindListening: Boolean) = xpEarned
+        override suspend fun recordVideoCompletion(videoId: String, xpEarned: Int, epochDay: Long) = xpEarned
         override suspend fun recordMatchBlitzResult(matchedPairs: Int, xpEarned: Int, epochDay: Long) = Unit
         val practiceXp = mutableListOf<Int>()
         override suspend fun recordPractice(xpEarned: Int, epochDay: Long) {
             practiceXp.add(xpEarned)
         }
         override suspend fun claimDailyQuest(questId: String, rewardXp: Int, epochDay: Long): Boolean = true
-        override suspend fun recordSrsReview(epochDay: Long, xpEarned: Int) = Unit
+        override suspend fun recordSrsReview(card: SrsCard, epochDay: Long, xpEarned: Int) = Unit
         override suspend fun recordSpeakingAttempt(scorePercent: Int, epochDay: Long) {
             speakingScores.add(scorePercent)
         }
@@ -380,6 +391,9 @@ class LearningLoopViewModelTest {
             curriculumRepository = curriculumRepo,
             progressRepository = FakeProgressRepo(),
             ttsEngine = tts,
+            preferencesRepository = FakePrefsRepo(),
+            feedbackSoundPlayer = silentSounds(),
+            savedState = SavedStateHandle(),
         )
         vm.load("radio_1")
         advanceUntilIdle()

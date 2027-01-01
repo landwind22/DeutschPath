@@ -52,6 +52,8 @@ sealed interface SttState {
         val transcript: String,
         val engineName: String = "Offline STT",
         val wordTimestamps: List<SpokenWordTimestamp> = emptyList(),
+        /** The recording of this attempt, if the recognizer kept one. */
+        val takeId: Long? = null,
     ) : SttState
     data class Error(val message: String) : SttState
 }

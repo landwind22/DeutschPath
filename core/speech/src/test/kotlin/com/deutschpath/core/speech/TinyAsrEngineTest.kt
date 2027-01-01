@@ -356,6 +356,7 @@ class TinyAsrEngineTest {
             val zeroCapture = object : TinyAsrAudioCapture {
                 var reads = 0
                 override fun openSession(): TinyAsrAudioSession = object : TinyAsrAudioSession {
+                    override val startedAtNanos = System.nanoTime()
                     override fun read(buffer: ShortArray): Int {
                         reads++
                         return 0
@@ -521,6 +522,7 @@ class TinyAsrEngineTest {
             }
             val blockingCapture = object : TinyAsrAudioCapture {
                 override fun openSession(): TinyAsrAudioSession = object : TinyAsrAudioSession {
+                    override val startedAtNanos = System.nanoTime()
                     override fun read(buffer: ShortArray): Int {
                         enteredRead.countDown()
                         allowReadExit.await(5, TimeUnit.SECONDS)
@@ -610,12 +612,14 @@ class TinyAsrEngineTest {
     }
 
     @Test
-    fun `speech recorded while the model was loading still counts when the learner is already done`() = runTest {
+    fun `a take holds what was said while the mic opened and the model loaded, but nothing from after the tap on Stop`() = runTest {
         withTempModelRoot { root ->
+            var now = 0L
             lateinit var adapter: TinyAsrSttAdapter
             val runtime = object : TinyAsrNativeRuntime by FakeNativeRuntime() {
                 var pushes = 0
                 override fun loadModels(asrBytes: ByteArray, vadBytes: ByteArray): Long {
+                    now += 200_000_000L
                     runBlocking { adapter.finishListening() }
                     return 1L
                 }
@@ -630,14 +634,92 @@ class TinyAsrEngineTest {
             adapter = TinyAsrSttAdapter(
                 modelStore = TinyAsrModelStore(root),
                 runtime = runtime,
-                audioCapture = FakeAudioCapture(frames = emptyList(), buffered = List(3) { ShortArray(1600) { 10 } }),
+                audioCapture = FakeAudioCapture(
+                    frames = emptyList(),
+                    buffered = List(8) { ShortArray(1600) { 10 } },
+                    beginRecording = { now.also { now += 100_000_000L } },
+                ),
                 shadowRecorder = recorder,
                 nativeDispatcher = StandardTestDispatcher(testScheduler),
+                nanoTime = { now },
             )
             val states = mutableListOf<SttState>()
             assertTrue(adapter.startListening { states += it })
-            assertEquals("Tisch", states.filterIsInstance<SttState.Result>().single().transcript)
+            val result = states.filterIsInstance<SttState.Result>().single()
+            assertEquals("Tisch", result.transcript)
+            assertEquals("the result names the take that was kept", 7L, result.takeId)
             assertEquals(3 * 1600 * 2, recorder.ingestedBytes?.size)
+        }
+    }
+
+    @Test
+    fun `a take ends at the first tap on Stop, to the sample`() = runTest {
+        withTempModelRoot { root ->
+            var now = 0L
+            lateinit var adapter: TinyAsrSttAdapter
+            fun tapStopAt(ms: Long) {
+                now = ms * 1_000_000L
+                runBlocking { adapter.finishListening() }
+            }
+            suspend fun keptMs(duringLoad: () -> Unit, duringRead: (Int) -> Unit): Int {
+                now = 0L
+                var reads = 0
+                val recorder = FakeShadowRecorder()
+                val frames = List(8) { ShortArray(1600) { 10 } }
+                adapter = TinyAsrSttAdapter(
+                    modelStore = TinyAsrModelStore(root),
+                    runtime = object : TinyAsrNativeRuntime by FakeNativeRuntime() {
+                        override fun loadModels(asrBytes: ByteArray, vadBytes: ByteArray): Long = 1L.also { duringLoad() }
+                        override fun pushAudio(sessionPtr: Long, pcmFloat32: FloatArray, sampleCount: Int): String = "[]"
+                    },
+                    audioCapture = FakeAudioCapture(frames, buffered = frames, beginRecording = { 0L }, onRead = { duringRead(++reads) }),
+                    shadowRecorder = recorder,
+                    nativeDispatcher = StandardTestDispatcher(testScheduler),
+                    nanoTime = { now },
+                )
+                assertTrue(adapter.startListening {})
+                return (recorder.ingestedBytes?.size ?: 0) / 2 / 16
+            }
+
+            assertEquals("between two frames", 350, keptMs(duringLoad = { tapStopAt(350) }, duringRead = {}))
+            assertEquals("tapped twice", 350, keptMs(duringLoad = { tapStopAt(350); tapStopAt(700) }, duringRead = {}))
+            assertEquals("during a read", 250, keptMs(duringLoad = {}, duringRead = { if (it == 3) tapStopAt(250) }))
+        }
+    }
+
+    @Test
+    fun `a tap on Stop while the take is starting keeps the recorder closed`() = runTest {
+        withTempModelRoot { root ->
+            lateinit var adapter: TinyAsrSttAdapter
+            var tapsStop = true
+            val runtime = object : TinyAsrNativeRuntime by FakeNativeRuntime() {
+                override fun isNativeLibraryAvailable(): Boolean {
+                    if (tapsStop) runBlocking { adapter.finishListening() }
+                    return true
+                }
+            }
+            var opened = 0
+            val capture = FakeAudioCapture(listOf(ShortArray(1600) { 10 }))
+            adapter = TinyAsrSttAdapter(
+                modelStore = TinyAsrModelStore(root),
+                runtime = runtime,
+                audioCapture = object : TinyAsrAudioCapture {
+                    override fun openSession(): TinyAsrAudioSession {
+                        opened++
+                        return capture.openSession()
+                    }
+                },
+                shadowRecorder = FakeShadowRecorder(),
+                nativeDispatcher = StandardTestDispatcher(testScheduler),
+            )
+            adapter.stopListening()
+            assertFalse(adapter.startListening {})
+            assertEquals(0, opened)
+
+            tapsStop = false
+            adapter.stopListening()
+            assertTrue("the next take starts as usual", adapter.startListening {})
+            assertEquals(1, opened)
         }
     }
 
@@ -736,15 +818,19 @@ class TinyAsrEngineTest {
     private class FakeAudioCapture(
         private val frames: List<ShortArray>,
         private val buffered: List<ShortArray> = emptyList(),
+        private val beginRecording: () -> Long = System::nanoTime,
+        private val onRead: () -> Unit = {},
     ) : TinyAsrAudioCapture {
         var closed = false
         override fun openSession(): TinyAsrAudioSession {
             var index = 0
             val waiting = buffered.toMutableList()
             return object : TinyAsrAudioSession {
+                override val startedAtNanos = beginRecording()
                 override fun readBuffered(buffer: ShortArray): Int =
                     waiting.removeFirstOrNull()?.also { it.copyInto(buffer) }?.size ?: 0
                 override fun read(buffer: ShortArray): Int {
+                    onRead()
                     if (index >= frames.size) return -1
                     val src = frames[index++]
                     src.copyInto(buffer)
@@ -761,12 +847,12 @@ class TinyAsrEngineTest {
         var ingestedBytes: ByteArray? = null
         override val isRecording: StateFlow<Boolean> = MutableStateFlow(false)
         override val rmsLevel: StateFlow<Float> = MutableStateFlow(0f)
-        override val hasRecording: StateFlow<Boolean> = MutableStateFlow(false)
-        override fun startRecording(): Boolean = false
+        override val takeId: StateFlow<Long?> = MutableStateFlow(null)
+        override fun startRecording(): Long? = null
         override fun stopRecording() = Unit
-        override fun ingestExternalPcm16k(pcmBytes: ByteArray): Boolean {
+        override fun ingestExternalPcm16k(pcmBytes: ByteArray): Long? {
             ingestedBytes = pcmBytes
-            return true
+            return 7L
         }
         override fun playLastRecording(onComplete: () -> Unit) = Unit
         override fun stopPlayback() = Unit

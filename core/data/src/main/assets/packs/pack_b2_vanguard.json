@@ -1,6 +1,6 @@
 {
   "packId": "pack_b2_vanguard",
-  "version": 2,
+  "version": 3,
   "title": "Section 6: Vanguard B2 (Units 19–21)",
   "description": "Adjective declension & comparisons, Genitive & Da-/Wo-compounds, reflexives, banking & emergencies.",
   "cefrLevel": "B2",
@@ -251,7 +251,7 @@
       "id": "u19_e5",
       "lessonId": "u19_l1",
       "prompt": "Say your strongest trait sentence.",
-      "grammarHint": "Pronounce '-ig' softly at the end of zuverlässig.",
+      "grammarHint": "Say a hard 'g' in zuverlässige; only the bare ending '-ig' sounds soft.",
       "relatedVocabIds": [
         "v19_zuverlaessig"
       ],
@@ -290,7 +290,7 @@
         "-es"
       ],
       "wordHints": [
-        "add -es"
+        "neuter nominative ending"
       ],
       "translation": "That is a good book."
     },
@@ -441,7 +441,7 @@
       "id": "u19_e15",
       "lessonId": "u19_l3",
       "prompt": "Deliver the comparison cleanly.",
-      "grammarHint": "Notice sharp 's' in besser and clean 'ö' in größer.",
+      "grammarHint": "Say a rounded 'ö' and a sharp 'ß' in größer.",
       "relatedVocabIds": [],
       "targetGerman": "Je mehr ich lese, desto größer wird mein Wortschatz.",
       "englishMeaning": "The more I read, the larger my vocabulary grows.",
@@ -579,7 +579,7 @@
       "blankAnswer": "darauf",
       "acceptedAnswers": [],
       "wordHints": [
-        "da + r + auf"
+        "da(r)- + the preposition"
       ],
       "translation": "I am looking forward to it."
     },
@@ -587,10 +587,10 @@
       "type": "sentence_build",
       "id": "u20_e8",
       "lessonId": "u20_l2",
-      "prompt": "Build: 'We are going to Switzerland.'",
+      "prompt": "Build: 'We are traveling to Switzerland.'",
       "grammarHint": "Countries with articles use 'in' + accusative.",
       "relatedVocabIds": [],
-      "englishPrompt": "We travel to Switzerland.",
+      "englishPrompt": "We are traveling to Switzerland.",
       "targetGermanTokens": [
         "Wir",
         "reisen",
@@ -635,7 +635,7 @@
       "pairs": [
         {
           "german": "nach Hause",
-          "english": "to home"
+          "english": "home"
         },
         {
           "german": "an den Strand",
@@ -719,7 +719,7 @@
       "relatedVocabIds": [
         "v20_konto"
       ],
-      "audioGerman": "Ich öffne ein Konto, denn ich brauche eine Karte.",
+      "audioGerman": "Ich eröffne ein Konto, denn ich brauche eine Karte.",
       "englishQuestion": "What does the speaker need?",
       "options": [
         "A rental contract",
@@ -948,7 +948,7 @@
       "id": "u21_e11",
       "lessonId": "u21_l3",
       "prompt": "Listen to the emergency call.",
-      "grammarHint": "Catch the number and location.",
+      "grammarHint": "'die Feuerwehr' is the fire department. In Germany you call 112.",
       "relatedVocabIds": [
         "v21_notfall",
         "v21_feuerwehr"
@@ -1354,8 +1354,8 @@
       "english": "admittedly (pairs with aber)",
       "ipa": "[tsvaːɐ̯]",
       "partOfSpeech": "adverb",
-      "exampleGerman": "Die Miete ist zwar hoch, aber zentral.",
-      "exampleEnglish": "Admittedly the rent is high, but central."
+      "exampleGerman": "Die Wohnung ist zwar teuer, aber sie liegt zentral.",
+      "exampleEnglish": "Admittedly the apartment is expensive, but it is centrally located."
     },
     {
       "id": "v20_allerdings",
@@ -2152,8 +2152,8 @@
         {
           "speaker": "Gast",
           "isHost": false,
-          "german": "Und bei der Bestellung nie 'Ich bin voll' sagen — sondern freundlich 'Ich bin satt'!",
-          "english": "And when dining never say 'Ich bin voll' — say politely 'Ich bin satt'!",
+          "german": "Und nach dem Essen nie 'Ich bin voll' sagen — sondern freundlich 'Ich bin satt'!",
+          "english": "And after a meal never say 'Ich bin voll' — say politely 'Ich bin satt'!",
           "grammarNote": null
         }
       ],

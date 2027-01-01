@@ -453,7 +453,7 @@ class DeutschPathUiTest {
             CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.3f)) {
                 DeutschPathTheme(themeMode = ThemeMode.DARK) {
                     AlphabetLabScreen(
-                        state = AlphabetLabUiState(activeTtsEngine = "Offline Test"),
+                        state = AlphabetLabUiState(),
                         onBack = {},
                         onSpeak = { text, speed ->
                             lastSpoken = text
@@ -529,7 +529,7 @@ class DeutschPathUiTest {
             CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1.3f)) {
                 DeutschPathTheme(themeMode = ThemeMode.DARK) {
                     MasteryLabScreen(
-                        state = MasteryLabUiState(activeTtsEngine = "Offline Test", activeSttEngine = "Offline STT"),
+                        state = MasteryLabUiState(),
                         onBack = {},
                         onSpeak = { text, _ -> lastSpoken = text },
                         onSelectPrompt = {},
@@ -690,7 +690,7 @@ class DeutschPathUiTest {
         composeRule.onNodeWithText("3d Call Streak").assertIsDisplayed()
         composeRule.onNodeWithText("Blind Listening").assertIsDisplayed()
         composeRule.onNodeWithText("Name: Maya").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Delete fact name").performClick()
+        composeRule.onNodeWithContentDescription("Delete fact: Name").performClick()
         assertEquals("mem_name", deletedId)
     }
 
@@ -1167,7 +1167,7 @@ class DeutschPathUiTest {
 
     @Test
     @Config(sdk = [34], qualifiers = "w411dp-h420dp-xhdpi")
-    fun `srs deck resets scroll position to top when active card advances`() {
+    fun `the next card shows its word and its button on a short screen`() {
         val card1 = SrsCard(
             id = "c1",
             vocabId = "v1",
@@ -1194,7 +1194,7 @@ class DeutschPathUiTest {
                 ReviewScreen(
                     state = ReviewUiState(
                         dueCards = cards,
-                        advice = "Top banner must return on card advance.",
+                        advice = "Say the German aloud before you check the meaning.",
                     ),
                     previewIntervals = { ReviewRating.entries.associateWith { 1 } },
                     onUpdateQuery = {},
@@ -1208,8 +1208,8 @@ class DeutschPathUiTest {
 
         composeRule.onNodeWithText("Show answer").performScrollTo().performClick()
         composeRule.onNodeWithText("Good").performScrollTo().performClick()
-        composeRule.onNodeWithText("Top banner must return on card advance.").assertIsDisplayed()
         composeRule.onNodeWithText("das Wasser").assertIsDisplayed()
+        composeRule.onNodeWithText("Show answer").assertIsDisplayed()
     }
 
     @Test
@@ -1344,8 +1344,8 @@ class DeutschPathUiTest {
 
         composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("TinyASR Local (Offline)"))
         composeRule.onNodeWithText("TinyASR Local (Offline)").assertIsDisplayed()
-        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Active STT: TinyASR Local (de-DE)"))
-        composeRule.onNodeWithText("Active STT: TinyASR Local (de-DE)").assertIsDisplayed()
+        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("In use now: TinyASR Local (de-DE)"))
+        composeRule.onNodeWithText("In use now: TinyASR Local (de-DE)").assertIsDisplayed()
     }
 
     @Test

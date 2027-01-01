@@ -67,6 +67,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.app.ui.common.CenteredSpinner
+import com.deutschpath.app.ui.common.ErrorBar
 import com.deutschpath.core.domain.call.CallTopicCatalog
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.LocalAiTutorEngine
@@ -91,7 +93,6 @@ import com.deutschpath.core.model.VideoLesson
 import com.deutschpath.core.ui.components.AudioControlsRow
 import com.deutschpath.core.ui.components.LiveWaveformMeter
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -147,6 +148,7 @@ private val shadowDrills = listOf(
 )
 
 data class PracticeUiState(
+    val isLoading: Boolean = false,
     val stories: List<StoryDialogue> = emptyList(),
     val completedStoryIds: Set<String> = emptySet(),
     val radioEpisodes: List<RadioEpisode> = emptyList(),
@@ -157,14 +159,15 @@ data class PracticeUiState(
     val matchBlitzBestScore: Int = 0,
     val scenarios: List<RoleplayScenario> = emptyList(),
     val ttsSpeaking: Boolean = false,
+    val audioError: String? = null,
     val sttState: SttState = SttState.Idle,
-    val activeTtsEngine: String = "",
-    val activeSttEngine: String = "",
     val activeAiBackend: String = "",
     val isShadowRecording: Boolean = false,
     val shadowRms: Float = 0f,
     val hasShadowRecording: Boolean = false,
+    val recordingError: String? = null,
     val pronunciationResult: PronunciationResult? = null,
+    val scoreSaveError: String? = null,
     val callStreakDays: Int = 0,
     val totalCallsCompleted: Int = 0,
     val defaultSpeed: TtsSpeed = TtsSpeed.NORMAL,
@@ -176,14 +179,19 @@ class PracticeViewModel @Inject constructor(
     progressRepository: ProgressRepository,
     srsRepository: SrsRepository,
     private val aiTutorEngine: LocalAiTutorEngine,
-    private val ttsEngine: SpeechSynthesizerEngine,
+    ttsEngine: SpeechSynthesizerEngine,
     private val sttEngine: SpeechRecognizerEngine,
     private val shadowRecorder: LocalAudioShadowRecorder,
     private val evaluateSpeechAttempt: EvaluateSpeechAttemptUseCase,
     preferencesRepository: UserPreferencesRepository,
 ) : ViewModel() {
 
-    private val pronunciationFlow = MutableStateFlow<PronunciationResult?>(null)
+    private val voice = ScreenVoice(ttsEngine)
+    private val scoreFlow = MutableStateFlow<SpeechScore?>(null)
+    private val recordingErrorFlow = MutableStateFlow<String?>(null)
+
+    /** The take of the phrase on the screen. The recorder may hold one of another phrase or screen. */
+    private val phraseTakeIdFlow = MutableStateFlow<Long?>(null)
     private var currentPhrase: ShadowPhrase = shadowDrills.first()
     private var awaitingSttResult = false
 
@@ -194,12 +202,10 @@ class PracticeViewModel @Inject constructor(
                     is SttState.Result -> {
                         if (!awaitingSttResult) return@collect
                         awaitingSttResult = false
-                        pronunciationFlow.value = evaluateSpeechAttempt(
-                            targetGerman = currentPhrase.german,
-                            transcript = stt.transcript,
-                            todayEpochDay = LocalDate.now().toEpochDay(),
-                            wordTimestamps = stt.wordTimestamps,
-                        )
+                        stt.takeId?.let { phraseTakeIdFlow.value = it }
+                        val phrase = currentPhrase
+                        val score = evaluateSpeechAttempt.scoreAndSave(phrase.german, stt)
+                        if (currentPhrase == phrase) scoreFlow.value = score
                     }
                     is SttState.Error -> awaitingSttResult = false
                     else -> Unit
@@ -233,21 +239,23 @@ class PracticeViewModel @Inject constructor(
             sttEngine.state,
             shadowRecorder.isRecording,
             shadowRecorder.rmsLevel,
-            shadowRecorder.hasRecording,
-        ) { tts, stt, rec, rms, has ->
-            SpeechPart(tts, stt, rec, rms, has)
+            shadowRecorder.takeId,
+        ) { tts, stt, rec, rms, takeId ->
+            SpeechPart(tts, stt, rec, rms, takeId)
         },
         combine(
-            pronunciationFlow,
+            scoreFlow,
             aiTutorEngine.capabilities,
-            ttsEngine.activeEngineName,
-            sttEngine.activeEngineName,
-        ) { result, caps, ttsName, sttName ->
+            voice.error,
+            recordingErrorFlow,
+            phraseTakeIdFlow,
+        ) { score, caps, audioError, recordingError, phraseTakeId ->
             PracticeMeta(
-                pronunciationResult = result,
+                score = score,
                 activeAiBackend = caps.activeBackend.label,
-                activeTtsEngine = ttsName,
-                activeSttEngine = sttName,
+                audioError = audioError,
+                recordingError = recordingError,
+                phraseTakeId = phraseTakeId,
             )
         },
     ) { partA, partB, speech, meta ->
@@ -262,20 +270,21 @@ class PracticeViewModel @Inject constructor(
             matchBlitzBestScore = partB.matchBlitzBestScore,
             scenarios = aiTutorEngine.roleplayScenarios(),
             ttsSpeaking = speech.tts is TtsState.Speaking,
+            audioError = meta.audioError,
             sttState = speech.stt,
             isShadowRecording = speech.isRecording,
             shadowRms = speech.rms,
-            hasShadowRecording = speech.hasRecording,
-            pronunciationResult = meta.pronunciationResult,
+            hasShadowRecording = speech.takeId != null && speech.takeId == meta.phraseTakeId,
+            recordingError = meta.recordingError,
+            pronunciationResult = meta.score?.result,
+            scoreSaveError = meta.score?.saveError,
             activeAiBackend = meta.activeAiBackend,
-            activeTtsEngine = meta.activeTtsEngine,
-            activeSttEngine = meta.activeSttEngine,
             callStreakDays = partB.callStreakDays,
             totalCallsCompleted = partB.totalCallsCompleted,
         )
     }.combine(preferencesRepository.observePreferences()) { state, prefs ->
         state.copy(defaultSpeed = prefs.defaultTtsSpeed)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PracticeUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PracticeUiState(isLoading = true))
 
     private data class ContentPartA(
         val stories: List<StoryDialogue>,
@@ -298,21 +307,24 @@ class PracticeViewModel @Inject constructor(
         val stt: SttState,
         val isRecording: Boolean,
         val rms: Float,
-        val hasRecording: Boolean,
+        val takeId: Long?,
     )
 
     private data class PracticeMeta(
-        val pronunciationResult: PronunciationResult?,
+        val score: SpeechScore?,
         val activeAiBackend: String,
-        val activeTtsEngine: String,
-        val activeSttEngine: String,
+        val audioError: String?,
+        val recordingError: String?,
+        val phraseTakeId: Long?,
     )
 
     fun selectPhrase(phrase: ShadowPhrase) {
         if (currentPhrase.id == phrase.id) return
         abandonListening()
+        stopRecorder()
+        phraseTakeIdFlow.value = null
         currentPhrase = phrase
-        pronunciationFlow.value = null
+        scoreFlow.value = null
     }
 
     private fun abandonListening() {
@@ -322,19 +334,24 @@ class PracticeViewModel @Inject constructor(
         }
     }
 
+    private fun stopRecorder() {
+        shadowRecorder.stopRecording()
+        shadowRecorder.stopPlayback()
+        recordingErrorFlow.value = null
+    }
+
     fun speak(text: String, speed: TtsSpeed) {
         abandonListening()
-        shadowRecorder.stopRecording()
-        ttsEngine.speak(text, speed)
+        stopRecorder()
+        voice.speak(text, speed)
     }
 
     fun toggleStt() {
         if (sttEngine.state.value is SttState.Listening) {
             sttEngine.finishListening()
         } else {
-            ttsEngine.stop()
-            shadowRecorder.stopRecording()
-            shadowRecorder.stopPlayback()
+            voice.stop()
+            stopRecorder()
             awaitingSttResult = true
             sttEngine.startListening()
         }
@@ -345,23 +362,27 @@ class PracticeViewModel @Inject constructor(
             shadowRecorder.stopRecording()
         } else {
             abandonListening()
-            ttsEngine.stop()
-            shadowRecorder.stopPlayback()
-            shadowRecorder.startRecording()
+            voice.stop()
+            stopRecorder()
+            phraseTakeIdFlow.value = shadowRecorder.startRecording()
+            if (phraseTakeIdFlow.value == null) {
+                recordingErrorFlow.value = "The recording could not start. Another app may be using the microphone."
+            }
         }
     }
 
     fun playShadowRecording() {
         abandonListening()
+        voice.stop()
+        stopRecorder()
         shadowRecorder.playLastRecording()
     }
 
     fun stopAll() {
         awaitingSttResult = false
-        ttsEngine.stop()
+        voice.stop()
         sttEngine.reset()
-        shadowRecorder.stopRecording()
-        shadowRecorder.stopPlayback()
+        stopRecorder()
     }
 }
 
@@ -483,126 +504,134 @@ internal fun PracticeScreen(
         onSelectPhrase(selectedPhrase)
     }
 
-    BoxWithConstraints(
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
     ) {
-        val isWide = maxWidth >= 700.dp
+        BoxWithConstraints(modifier = Modifier.weight(1f)) {
+            val isWide = maxWidth >= 700.dp
 
-        if (isWide) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 24.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                PracticeHeader(activeAiBackend = state.activeAiBackend)
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                ) {
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        contentPadding = PaddingValues(bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        practiceInteractiveLabItems(
-                            state = state,
-                            selectedDrillLevel = selectedDrillLevel,
-                            filteredDrills = filteredDrills,
-                            safeIdx = safeIdx,
-                            selectedPhrase = selectedPhrase,
-                            micDeniedMessage = micDeniedMessage,
-                            onSelectDrillLevel = { level ->
-                                selectedDrillLevel = level
-                                selectedIdx = 0
-                            },
-                            onSelectDrillIndex = { idx, drill ->
-                                selectedIdx = idx
-                                onSelectPhrase(drill)
-                            },
-                            onOpenMatchBlitz = onOpenMatchBlitz,
-                            onStartCall = onStartCall,
-                            onOpenAlphabetLab = onOpenAlphabetLab,
-                            onOpenMasteryLab = onOpenMasteryLab,
-                            onOpenRoleplay = onOpenRoleplay,
-                            onSpeak = onSpeak,
-                            onRequestSttToggle = onRequestSttToggle,
-                            onRequestShadowToggle = onRequestShadowToggle,
-                            onPlayShadowRecording = onPlayShadowRecording,
-                        )
-                    }
-                    LazyColumn(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        contentPadding = PaddingValues(bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        practiceMediaAndStoriesItems(
-                            state = state,
-                            selectedScenarioLevel = selectedScenarioLevel,
-                            filteredScenarios = filteredScenarios,
-                            onSelectScenarioLevel = { selectedScenarioLevel = it },
-                            onOpenVideo = onOpenVideo,
-                            onOpenRadio = onOpenRadio,
-                            onOpenRoleplay = onOpenRoleplay,
-                            onOpenStory = onOpenStory,
-                        )
-                    }
-                }
+            if (state.isLoading) {
+                CenteredSpinner()
+                return@BoxWithConstraints
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                item(key = "practice_header") {
+
+            if (isWide) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
                     PracticeHeader(activeAiBackend = state.activeAiBackend)
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        LazyColumn(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            contentPadding = PaddingValues(bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            practiceInteractiveLabItems(
+                                state = state,
+                                selectedDrillLevel = selectedDrillLevel,
+                                filteredDrills = filteredDrills,
+                                safeIdx = safeIdx,
+                                selectedPhrase = selectedPhrase,
+                                micDeniedMessage = micDeniedMessage,
+                                onSelectDrillLevel = { level ->
+                                    selectedDrillLevel = level
+                                    selectedIdx = 0
+                                },
+                                onSelectDrillIndex = { idx, drill ->
+                                    selectedIdx = idx
+                                    onSelectPhrase(drill)
+                                },
+                                onOpenMatchBlitz = onOpenMatchBlitz,
+                                onStartCall = onStartCall,
+                                onOpenAlphabetLab = onOpenAlphabetLab,
+                                onOpenMasteryLab = onOpenMasteryLab,
+                                onOpenRoleplay = onOpenRoleplay,
+                                onSpeak = onSpeak,
+                                onRequestSttToggle = onRequestSttToggle,
+                                onRequestShadowToggle = onRequestShadowToggle,
+                                onPlayShadowRecording = onPlayShadowRecording,
+                            )
+                        }
+                        LazyColumn(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            contentPadding = PaddingValues(bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            practiceMediaAndStoriesItems(
+                                state = state,
+                                selectedScenarioLevel = selectedScenarioLevel,
+                                filteredScenarios = filteredScenarios,
+                                onSelectScenarioLevel = { selectedScenarioLevel = it },
+                                onOpenVideo = onOpenVideo,
+                                onOpenRadio = onOpenRadio,
+                                onOpenRoleplay = onOpenRoleplay,
+                                onOpenStory = onOpenStory,
+                            )
+                        }
+                    }
                 }
-                practiceInteractiveLabItems(
-                    state = state,
-                    selectedDrillLevel = selectedDrillLevel,
-                    filteredDrills = filteredDrills,
-                    safeIdx = safeIdx,
-                    selectedPhrase = selectedPhrase,
-                    micDeniedMessage = micDeniedMessage,
-                    onSelectDrillLevel = { level ->
-                        selectedDrillLevel = level
-                        selectedIdx = 0
-                    },
-                    onSelectDrillIndex = { idx, drill ->
-                        selectedIdx = idx
-                        onSelectPhrase(drill)
-                    },
-                    onOpenMatchBlitz = onOpenMatchBlitz,
-                    onStartCall = onStartCall,
-                    onOpenAlphabetLab = onOpenAlphabetLab,
-                    onOpenMasteryLab = onOpenMasteryLab,
-                    onOpenRoleplay = onOpenRoleplay,
-                    onSpeak = onSpeak,
-                    onRequestSttToggle = onRequestSttToggle,
-                    onRequestShadowToggle = onRequestShadowToggle,
-                    onPlayShadowRecording = onPlayShadowRecording,
-                )
-                practiceMediaAndStoriesItems(
-                    state = state,
-                    selectedScenarioLevel = selectedScenarioLevel,
-                    filteredScenarios = filteredScenarios,
-                    onSelectScenarioLevel = { selectedScenarioLevel = it },
-                    onOpenVideo = onOpenVideo,
-                    onOpenRadio = onOpenRadio,
-                    onOpenRoleplay = onOpenRoleplay,
-                    onOpenStory = onOpenStory,
-                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    item(key = "practice_header") {
+                        PracticeHeader(activeAiBackend = state.activeAiBackend)
+                    }
+                    practiceInteractiveLabItems(
+                        state = state,
+                        selectedDrillLevel = selectedDrillLevel,
+                        filteredDrills = filteredDrills,
+                        safeIdx = safeIdx,
+                        selectedPhrase = selectedPhrase,
+                        micDeniedMessage = micDeniedMessage,
+                        onSelectDrillLevel = { level ->
+                            selectedDrillLevel = level
+                            selectedIdx = 0
+                        },
+                        onSelectDrillIndex = { idx, drill ->
+                            selectedIdx = idx
+                            onSelectPhrase(drill)
+                        },
+                        onOpenMatchBlitz = onOpenMatchBlitz,
+                        onStartCall = onStartCall,
+                        onOpenAlphabetLab = onOpenAlphabetLab,
+                        onOpenMasteryLab = onOpenMasteryLab,
+                        onOpenRoleplay = onOpenRoleplay,
+                        onSpeak = onSpeak,
+                        onRequestSttToggle = onRequestSttToggle,
+                        onRequestShadowToggle = onRequestShadowToggle,
+                        onPlayShadowRecording = onPlayShadowRecording,
+                    )
+                    practiceMediaAndStoriesItems(
+                        state = state,
+                        selectedScenarioLevel = selectedScenarioLevel,
+                        filteredScenarios = filteredScenarios,
+                        onSelectScenarioLevel = { selectedScenarioLevel = it },
+                        onOpenVideo = onOpenVideo,
+                        onOpenRadio = onOpenRadio,
+                        onOpenRoleplay = onOpenRoleplay,
+                        onOpenStory = onOpenStory,
+                    )
+                }
             }
         }
+        ErrorBar(state.audioError)
     }
 }
 
@@ -824,7 +853,7 @@ private fun LazyListScope.practiceInteractiveLabItems(
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Speaking & Shadowing Lab", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
                 Text(
-                    "${shadowDrills.size} CEFR drills · TTS: ${state.activeTtsEngine} · STT: ${state.activeSttEngine}",
+                    "${shadowDrills.size} CEFR drills",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -854,7 +883,7 @@ private fun LazyListScope.practiceInteractiveLabItems(
                         FilterChip(
                             selected = safeIdx == idx,
                             onClick = { onSelectDrillIndex(idx, drill) },
-                            label = { Text("${drill.id.uppercase()} · ${drill.level.code}") },
+                            label = { Text("Drill ${idx + 1} · ${drill.level.code}") },
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         )
                     }
@@ -881,10 +910,10 @@ private fun LazyListScope.practiceInteractiveLabItems(
                     isRecording = isListening || state.isShadowRecording,
                 )
 
-                if (state.sttState is SttState.Error) {
-                    SpeakingErrorText((state.sttState as SttState.Error).message)
-                }
-                micDeniedMessage?.let { MicDeniedNotice(it) }
+                SpeakingErrors(
+                    errors = listOfNotNull((state.sttState as? SttState.Error)?.message, state.recordingError, state.scoreSaveError),
+                    micDeniedMessage = micDeniedMessage,
+                )
 
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -922,9 +951,7 @@ private fun LazyListScope.practiceInteractiveLabItems(
                     }
                 }
 
-                state.pronunciationResult?.let { result ->
-                    SpeakingScoreCard(result = result)
-                }
+                SpeakingScore(state.pronunciationResult)
             }
         }
     }
@@ -945,7 +972,7 @@ private fun LazyListScope.practiceInteractiveLabItems(
                 Icon(Icons.Rounded.Spellcheck, contentDescription = null, modifier = Modifier.size(28.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Sentence Grammar Checker", style = MaterialTheme.typography.titleMedium)
-                    Text("Check noun gender, accusative/dative case, 'weil' clauses & V2 word order offline.", style = MaterialTheme.typography.bodySmall)
+                    Text("Finds common mistakes with articles, cases, 'weil' clauses & word order, offline.", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

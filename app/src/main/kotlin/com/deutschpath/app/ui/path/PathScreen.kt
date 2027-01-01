@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -32,6 +33,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.BusinessCenter
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.Favorite
@@ -59,6 +62,7 @@ import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.ShoppingBasket
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Train
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.rounded.WavingHand
@@ -93,6 +97,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -103,6 +108,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -194,8 +200,8 @@ class PathViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val seedErrorFlow = MutableStateFlow<String?>(null)
-    private val failures = Channel<String>(Channel.BUFFERED)
-    val messages: Flow<String> = failures.receiveAsFlow()
+    private val notices = Channel<String>(Channel.BUFFERED)
+    val messages: Flow<String> = notices.receiveAsFlow()
 
     init {
         retrySeed()
@@ -210,7 +216,7 @@ class PathViewModel @Inject constructor(
                 throw ce
             } catch (e: Exception) {
                 Log.e("DeutschPath", "Curriculum seeding failed", e)
-                seedErrorFlow.value = e.message ?: "Could not load offline curriculum."
+                seedErrorFlow.value = STORAGE_HINT
             }
         }
     }
@@ -219,16 +225,17 @@ class PathViewModel @Inject constructor(
         if (!quest.isCompleted || quest.isClaimed) return
         viewModelScope.launch {
             try {
-                progressRepository.claimDailyQuest(
+                val claimed = progressRepository.claimDailyQuest(
                     questId = quest.id,
                     rewardXp = quest.rewardXp,
                     epochDay = quest.epochDay,
                 )
+                if (claimed) notices.send("${quest.rewardXp} XP claimed")
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
                 Log.e("DeutschPath", "Claiming a quest failed", e)
-                failures.send("Your reward was not saved. $STORAGE_HINT")
+                notices.send("Your reward was not saved. $STORAGE_HINT")
             }
         }
     }
@@ -318,6 +325,8 @@ fun PathRoute(
     onOpenAlphabetLab: (() -> Unit)? = null,
     onOpenMasteryLab: (() -> Unit)? = null,
     onStartCall: ((personaName: String, topicId: String?) -> Unit)? = null,
+    onOpenPacks: () -> Unit = onOpenProfile,
+    onOpenReview: () -> Unit = {},
     viewModel: PathViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -327,6 +336,8 @@ fun PathRoute(
         onOpenGuidebook = onOpenGuidebook,
         onOpenStory = onOpenStory,
         onOpenProfile = onOpenProfile,
+        onOpenPacks = onOpenPacks,
+        onOpenReview = onOpenReview,
         onOpenRoleplay = onOpenRoleplay,
         onOpenRadio = onOpenRadio,
         onOpenVideo = onOpenVideo,
@@ -357,6 +368,8 @@ fun PathScreen(
     onClaimQuest: (DailyQuest) -> Unit = {},
     onRetrySeed: () -> Unit = {},
     messages: Flow<String> = emptyFlow(),
+    onOpenPacks: () -> Unit = onOpenProfile,
+    onOpenReview: () -> Unit = {},
 ) {
     // Null follows the current lesson, so the open unit moves along with the learner.
     var selectedUnitId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -394,7 +407,6 @@ fun PathScreen(
     val claimQuest: (DailyQuest) -> Unit = { quest ->
         if (state.preferences.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         onClaimQuest(quest)
-        showMessage("${quest.rewardXp} XP claimed")
     }
 
     BoxWithConstraints(
@@ -466,6 +478,8 @@ fun PathScreen(
                     onOpenMasteryLab = onOpenMasteryLab,
                     onStartCall = onStartCall,
                     onOpenProfile = onOpenProfile,
+                    onOpenPacks = onOpenPacks,
+                    onOpenReview = onOpenReview,
                     onOpenSections = { showSectionSheet = true },
                     onClaimQuest = claimQuest,
                     showInlineLessons = false,
@@ -517,6 +531,8 @@ fun PathScreen(
                 onOpenMasteryLab = onOpenMasteryLab,
                 onStartCall = onStartCall,
                 onOpenProfile = onOpenProfile,
+                onOpenPacks = onOpenPacks,
+                onOpenReview = onOpenReview,
                 onOpenSections = { showSectionSheet = true },
                 onClaimQuest = claimQuest,
                 showInlineLessons = true,
@@ -565,7 +581,7 @@ fun PathScreen(
                     scope.launch {
                         sheetState.hide()
                         showSectionSheet = false
-                        onOpenProfile()
+                        onOpenPacks()
                     }
                 },
             )
@@ -580,7 +596,7 @@ private const val SECTION_HEADER = "section_header"
 private fun roadmapItemIndices(state: PathUiState, hasLabsEntry: Boolean): Map<String, Int> {
     val unitsBySection = state.units.groupBy { it.sectionId }
     var cursor = PRIMARY_ACTION_INDEX
-    if (state.isFirstRun || state.currentLesson != null) cursor++
+    if (state.units.isNotEmpty()) cursor++
     if (state.dailyQuests.isNotEmpty()) cursor++
     if (hasLabsEntry) cursor++
     return buildMap {
@@ -654,6 +670,8 @@ private fun RoadmapColumn(
     onOpenMasteryLab: (() -> Unit)?,
     onStartCall: ((personaName: String, topicId: String?) -> Unit)?,
     onOpenProfile: () -> Unit,
+    onOpenPacks: () -> Unit,
+    onOpenReview: () -> Unit,
     onOpenSections: () -> Unit,
     onClaimQuest: (DailyQuest) -> Unit,
     showInlineLessons: Boolean,
@@ -722,6 +740,22 @@ private fun RoadmapColumn(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+            }
+        } else if (state.units.isNotEmpty()) {
+            // Every installed lesson is done: the same slot still says what comes next.
+            item(key = "continue_cta") {
+                val hasNextPack = state.availableOptionalPackCount > 0
+                TactileButton(
+                    onClick = if (hasNextPack) onOpenPacks else onOpenReview,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(
+                        if (hasNextPack) Icons.Rounded.Download else Icons.Rounded.Style,
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(if (hasNextPack) "Get the next pack" else "Review")
                 }
             }
         }
@@ -804,29 +838,12 @@ private fun RoadmapColumn(
                             contentColor = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = "A1.1 Das Alphabet · Phonics Lab",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Text(
-                                        text = "30 letters, 6 phonics rules, 18-syllable test & 21 words",
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                Button(
-                                    onClick = onOpenAlphabetLab,
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                ) {
-                                    Text("Open Lab")
-                                }
-                            }
+                            LabCardContent(
+                                title = "A1.1 Das Alphabet · Phonics Lab",
+                                detail = "30 letters, 6 phonics rules, 18-syllable test & 21 words",
+                                buttonLabel = "Open Lab",
+                                onOpen = onOpenAlphabetLab,
+                            )
                         }
                     }
                     if (onOpenMasteryLab != null) {
@@ -836,29 +853,12 @@ private fun RoadmapColumn(
                             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Row(
-                                modifier = Modifier.padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = "Mastery Lab · B2–C1 & 90-Day Sprint",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Text(
-                                        text = "24 traps, 24 idioms, 8 cheat sheets & 30 speaking prompts",
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                Button(
-                                    onClick = onOpenMasteryLab,
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                ) {
-                                    Text("Open Mastery")
-                                }
-                            }
+                            LabCardContent(
+                                title = "Mastery Lab · B2–C1 & 90-Day Sprint",
+                                detail = "24 traps, 24 idioms, 8 cheat sheets & 30 speaking prompts",
+                                buttonLabel = "Open Mastery",
+                                onOpen = onOpenMasteryLab,
+                            )
                         }
                     }
                 }
@@ -951,7 +951,7 @@ private fun RoadmapColumn(
                         }
                         Spacer(Modifier.width(12.dp))
                         FilledTonalButton(
-                            onClick = onOpenProfile,
+                            onClick = onOpenPacks,
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                         ) {
                             Text("Packs")
@@ -959,6 +959,41 @@ private fun RoadmapColumn(
                     }
                 }
             }
+        }
+    }
+}
+
+/** The narrowest the text of a lab card may get, in sp so that it grows with the learner's font size. */
+private val LabTextMinWidth = 128.sp
+
+/** Text beside its button, and the button below the text when the text would get too narrow, as at large font sizes. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LabCardContent(title: String, detail: String, buttonLabel: String, onOpen: () -> Unit) {
+    FlowRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.CenterVertically)
+                .weight(1f)
+                .widthIn(min = with(LocalDensity.current) { LabTextMinWidth.toDp() }),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(text = detail, style = MaterialTheme.typography.bodySmall)
+        }
+        Button(
+            onClick = onOpen,
+            modifier = Modifier
+                .align(Alignment.CenterVertically)
+                .defaultMinSize(minHeight = 48.dp),
+        ) {
+            Text(buttonLabel)
         }
     }
 }
@@ -984,6 +1019,8 @@ private fun RoadmapHud(
                     Text(
                         text = "DeutschPath",
                         style = MaterialTheme.typography.headlineMedium,
+                        autoSize = TextAutoSize.StepBased(maxFontSize = MaterialTheme.typography.headlineMedium.fontSize),
+                        maxLines = 1,
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     state.cefrEstimate?.let { est ->
@@ -1042,7 +1079,11 @@ private fun RoadmapHud(
                     MetricPill(
                         icon = Icons.Rounded.Favorite,
                         value = "${state.progress.heartsRemaining}",
-                        contentDesc = "${state.progress.heartsRemaining} hearts remaining",
+                        contentDesc = if (state.progress.heartsRemaining == 1) {
+                            "1 heart remaining"
+                        } else {
+                            "${state.progress.heartsRemaining} hearts remaining"
+                        },
                         tint = MaterialTheme.colorScheme.tertiary,
                         onClick = onOpenProfile,
                     )
@@ -1050,7 +1091,7 @@ private fun RoadmapHud(
             }
             if (state.isStreakAtRisk) {
                 Text(
-                    text = "Practise today to keep your ${state.progress.currentStreakDays}-day streak",
+                    text = "Practice today to keep your ${state.progress.currentStreakDays}-day streak",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
@@ -1112,6 +1153,7 @@ private fun DailyQuestsCard(
                     text = "Daily Quests",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() },
                 )
                 Text(
                     text = "$completedCount / ${quests.size}",
@@ -1293,7 +1335,7 @@ private fun SectionBanner(
                     color = palette.accent,
                 )
                 Text(
-                    text = "units",
+                    text = if (units.size == 1) "unit" else "units",
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
@@ -1323,6 +1365,7 @@ private fun SectionSwitcherSheetContent(
             text = "Jump to Section",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
+            modifier = Modifier.semantics { heading() },
         )
         sections.forEach { section ->
             val secUnits = unitsBySection[section.id].orEmpty()
@@ -1363,7 +1406,13 @@ private fun SectionSwitcherSheetContent(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp),
             ) {
-                Text("Download $availableOptionalPackCount more offline packs")
+                Text(
+                    if (availableOptionalPackCount == 1) {
+                        "Download 1 more offline pack"
+                    } else {
+                        "Download $availableOptionalPackCount more offline packs"
+                    },
+                )
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -1468,7 +1517,7 @@ private fun UnitPathNodeCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = "$completedCount / ${unit.lessons.size} lessons complete",
+                        text = "$completedCount / ${unit.lessons.size} ${if (unit.lessons.size == 1) "lesson" else "lessons"} complete",
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.accent,
                     )
@@ -1673,7 +1722,7 @@ private fun UnitDetailPane(
                         UnitContentButton(
                             label = "Roleplay",
                             icon = Icons.Rounded.Forum,
-                            state = unit.stepState(isCompleted = false),
+                            state = unit.roleplayState(),
                             onOpen = { onOpenRoleplay(roleplayId) },
                             onLockedTap = onLockedTap,
                         )
@@ -1715,7 +1764,7 @@ private fun LessonRowItem(
         color = when (state) {
             StepState.COMPLETED -> semantic.successContainer.copy(alpha = 0.65f)
             StepState.LOCKED -> MaterialTheme.colorScheme.surfaceContainerHigh
-            StepState.CURRENT, StepState.AVAILABLE -> MaterialTheme.colorScheme.surfaceContainerLowest
+            StepState.CURRENT, StepState.AVAILABLE, StepState.OPEN -> MaterialTheme.colorScheme.surfaceContainerLowest
         },
         border = if (state == StepState.CURRENT) {
             BorderStroke(2.dp, accentColor)
@@ -1732,13 +1781,13 @@ private fun LessonRowItem(
                 imageVector = when (state) {
                     StepState.COMPLETED -> Icons.Rounded.CheckCircle
                     StepState.LOCKED -> Icons.Rounded.Lock
-                    StepState.CURRENT, StepState.AVAILABLE -> Icons.Rounded.PlayArrow
+                    StepState.CURRENT, StepState.AVAILABLE, StepState.OPEN -> Icons.Rounded.PlayArrow
                 },
                 contentDescription = null,
                 tint = when (state) {
                     StepState.COMPLETED -> semantic.success
                     StepState.LOCKED -> MaterialTheme.colorScheme.onSurfaceVariant
-                    StepState.CURRENT, StepState.AVAILABLE -> accentColor
+                    StepState.CURRENT, StepState.AVAILABLE, StepState.OPEN -> accentColor
                 },
             )
             Column(modifier = Modifier.weight(1f)) {

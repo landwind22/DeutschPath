@@ -155,7 +155,7 @@ private val LightSectionPalettes = mapOf(
         pathLine = Color(0xFF8ABFA9),
     ),
     "sec_2" to SectionPalette(
-        accent = Color(0xFF9A5B08),
+        accent = Color(0xFF8A5207),
         onAccent = Color.White,
         container = Color(0xFFFDE4BD),
         onContainer = Color(0xFF3E2400),

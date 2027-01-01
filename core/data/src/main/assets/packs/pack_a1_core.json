@@ -1,6 +1,6 @@
 {
   "packId": "pack_a1_core",
-  "version": 3,
+  "version": 4,
   "title": "A1 Core: Rookie & Explorer (Units 1–8)",
   "description": "Sections 1–2: greetings, family, café, home, market, cases, directions, clothing & modal verbs.",
   "cefrLevel": "A1_INTRO",
@@ -610,7 +610,7 @@
         "v_sein",
         "v_deutschland"
       ],
-      "englishPrompt": "Are you from Germany? (formal)",
+      "englishPrompt": "Are you from Germany?",
       "targetGermanTokens": [
         "Sind",
         "Sie",
@@ -1201,7 +1201,7 @@
         "v_haben",
         "v_kuchen"
       ],
-      "englishPrompt": "Do you also have cake? (formal)",
+      "englishPrompt": "Do you also have cake?",
       "targetGermanTokens": [
         "Haben",
         "Sie",
@@ -2048,7 +2048,7 @@
       "id": "u4h_e5",
       "lessonId": "u4h_l1",
       "prompt": "Say the apartment description aloud.",
-      "grammarHint": "Pronounce soft 'ch' in Küche and crisp 'z' in Zimmer.",
+      "grammarHint": "Round your lips for 'ü' in Küche, then say a soft 'ch'.",
       "relatedVocabIds": [
         "vh_kueche",
         "vh_hell"
@@ -2154,16 +2154,14 @@
       "type": "fill_in_blank",
       "id": "u4h_e10",
       "lessonId": "u4h_l2",
-      "prompt": "Translate 'key' with its article.",
+      "prompt": "Fill in the article of 'Schlüssel' (key).",
       "grammarHint": "'Schlüssel' is masculine.",
       "relatedVocabIds": [
         "vh_schluessel"
       ],
       "sentenceTemplate": "Wo ist ___ Schlüssel?",
       "blankAnswer": "der",
-      "acceptedAnswers": [
-        "mein"
-      ],
+      "acceptedAnswers": [],
       "wordHints": [
         "masculine nominative"
       ],
@@ -2211,7 +2209,7 @@
       "type": "sentence_build",
       "id": "u4h_e13",
       "lessonId": "u4h_l3",
-      "prompt": "Build: 'The living room is very bright.'",
+      "prompt": "Build: 'The room is very bright.'",
       "grammarHint": "Subject + sein + adjective.",
       "relatedVocabIds": [
         "vh_zimmer",
@@ -2239,7 +2237,7 @@
       "id": "u4h_e14",
       "lessonId": "u4h_l3",
       "prompt": "Listen carefully to the rent amount.",
-      "grammarHint": "Focus on 'Warmmiete' (rent including heating/utilities).",
+      "grammarHint": "'die Miete' is the rent, and 'achthundert' is 800.",
       "relatedVocabIds": [
         "vh_miete"
       ],
@@ -2409,7 +2407,7 @@
       "type": "sentence_build",
       "id": "u7_e8",
       "lessonId": "u7_l2",
-      "prompt": "Build: 'May I try the coat on?'",
+      "prompt": "Build: 'Can I try the coat on?'",
       "grammarHint": "Modal verb 'Kann' starts the question; infinitive goes to the end.",
       "relatedVocabIds": [
         "v7_mantel",
@@ -2549,7 +2547,7 @@
       "id": "u7_e14",
       "lessonId": "u7_l3",
       "prompt": "Listen for where the fitting rooms are.",
-      "grammarHint": "Notice 'links' vs 'rechts'.",
+      "grammarHint": "'rechts neben' means to the right of; 'links neben' means to the left of.",
       "relatedVocabIds": [
         "v7_kasse"
       ],
@@ -2558,7 +2556,7 @@
       "options": [
         "Next to the exit",
         "Left of the door",
-        "Right next to the checkout",
+        "To the right of the checkout",
         "On the second floor"
       ],
       "correctIndex": 2
@@ -2668,7 +2666,7 @@
       "id": "u8_e5",
       "lessonId": "u8_l1",
       "prompt": "Ask a friend about weekend plans.",
-      "grammarHint": "Pronounce 'ch' softly in machst and Wochenende.",
+      "grammarHint": "Say the hard, throaty 'ch' in machst and Wochenende.",
       "relatedVocabIds": [
         "v8_wochenende"
       ],
@@ -2873,7 +2871,7 @@
         "v8_konzert"
       ],
       "targetGerman": "Wollen wir morgen ins Konzert gehen?",
-      "englishMeaning": "Do we want to go to the concert tomorrow?",
+      "englishMeaning": "Shall we go to a concert tomorrow?",
       "ipaHint": "[ˈvɔlən viːɐ̯ ˈmɔʁɡn̩ ɪns kɔnˈtsɛʁt ˈɡeːən]",
       "phoneticFocus": "w='v' & z='ts'"
     }
@@ -4557,7 +4555,7 @@
             ],
             [
               "ä / ö / ü",
-              "Rounded vowels",
+              "open 'e' / rounded lips for ö, ü",
               "Käse, zwölf, tschüss"
             ],
             [

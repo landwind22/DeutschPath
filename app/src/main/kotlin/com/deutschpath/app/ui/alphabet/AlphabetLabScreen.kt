@@ -1,5 +1,6 @@
 package com.deutschpath.app.ui.alphabet
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -64,6 +65,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.app.ui.common.ErrorBar
+import com.deutschpath.app.ui.common.STORAGE_HINT
+import com.deutschpath.app.ui.practice.ScreenVoice
 import com.deutschpath.core.domain.phonics.AlphabetLetter
 import com.deutschpath.core.domain.phonics.GermanAlphabetCurriculum
 import com.deutschpath.core.domain.phonics.PhonicsAnchorWord
@@ -80,86 +84,115 @@ import com.deutschpath.core.ui.components.GenderPill
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class AlphabetLabUiState(
     val isSpeaking: Boolean = false,
-    val activeTtsEngine: String = "",
+    val audioError: String? = null,
     val srsVocabIds: Set<String> = emptySet(),
-    val selfTestCompletedRuns: Int = 0,
+    val wordSaveError: String? = null,
+    val selfTestSaveError: String? = null,
     val defaultSpeed: TtsSpeed = TtsSpeed.NORMAL,
 )
 
 @HiltViewModel
 class AlphabetLabViewModel @Inject constructor(
-    private val ttsEngine: SpeechSynthesizerEngine,
+    ttsEngine: SpeechSynthesizerEngine,
     private val srsRepository: SrsRepository,
     private val progressRepository: ProgressRepository,
     preferencesRepository: UserPreferencesRepository,
 ) : ViewModel() {
 
-    private val selfTestRunsFlow = MutableStateFlow(0)
+    private val voice = ScreenVoice(ttsEngine)
+    private val wordSaveErrorFlow = MutableStateFlow<String?>(null)
+    private val selfTestSaveErrorFlow = MutableStateFlow<String?>(null)
     private var recordedCurrentRun = false
+    private var selfTestRun = 0
 
     val uiState: StateFlow<AlphabetLabUiState> = combine(
         ttsEngine.state,
-        ttsEngine.activeEngineName,
         srsRepository.observeAllCards(),
-        selfTestRunsFlow,
+        combine(voice.error, wordSaveErrorFlow, selfTestSaveErrorFlow, ::Triple),
         preferencesRepository.observePreferences(),
-    ) { tts, engineName, cards, runs, prefs ->
+    ) { tts, cards, (audioError, wordSaveError, selfTestSaveError), prefs ->
         AlphabetLabUiState(
             isSpeaking = tts is TtsState.Speaking,
-            activeTtsEngine = engineName,
+            audioError = audioError,
             srsVocabIds = cards.map { it.vocabId }.toSet(),
-            selfTestCompletedRuns = runs,
+            wordSaveError = wordSaveError,
+            selfTestSaveError = selfTestSaveError,
             defaultSpeed = prefs.defaultTtsSpeed,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AlphabetLabUiState())
 
     fun speak(text: String, speed: TtsSpeed = TtsSpeed.NORMAL) {
-        ttsEngine.speak(text, speed)
+        voice.speak(text, speed)
     }
 
     fun stopAudio() {
-        ttsEngine.stop()
+        voice.stop()
     }
 
-    fun addWordToSrs(word: PhonicsAnchorWord) {
-        viewModelScope.launch {
-            srsRepository.upsertCardsForVocab(listOf(word.toVocabEntry()), LocalDate.now().toEpochDay())
-        }
-    }
+    fun addWordToSrs(word: PhonicsAnchorWord) = addToSrs(listOf(word), failure = "This word was not added.")
 
-    fun addAllWordsToSrs() {
-        viewModelScope.launch {
-            srsRepository.upsertCardsForVocab(
-                GermanAlphabetCurriculum.anchorWords.map { it.toVocabEntry() },
-                LocalDate.now().toEpochDay(),
-            )
-        }
+    fun addAllWordsToSrs() = addToSrs(GermanAlphabetCurriculum.anchorWords, failure = "These words were not added.")
+
+    private fun addToSrs(words: List<PhonicsAnchorWord>, failure: String) = save(wordSaveErrorFlow, failure) {
+        srsRepository.upsertCardsForVocab(words.map { it.toVocabEntry() }, LocalDate.now().toEpochDay())
     }
 
     fun recordSelfTestComplete(knownCount: Int, totalCount: Int) {
         if (recordedCurrentRun) return
         recordedCurrentRun = true
+        val savedRun = selfTestRun
         val scorePercent = ((knownCount * 100) / totalCount.coerceAtLeast(1)).coerceIn(0, 100)
-        viewModelScope.launch {
+        save(
+            errorFlow = selfTestSaveErrorFlow,
+            failure = "This self-test was not saved.",
+            isCurrent = { selfTestRun == savedRun },
+            onFailure = { recordedCurrentRun = false },
+        ) {
             progressRepository.recordPractice(
                 xpEarned = if (scorePercent >= 70) 8 else 3,
                 epochDay = LocalDate.now().toEpochDay(),
             )
-            selfTestRunsFlow.value += 1
         }
     }
 
     fun resetSelfTestRun() {
+        selfTestRun++
         recordedCurrentRun = false
+        selfTestSaveErrorFlow.value = null
+    }
+
+    private fun save(
+        errorFlow: MutableStateFlow<String?>,
+        failure: String,
+        isCurrent: () -> Boolean = { true },
+        onFailure: () -> Unit = {},
+        write: suspend () -> Unit,
+    ) {
+        errorFlow.value = null
+        viewModelScope.launch {
+            try {
+                withContext(NonCancellable) { write() }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.e("DeutschPath", failure, e)
+                if (!isCurrent()) return@launch
+                onFailure()
+                errorFlow.value = "$failure $STORAGE_HINT"
+            }
+        }
     }
 }
 
@@ -198,11 +231,8 @@ fun AlphabetLabScreen(
     var activeTab by rememberSaveable { mutableIntStateOf(0) }
     var slowModeChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val slowMode = slowModeChoice ?: (state.defaultSpeed == TtsSpeed.SLOW)
-    val activeSpeed = when {
-        slowMode -> TtsSpeed.SLOW
-        state.defaultSpeed == TtsSpeed.SLOW -> TtsSpeed.NORMAL
-        else -> state.defaultSpeed
-    }
+    val fullSpeed = if (state.defaultSpeed == TtsSpeed.SLOW) TtsSpeed.NORMAL else state.defaultSpeed
+    val activeSpeed = if (slowMode) TtsSpeed.SLOW else fullSpeed
     val tabs = listOf("Letters", "Rules", "Test", "Words")
 
     Scaffold(
@@ -210,16 +240,7 @@ fun AlphabetLabScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text("Das Alphabet · Phonics Lab", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-                        if (state.activeTtsEngine.isNotBlank()) {
-                            Text(
-                                "Offline TTS: ${state.activeTtsEngine}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    Text("Das Alphabet · Phonics Lab", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
@@ -239,7 +260,7 @@ fun AlphabetLabScreen(
                             .defaultMinSize(minHeight = 48.dp)
                             .semantics {
                                 contentDescription = when (activeSpeed) {
-                                    TtsSpeed.SLOW -> "Slow speed active, switch to normal"
+                                    TtsSpeed.SLOW -> "Slow speed active, switch to ${fullSpeed.name.lowercase()}"
                                     TtsSpeed.NORMAL -> "Normal speed active, switch to slow"
                                     TtsSpeed.FAST -> "Fast speed active, switch to slow"
                                 }
@@ -247,6 +268,10 @@ fun AlphabetLabScreen(
                     )
                 },
             )
+        },
+        bottomBar = {
+            val errors = listOfNotNull(state.wordSaveError, state.audioError)
+            ErrorBar(errors.joinToString("\n").ifEmpty { null })
         },
     ) { innerPadding ->
         Column(
@@ -284,6 +309,7 @@ fun AlphabetLabScreen(
                         isSpeaking = state.isSpeaking,
                         activeSpeed = activeSpeed,
                         onSpeak = onSpeak,
+                        saveError = state.selfTestSaveError,
                         onComplete = onSelfTestComplete,
                         onReset = onResetSelfTestRun,
                     )
@@ -557,6 +583,7 @@ private fun SelfTestTabContent(
     isSpeaking: Boolean,
     activeSpeed: TtsSpeed,
     onSpeak: (String, TtsSpeed) -> Unit,
+    saveError: String?,
     onComplete: (knownCount: Int, totalCount: Int) -> Unit,
     onReset: () -> Unit,
 ) {
@@ -586,11 +613,22 @@ private fun SelfTestTabContent(
                     ) {
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(44.dp))
                         Text("Self-Test Complete!", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
-                        Text(
-                            "$knownCount / ${items.size} mastered",
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                        )
+                        Column(
+                            modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("$knownCount / ${items.size} mastered", style = MaterialTheme.typography.titleMedium)
+                            saveError?.let { Text(it, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center) }
+                        }
+                        if (saveError != null) {
+                            OutlinedButton(
+                                onClick = { onComplete(knownCount, items.size) },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                            ) {
+                                Text("Save again")
+                            }
+                        }
                         Button(
                             onClick = {
                                 testIndex = 0

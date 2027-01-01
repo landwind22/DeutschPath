@@ -1,6 +1,6 @@
 {
   "packId": "pack_c1_master",
-  "version": 2,
+  "version": 3,
   "title": "Section 7: Master C1 (Units 22–24)",
   "description": "Full passive voice, past Konjunktiv II & Konjunktiv I reported speech, word formation, N-declension & native idioms.",
   "cefrLevel": "C1",
@@ -209,7 +209,7 @@
         "Er hörte zu, damit mich unterbrechen."
       ],
       "correctIndex": 0,
-      "germanAudioText": "ohne mich zu unterbrechen"
+      "germanAudioText": "Er hörte zu, ohne mich zu unterbrechen."
     },
     {
       "type": "fill_in_blank",
@@ -508,7 +508,7 @@
       "type": "fill_in_blank",
       "id": "u23_e3",
       "lessonId": "u23_l1",
-      "prompt": "Complete the reported speech: 'She said she has no idea.'",
+      "prompt": "Complete the reported speech: 'She said she had no idea.'",
       "grammarHint": "Konjunktiv I of haben (3rd sg.) = habe.",
       "relatedVocabIds": [
         "v23_habe",
@@ -626,7 +626,7 @@
         "They are regional synonyms"
       ],
       "correctIndex": 1,
-      "germanAudioText": "Ich konnte gestern / Ich könnte morgen"
+      "germanAudioText": "Gestern konnte ich nicht kommen. Morgen könnte ich kommen."
     },
     {
       "type": "word_match",
@@ -717,8 +717,8 @@
       "type": "listening",
       "id": "u23_e14",
       "lessonId": "u23_l3",
-      "prompt": "Listen for the nuance of 'sollte'.",
-      "grammarHint": "sollen in Konj. II translates to 'ought to / should'.",
+      "prompt": "Listen for the meaning of 'hätte ... müssen'.",
+      "grammarHint": "'hätte ... müssen' means it was necessary, but it did not happen.",
       "relatedVocabIds": [
         "v23_beweis"
       ],
@@ -737,7 +737,7 @@
       "id": "u23_e15",
       "lessonId": "u23_l3",
       "prompt": "Say the double-infinitive regret aloud.",
-      "grammarHint": "Emphasize rounded 'ä' in hätte and clean 'ö' in sollen.",
+      "grammarHint": "Say an open 'ä' in hätte and a rounded 'ü' in früher.",
       "relatedVocabIds": [],
       "targetGerman": "Ich hätte mich früher darauf vorbereiten sollen.",
       "englishMeaning": "I should have prepared for it earlier.",
@@ -797,7 +797,7 @@
       "type": "multiple_choice",
       "id": "u24_e3",
       "lessonId": "u24_l1",
-      "prompt": "What gender is EVERY noun ending in -heit, -keit, -ung, or -schaft?",
+      "prompt": "What gender are nouns with the suffix -heit, -keit, -ung, or -schaft?",
       "grammarHint": "One of German's most reliable rules.",
       "relatedVocabIds": [
         "v24_freundschaft",
@@ -810,7 +810,7 @@
         "Varies"
       ],
       "correctIndex": 1,
-      "germanAudioText": "die Freundschaft"
+      "germanAudioText": "Freiheit, Möglichkeit, Zeitung, Freundschaft"
     },
     {
       "type": "fill_in_blank",
@@ -875,7 +875,7 @@
       "blankAnswer": "Kunden",
       "acceptedAnswers": [],
       "wordHints": [
-        "add -n"
+        "der Kunde, dative"
       ],
       "translation": "He is speaking with a customer."
     },
@@ -1296,8 +1296,8 @@
       "english": "news report / bulletin",
       "ipa": "[ˈmɛldʊŋ]",
       "partOfSpeech": "noun",
-      "exampleGerman": "Laut der Meldung komme der Zug später.",
-      "exampleEnglish": "According to the report the train comes later.",
+      "exampleGerman": "In der Meldung heißt es, der Zug komme später.",
+      "exampleEnglish": "The report says the train is coming later.",
       "plural": "die Meldungen"
     },
     {
@@ -1980,7 +1980,7 @@
         },
         {
           "speaker": "Nadia",
-          "german": "Ach so, stell dein Licht nicht unter den Scheffel! Jetzt ist es nur noch ein Katzensprung bis zur Muttersprachler-Routine.",
+          "german": "Ach komm, stell dein Licht nicht unter den Scheffel! Jetzt ist es nur noch ein Katzensprung bis zur Muttersprachler-Routine.",
           "english": "Oh come on, don't be so modest! Now it's just a stone's throw to native-level flow."
         }
       ],

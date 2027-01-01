@@ -4,6 +4,7 @@ import com.deutschpath.core.model.Achievement
 import com.deutschpath.core.model.AchievementId
 import com.deutschpath.core.model.AiModelSpec
 import com.deutschpath.core.model.AnswerExplanation
+import com.deutschpath.core.model.BackupImport
 import com.deutschpath.core.model.BackupPreview
 import com.deutschpath.core.model.CallPersona
 import com.deutschpath.core.model.CallSessionRecord
@@ -71,28 +72,39 @@ interface ProgressRepository {
     fun observeCompletedVideoIds(): Flow<Set<String>>
     fun observeClaimedQuestIds(epochDay: Long): Flow<Set<String>>
     fun observeAllClaimedQuestIds(): Flow<Set<String>>
+
+    /** How often the lesson was completed so far. Read it when the lesson opens and pass it when the lesson ends. */
+    suspend fun lessonCompletedCount(lessonId: String): Int
+
+    /**
+     * With [completedCountAtStart], a lesson that was already recorded since it was opened is not recorded again.
+     * Without it, every call records a completion.
+     */
     suspend fun recordLessonCompletion(
         lessonId: String,
         unitId: String,
         scorePercent: Int,
         xpEarned: Int,
         epochDay: Long,
+        completedCountAtStart: Int? = null,
     )
+    /** These three return the XP that was really added, which is less for a repeat. */
     suspend fun recordStoryCompletion(
         storyId: String,
         xpEarned: Int,
         epochDay: Long,
-    )
+    ): Int
     suspend fun recordRadioCompletion(
         episodeId: String,
         xpEarned: Int,
         epochDay: Long,
-    )
+        usedBlindListening: Boolean = false,
+    ): Int
     suspend fun recordVideoCompletion(
         videoId: String,
         xpEarned: Int,
         epochDay: Long,
-    )
+    ): Int
     suspend fun recordMatchBlitzResult(
         matchedPairs: Int,
         xpEarned: Int,
@@ -105,7 +117,9 @@ interface ProgressRepository {
         rewardXp: Int,
         epochDay: Long,
     ): Boolean
-    suspend fun recordSrsReview(epochDay: Long, xpEarned: Int)
+
+    /** Saves the new schedule of [card] and counts the review, both or neither. */
+    suspend fun recordSrsReview(card: SrsCard, epochDay: Long, xpEarned: Int)
     suspend fun recordSpeakingAttempt(scorePercent: Int, epochDay: Long)
     suspend fun decrementHeart(): Int
     suspend fun refillHearts()
@@ -138,7 +152,11 @@ interface ContentPackRepository {
 }
 
 interface UserPreferencesRepository {
+    /** Shows defaults while the settings cannot be read, so that the app stays usable. */
     fun observePreferences(): Flow<UserPreferences>
+
+    /** The settings as they are stored. Fails when they cannot be read, for work that defaults would harm. */
+    suspend fun savedPreferences(): UserPreferences = observePreferences().first()
     suspend fun update(transform: (UserPreferences) -> UserPreferences)
 }
 
@@ -171,7 +189,7 @@ interface ProgressBackupRepository {
     suspend fun exportBackup(): DeutschPathBackup
     /** Reads the file without changing anything. */
     suspend fun previewBackupJson(rawJson: String): Result<BackupPreview>
-    suspend fun importBackupJson(rawJson: String): Result<DeutschPathBackup>
+    suspend fun importBackupJson(rawJson: String): Result<BackupImport>
 
     companion object {
         const val MAX_BACKUP_BYTES = 5 * 1024 * 1024
@@ -213,10 +231,16 @@ interface SpeechRecognizerEngine {
 interface LocalAudioShadowRecorder {
     val isRecording: StateFlow<Boolean>
     val rmsLevel: StateFlow<Float>
-    val hasRecording: StateFlow<Boolean>
-    fun startRecording(): Boolean
+
+    /** The take that is kept, or null. All screens share one recorder, so a screen offers only a take whose id it knows. */
+    val takeId: StateFlow<Long?>
+
+    /** Returns the id that the take will have, or null if the microphone could not be opened. */
+    fun startRecording(): Long?
     fun stopRecording()
-    fun ingestExternalPcm16k(pcmBytes: ByteArray): Boolean = false
+
+    /** Keeps what another part of the app recorded. Returns the id of that take, or null if it was not kept. */
+    fun ingestExternalPcm16k(pcmBytes: ByteArray): Long? = null
     fun playLastRecording(onComplete: () -> Unit = {})
     fun stopPlayback()
     fun release()
@@ -229,6 +253,12 @@ fun interface LocalModelAdmissionGate {
 interface VoiceCallRepository {
     fun observeCallSessions(): Flow<List<CallSessionRecord>>
     fun observeMemoryFacts(): Flow<List<LearnerMemoryFact>>
+
+    /**
+     * A call can be saved again under the same id while it goes on: its day then gets only what is new, and the call
+     * stays on the day of its first save. A save with fewer turns than the stored one is out of date and leaves the
+     * call as it is. Returns only the achievements that this save unlocked, so a recap adds up what each save returned.
+     */
     suspend fun recordCallSession(
         session: CallSessionRecord,
         newFacts: List<LearnerMemoryFact>,

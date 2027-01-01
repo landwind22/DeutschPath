@@ -28,6 +28,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -196,18 +197,21 @@ class LocalModelOperationsCoordinatorTest {
         coordinator.verifyModel("llama32_1b_q4")
         advanceUntilIdle()
         assertNull(coordinator.busyModelId.value)
-        assertTrue(coordinator.status.value!!.message.contains("checksum mismatch"))
+        assertEquals("The model file did not pass the check. Import it again.", coordinator.status.value!!.message)
+        assertFalse(coordinator.status.value!!.message.contains("checksum mismatch"))
 
         coordinator.importModelFromUri("llama32_1b_q4", Uri.parse("content://test/broken.gguf"))
         advanceUntilIdle()
         assertNull(coordinator.busyModelId.value)
-        assertTrue(coordinator.status.value!!.message.contains("stream exploded"))
+        assertEquals("The model was not imported. Try again.", coordinator.status.value!!.message)
+        assertFalse(coordinator.status.value!!.message.contains("stream exploded"))
 
         engine.removeException = IllegalStateException("disk busy")
         coordinator.removeModel("llama32_1b_q4")
         advanceUntilIdle()
         assertNull(coordinator.busyModelId.value)
-        assertTrue(coordinator.status.value!!.message.contains("disk busy"))
+        assertEquals("The model was not removed. Close anything that uses it, then try again.", coordinator.status.value!!.message)
+        assertFalse(coordinator.status.value!!.message.contains("disk busy"))
     }
 
     @Test
@@ -245,7 +249,8 @@ class LocalModelOperationsCoordinatorTest {
         coordinator.verifyModel(LocalSttModelPaths.TINY_ASR_MODEL_ID)
         advanceUntilIdle()
         assertEquals(1, sttChangedCalls)
-        assertTrue(coordinator.status.value!!.message.contains("corrupt"))
+        assertEquals("The model file did not pass the check. Import it again.", coordinator.status.value!!.message)
+        assertFalse(coordinator.status.value!!.message.contains("corrupt"))
 
         engine.removeException = IllegalStateException("sidecar delete failed")
         coordinator.removeModel(LocalSttModelPaths.TINY_ASR_MODEL_ID)

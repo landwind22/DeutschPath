@@ -1,6 +1,6 @@
 {
   "packId": "pack_b1_champion",
-  "version": 2,
+  "version": 3,
   "title": "Section 5: Champion B1 (Units 16–18)",
   "description": "Media & society, narrative Präteritum & Genitive, Konjunktiv II, passive voice & relative clauses.",
   "cefrLevel": "B1",
@@ -254,7 +254,7 @@
       "id": "u16_e5",
       "lessonId": "u16_l1",
       "prompt": "State an opinion politely.",
-      "grammarHint": "Rounded ö in Lösung, soft ch in nach.",
+      "grammarHint": "Rounded ö in Lösung, hard ch in nach.",
       "relatedVocabIds": [
         "v16_meinung",
         "v16_loesung"
@@ -1717,7 +1717,7 @@
         "State balanced opinions with einerseits...andererseits"
       ],
       "explanationBlocks": [
-        "Every German noun ending in -ung (Bildung, Meinung, Lösung) or -schaft (Gesellschaft) is 100% feminine (die).",
+        "Nouns with the suffix -ung (Bildung, Meinung, Lösung) or -schaft (Gesellschaft) are feminine (die).",
         "Express purpose with 'um ... zu + Infinitiv' when the subject is the same ('Ich lerne, um Erfolg zu haben'), and 'damit' when subjects differ ('Ich erkläre es, damit du es verstehst')."
       ],
       "tables": [
@@ -1775,7 +1775,7 @@
       ],
       "tables": [
         {
-          "title": "The Genitive Case (4th Case)",
+          "title": "The Genitive Case",
           "caption": "Ask 'Wessen?' (Whose?) to identify Genitive.",
           "headers": [
             "Gender",
@@ -2237,8 +2237,8 @@
           "startMs": 8000,
           "endMs": 12000,
           "speaker": "Nora",
-          "german": "Unser Plan wird sicher erreicht!",
-          "english": "Our plan will surely be achieved!",
+          "german": "Unser Ziel wird sicher erreicht!",
+          "english": "Our goal will surely be achieved!",
           "ipa": "[vɪʁt ˈzɪçɐ ɛɐ̯ˈʁaɪ̯çt]",
           "keyVocabNote": "Present passive"
         }

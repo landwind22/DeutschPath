@@ -28,6 +28,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import com.deutschpath.app.ui.call.VoiceVideoCallRoute
 import com.deutschpath.app.ui.call.VoiceVideoCallViewModel
 import com.deutschpath.app.ui.match.MatchBlitzRoute
@@ -80,14 +82,17 @@ import com.deutschpath.core.model.VideoCue
 import com.deutschpath.core.model.VideoLesson
 import com.deutschpath.core.model.VocabEntry
 import com.deutschpath.core.ui.theme.DeutschPathTheme
+import java.io.IOException
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -196,6 +201,7 @@ class CallAndMediaTest {
         openMatchRoundWithOnePair(progress)
 
         composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.waitForIdle()
 
         assertTrue(left)
         assertEquals(listOf(1), progress.matchedPairs)
@@ -210,7 +216,7 @@ class CallAndMediaTest {
         assertFalse(left)
 
         composeRule.onNodeWithText("Save again").performScrollTo().performClick()
-        composeRule.onNodeWithText("Could not save this round.").assertDoesNotExist()
+        composeRule.onNodeWithText("Could not save this round.", substring = true).assertDoesNotExist()
         assertEquals(listOf(1), progress.matchedPairs)
     }
 
@@ -229,7 +235,7 @@ class CallAndMediaTest {
         progress: StubProgress = StubProgress(),
         tts: StubTts = StubTts(),
     ) {
-        val vm = StoryReaderViewModel(StubCurriculum(story = story), progress, StubPreferences(), tts)
+        val vm = StoryReaderViewModel(StubCurriculum(story = story), progress, StubPreferences(), tts, StubSounds(), SavedStateHandle())
         composeRule.setContent {
             DeutschPathTheme { StoryReaderRoute("story_1", onBack = { left = true }, viewModel = vm) }
         }
@@ -249,7 +255,7 @@ class CallAndMediaTest {
         composeRule.onNodeWithText("Wien").performClick()
         scrollTo(completeStory)
         composeRule.onNode(completeStory).assertIsEnabled().performClick()
-        composeRule.onNode(completeStory).performClick()
+        composeRule.onNodeWithText("Finish").performClick()
 
         assertTrue(left)
         assertEquals(listOf(25), progress.storyXp)
@@ -281,7 +287,7 @@ class CallAndMediaTest {
 
         scrollTo(completeStory)
         composeRule.onNode(completeStory).performClick()
-        assertTrue(left)
+        composeRule.onNodeWithText("Gut gemacht! +25 XP").assertIsDisplayed()
         assertEquals(listOf(25), progress.storyXp)
     }
 
@@ -298,7 +304,7 @@ class CallAndMediaTest {
     @Test
     fun `a closed story does not stop the voice that the next screen already uses`() {
         val tts = StubTts()
-        val vm = StoryReaderViewModel(StubCurriculum(story = sampleStory), StubProgress(), StubPreferences(), tts)
+        val vm = StoryReaderViewModel(StubCurriculum(story = sampleStory), StubProgress(), StubPreferences(), tts, StubSounds(), SavedStateHandle())
         var shown by mutableStateOf(true)
         composeRule.setContent {
             DeutschPathTheme { if (shown) StoryReaderRoute("story_1", onBack = {}, viewModel = vm) }
@@ -327,7 +333,7 @@ class CallAndMediaTest {
 
     @Test
     fun `a missing radio episode says so and leads back`() {
-        val vm = RadioEpisodeViewModel(StubCurriculum(), StubProgress(), StubTts())
+        val vm = RadioEpisodeViewModel(StubCurriculum(), StubProgress(), StubTts(), StubPreferences(), StubSounds(), SavedStateHandle())
         composeRule.setContent {
             DeutschPathTheme { RadioEpisodeRoute("gone", onBack = { left = true }, viewModel = vm) }
         }
@@ -336,7 +342,7 @@ class CallAndMediaTest {
 
     @Test
     fun `a missing video says so and leads back`() {
-        val vm = VideoLessonViewModel(StubCurriculum(), StubProgress(), StubTts())
+        val vm = VideoLessonViewModel(StubCurriculum(), StubProgress(), StubTts(), StubPreferences(), StubSounds(), SavedStateHandle())
         composeRule.runOnUiThread { vm.load("gone") }
         setVideoContent { VideoLessonUiState(isMissing = vm.isMissing.value) }
         assertNotFoundLeadsBack("This video could not be opened.")
@@ -482,7 +488,7 @@ class CallAndMediaViewModelTest {
     }
 
     private fun TestScope.startedCall(): VoiceVideoCallViewModel {
-        val vm = callViewModel(tts = tts, stt = stt)
+        val vm = callViewModel(tts = tts, stt = stt).closedAfterTest(this)
         vm.setMicPermission(true)
         vm.startCall("KLARA", null)
         runCurrent()
@@ -574,15 +580,28 @@ class CallAndMediaViewModelTest {
     }
 
     @Test
-    fun `a turn sent just before the phone rotates is answered`() = runTest(dispatcher) {
+    fun `a turn sent just before the phone rotates is answered, and hands-free waits for the answer`() = runTest(dispatcher) {
         val vm = startedCall()
+        vm.setHandsFree(true)
         vm.submitUserTurn("Mir geht es gut!")
         vm.pauseAudioAndTimer()
         runCurrent()
 
         assertEquals(listOf("Mir geht es gut!"), vm.uiState.value.turns.filter { it.isUser }.map { it.german })
         assertFalse(vm.uiState.value.isThinking)
-        assertFalse(vm.uiState.value.turns.last().isUser)
+        val answer = vm.uiState.value.turns.last()
+        assertFalse(answer.isUser)
+        assertFalse(answer.german in tts.spoken)
+
+        vm.onResume()
+        waitForHandsFree()
+        assertEquals(listOf(answer.german), tts.spoken.drop(1))
+        assertEquals("The answer is still being spoken", 0, stt.starts)
+
+        tts.finishLine()
+        waitForHandsFree()
+        assertEquals(1, stt.starts)
+        vm.pauseAudioAndTimer()
     }
 
     @Test
@@ -688,15 +707,23 @@ private val sampleScenario = RoleplayScenario(
     suggestedReplies = emptyList(),
 )
 
-private fun callViewModel(
+/** The clock of an open call never stops, so a test that fails before it ends the call would run forever. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun VoiceVideoCallViewModel.closedAfterTest(test: TestScope): VoiceVideoCallViewModel = also { vm ->
+    test.backgroundScope.coroutineContext.job.invokeOnCompletion { vm.viewModelScope.cancel() }
+}
+
+internal fun callViewModel(
     calls: StubVoiceCalls = StubVoiceCalls(),
-    tts: StubTts = StubTts(),
+    tts: SpeechSynthesizerEngine = StubTts(),
     stt: StubStt = StubStt(),
+    cards: SrsRepository = unstubbed<SrsRepository>(),
+    tutor: StubTutor = StubTutor(),
 ) = VoiceVideoCallViewModel(
     voiceCallRepository = calls,
     progressRepository = StubProgress(),
-    srsRepository = unstubbed<SrsRepository>(),
-    aiTutorEngine = StubTutor(),
+    srsRepository = cards,
+    aiTutorEngine = tutor,
     ttsEngine = tts,
     sttEngine = stt,
 )
@@ -706,6 +733,7 @@ private fun roleplayViewModel(
     tutor: StubTutor = StubTutor(),
     stt: StubStt = StubStt(),
 ) = RoleplayViewModel(
+    savedStateHandle = SavedStateHandle(),
     aiTutorEngine = tutor,
     ttsEngine = StubTts(),
     sttEngine = stt,
@@ -725,12 +753,12 @@ private fun matchViewModel(
 )
 
 /** A stand-in whose every member fails, so the stubs below declare only the members that these screens use. */
-private inline fun <reified T : Any> unstubbed(): T =
+internal inline fun <reified T : Any> unstubbed(): T =
     Proxy.newProxyInstance(T::class.java.classLoader, arrayOf<Class<*>>(T::class.java)) { _, method, _ ->
         error("${T::class.java.simpleName}.${method.name} is not stubbed")
     } as T
 
-private class StubProgress : ProgressRepository by unstubbed<ProgressRepository>() {
+internal class StubProgress : ProgressRepository by unstubbed<ProgressRepository>() {
     var failNextSave = false
     val storyXp = mutableListOf<Int>()
     val practiceXp = mutableListOf<Int>()
@@ -741,9 +769,10 @@ private class StubProgress : ProgressRepository by unstubbed<ProgressRepository>
     override fun observeCompletedRadioIds(): Flow<Set<String>> = flowOf(emptySet())
     override fun observeCompletedVideoIds(): Flow<Set<String>> = flowOf(emptySet())
 
-    override suspend fun recordStoryCompletion(storyId: String, xpEarned: Int, epochDay: Long) {
+    override suspend fun recordStoryCompletion(storyId: String, xpEarned: Int, epochDay: Long): Int {
         failIfAsked()
         storyXp += xpEarned
+        return xpEarned
     }
 
     override suspend fun recordPractice(xpEarned: Int, epochDay: Long) {
@@ -780,19 +809,47 @@ private class StubPreferences(private val preferences: UserPreferences = UserPre
     override suspend fun update(transform: (UserPreferences) -> UserPreferences) = Unit
 }
 
-private class StubVoiceCalls : VoiceCallRepository by unstubbed<VoiceCallRepository>() {
-    val saved = mutableListOf<CallSessionRecord>()
+/** Keeps the contract of [VoiceCallRepository.recordCallSession]. The second achievement comes with the second turn. */
+internal class StubVoiceCalls : VoiceCallRepository by unstubbed<VoiceCallRepository>() {
+    private val rows = linkedMapOf<String, CallSessionRecord>()
+    private val unlocked = mutableSetOf<AchievementId>()
+    val saved: List<CallSessionRecord> get() = rows.values.toList()
+    val savedFacts = mutableSetOf<String>()
+    val deletedFacts = mutableListOf<String>()
+    var saveGate = CompletableDeferred(Unit)
+    var failNextSave = false
+
     override fun observeMemoryFacts(): Flow<List<LearnerMemoryFact>> = flowOf(emptyList())
+
     override suspend fun recordCallSession(
         session: CallSessionRecord,
         newFacts: List<LearnerMemoryFact>,
     ): List<AchievementId> {
-        saved += session
-        return emptyList()
+        saveGate.await()
+        if (failNextSave) {
+            failNextSave = false
+            throw IOException("database or disk is full (code 13 SQLITE_FULL)")
+        }
+        val stored = rows[session.id]
+        val call = when {
+            stored == null -> session
+            session.userTurns < stored.userTurns -> stored
+            else -> session.copy(epochDay = stored.epochDay, xpEarned = maxOf(session.xpEarned, stored.xpEarned))
+        }
+        rows[session.id] = call
+        savedFacts += newFacts.map { it.id }
+        return listOfNotNull(
+            AchievementId.FIRST_VIDEO_CALL,
+            AchievementId.FIRST_SPEAKING_90.takeIf { call.userTurns >= 2 },
+        ).filter(unlocked::add)
+    }
+
+    override suspend fun deleteMemoryFact(factId: String) {
+        deletedFacts += factId
     }
 }
 
-private class StubTutor : LocalAiTutorEngine by unstubbed<LocalAiTutorEngine>() {
+internal class StubTutor : LocalAiTutorEngine by unstubbed<LocalAiTutorEngine>() {
     var replyGate = CompletableDeferred(Unit)
 
     override val capabilities = MutableStateFlow(
@@ -823,13 +880,17 @@ private class StubTutor : LocalAiTutorEngine by unstubbed<LocalAiTutorEngine>() 
         userMessage: String,
         history: List<CallTurn>,
         memoryFacts: List<LearnerMemoryFact>,
-    ): CallTurn? = null
+    ): CallTurn? {
+        replyGate.await()
+        return null
+    }
 }
 
-private class StubTts : SpeechSynthesizerEngine {
+internal class StubTts : SpeechSynthesizerEngine {
     override val state = MutableStateFlow<TtsState>(TtsState.Idle)
     override val events = MutableSharedFlow<TtsEvent>(extraBufferCapacity = 8)
     override val activeEngineName = MutableStateFlow("Stub TTS")
+    val spoken = mutableListOf<String>()
     var stops = 0
     private var session = 0L
 
@@ -838,6 +899,7 @@ private class StubTts : SpeechSynthesizerEngine {
     }
 
     override fun speakTracked(text: String, speed: TtsSpeed): Long {
+        spoken += text
         session += 1
         return session
     }
@@ -852,12 +914,12 @@ private class StubTts : SpeechSynthesizerEngine {
         events.tryEmit(TtsEvent.Completed(session))
     }
 
-    fun failLine() {
-        events.tryEmit(TtsEvent.Failed(session, "No German voice"))
+    fun failLine(message: String = "No German voice") {
+        events.tryEmit(TtsEvent.Failed(session, message))
     }
 }
 
-private class StubStt : SpeechRecognizerEngine {
+internal class StubStt : SpeechRecognizerEngine {
     override val state = MutableStateFlow<SttState>(SttState.Idle)
     override val activeEngineName = MutableStateFlow("Stub STT")
     var starts = 0
