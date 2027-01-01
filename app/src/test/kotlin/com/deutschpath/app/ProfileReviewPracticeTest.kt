@@ -521,10 +521,10 @@ class ProfileReviewPracticeTest {
         for (scale in listOf(1f, 1.3f, 2f)) {
             fontScale = scale
             composeRule.waitForIdle()
-            for (text in listOf("der Kaffee", "Show answer")) {
-                val node = composeRule.onNodeWithText(text)
-                println("MEASURE $scale $text ${node.getUnclippedBoundsInRoot()} ${node.getBoundsInRoot()}")
-            }
+            val word = composeRule.onNodeWithText("der Kaffee", useUnmergedTree = true)
+            assertEquals("The word is cut off at $scale", word.getUnclippedBoundsInRoot(), word.getBoundsInRoot())
+            val button = composeRule.onNodeWithText("Show answer").assertIsDisplayed()
+            if (scale < 2f) assertEquals("The button is cut off at $scale", button.getUnclippedBoundsInRoot(), button.getBoundsInRoot())
         }
     }
 

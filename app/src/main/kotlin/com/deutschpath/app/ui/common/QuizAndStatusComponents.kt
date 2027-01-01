@@ -156,14 +156,18 @@ internal fun ErrorMessage(
     }
 }
 
-/** Scrolls to this element when it appears and each time [key] changes. Without a key it stays where it is. */
+/**
+ * Scrolls to this element when it appears and each time [key] changes. Without a key it stays where it is.
+ * Where this element and [butKeep] do not both fit, [butKeep] is the one that is whole.
+ */
 @Composable
-internal fun Modifier.scrollIntoViewOn(key: Any?): Modifier {
+internal fun Modifier.scrollIntoViewOn(key: Any?, butKeep: BringIntoViewRequester? = null): Modifier {
     val place = remember { BringIntoViewRequester() }
     LaunchedEffect(key) {
         if (key != null) {
             withFrameNanos {} // The new content has its size from the next frame on.
             place.bringIntoView()
+            butKeep?.bringIntoView()
         }
     }
     return bringIntoViewRequester(place)

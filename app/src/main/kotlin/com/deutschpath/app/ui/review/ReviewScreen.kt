@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -45,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -567,6 +570,7 @@ private fun SrsDeckPane(
             }
             val isRevealed = revealedCardId == card.id
             val intervals = previewIntervals(card)
+            val question = remember { BringIntoViewRequester() }
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -584,7 +588,11 @@ private fun SrsDeckPane(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     if (englishFirst) {
-                        Text(card.backEnglish, style = MaterialTheme.typography.headlineMedium)
+                        Text(
+                            card.backEnglish,
+                            style = MaterialTheme.typography.headlineMedium,
+                            modifier = Modifier.bringIntoViewRequester(question),
+                        )
                         if (isRevealed) {
                             GenderPill(card.article)
                             SpokenWord(card.frontGerman, MaterialTheme.typography.titleLarge, MaterialTheme.colorScheme.primary, onSpeak)
@@ -601,7 +609,13 @@ private fun SrsDeckPane(
                         }
                     } else {
                         GenderPill(card.article)
-                        SpokenWord(card.frontGerman, MaterialTheme.typography.headlineMedium, Color.Unspecified, onSpeak)
+                        SpokenWord(
+                            card.frontGerman,
+                            MaterialTheme.typography.headlineMedium,
+                            Color.Unspecified,
+                            onSpeak,
+                            Modifier.bringIntoViewRequester(question),
+                        )
                         if (isRevealed) {
                             Text(card.backEnglish, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                             Text(card.ipa, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -620,7 +634,7 @@ private fun SrsDeckPane(
             }
 
             // The whole card and its buttons do not fit on a phone held sideways.
-            Box(Modifier.scrollIntoViewOn(card.id to isRevealed)) {
+            Box(Modifier.scrollIntoViewOn(card.id to isRevealed, butKeep = question.takeUnless { isRevealed })) {
                 if (!isRevealed) {
                     Button(
                         onClick = {
@@ -673,8 +687,9 @@ private fun SrsDeckPane(
 
 /** The voice button sits beside the word, so that both and "Show answer" fit on a phone held sideways. */
 @Composable
-private fun SpokenWord(german: String, style: TextStyle, color: Color, onSpeak: (String) -> Unit) {
+private fun SpokenWord(german: String, style: TextStyle, color: Color, onSpeak: (String) -> Unit, modifier: Modifier = Modifier) {
     Row(
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
