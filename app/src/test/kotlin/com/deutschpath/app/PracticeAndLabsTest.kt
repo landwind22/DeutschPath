@@ -88,6 +88,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -925,11 +926,13 @@ class PracticeAndLabsTest {
         val speakingScores = mutableListOf<Int>()
         val practiceXp = mutableListOf<Int>()
         val matchedPairs = mutableListOf<Int>()
+        private val roleplays = MutableStateFlow<Map<String, Int>>(emptyMap())
 
         override fun observeUserProgress(): Flow<UserProgress> = flowOf(UserProgress())
         override fun observeCompletedStoryIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observeCompletedRadioIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observeCompletedVideoIds(): Flow<Set<String>> = flowOf(emptySet())
+        override fun observeCompletedRoleplayIds(): Flow<Set<String>> = roleplays.map { it.keys }
 
         override suspend fun recordSpeakingAttempt(scorePercent: Int, epochDay: Long) {
             write()
@@ -939,6 +942,21 @@ class PracticeAndLabsTest {
         override suspend fun recordPractice(xpEarned: Int, epochDay: Long) {
             write()
             practiceXp += xpEarned
+        }
+
+        override suspend fun roleplayCompletedCount(scenarioId: String): Int = roleplays.value[scenarioId] ?: 0
+
+        override suspend fun recordRoleplayCompletion(
+            scenarioId: String,
+            xpEarned: Int,
+            epochDay: Long,
+            completedCountAtStart: Int?,
+        ) {
+            write()
+            val completedCount = roleplayCompletedCount(scenarioId)
+            if (completedCountAtStart != null && completedCount > completedCountAtStart) return
+            practiceXp += xpEarned
+            roleplays.value += scenarioId to completedCount + 1
         }
 
         override suspend fun recordMatchBlitzResult(matchedPairs: Int, xpEarned: Int, epochDay: Long) {

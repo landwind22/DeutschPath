@@ -188,6 +188,7 @@ class CompleteLessonUseCaseTest {
         override fun observeCompletedStoryIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observeCompletedRadioIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observeCompletedVideoIds(): Flow<Set<String>> = flowOf(emptySet())
+        override fun observeCompletedRoleplayIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observeClaimedQuestIds(epochDay: Long): Flow<Set<String>> = flowOf(emptySet())
         override fun observeAllClaimedQuestIds(): Flow<Set<String>> = flowOf(emptySet())
         override suspend fun lessonCompletedCount(lessonId: String): Int = recordedXp.size
@@ -207,6 +208,13 @@ class CompleteLessonUseCaseTest {
         override suspend fun recordVideoCompletion(videoId: String, xpEarned: Int, epochDay: Long) = xpEarned
         override suspend fun recordMatchBlitzResult(matchedPairs: Int, xpEarned: Int, epochDay: Long) = Unit
         override suspend fun recordPractice(xpEarned: Int, epochDay: Long) = Unit
+        override suspend fun roleplayCompletedCount(scenarioId: String): Int = 0
+        override suspend fun recordRoleplayCompletion(
+            scenarioId: String,
+            xpEarned: Int,
+            epochDay: Long,
+            completedCountAtStart: Int?,
+        ) = Unit
         override suspend fun claimDailyQuest(questId: String, rewardXp: Int, epochDay: Long): Boolean = true
         override suspend fun recordSrsReview(card: SrsCard, epochDay: Long, xpEarned: Int) {
             recordedXp += xpEarned

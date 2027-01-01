@@ -92,6 +92,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.job
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -763,11 +764,13 @@ internal class StubProgress : ProgressRepository by unstubbed<ProgressRepository
     val storyXp = mutableListOf<Int>()
     val practiceXp = mutableListOf<Int>()
     val matchedPairs = mutableListOf<Int>()
+    private val roleplays = MutableStateFlow<Map<String, Int>>(emptyMap())
 
     override fun observeUserProgress(): Flow<UserProgress> = flowOf(UserProgress())
     override fun observeCompletedStoryIds(): Flow<Set<String>> = flowOf(emptySet())
     override fun observeCompletedRadioIds(): Flow<Set<String>> = flowOf(emptySet())
     override fun observeCompletedVideoIds(): Flow<Set<String>> = flowOf(emptySet())
+    override fun observeCompletedRoleplayIds(): Flow<Set<String>> = roleplays.map { it.keys }
 
     override suspend fun recordStoryCompletion(storyId: String, xpEarned: Int, epochDay: Long): Int {
         failIfAsked()
@@ -778,6 +781,21 @@ internal class StubProgress : ProgressRepository by unstubbed<ProgressRepository
     override suspend fun recordPractice(xpEarned: Int, epochDay: Long) {
         failIfAsked()
         practiceXp += xpEarned
+    }
+
+    override suspend fun roleplayCompletedCount(scenarioId: String): Int = roleplays.value[scenarioId] ?: 0
+
+    override suspend fun recordRoleplayCompletion(
+        scenarioId: String,
+        xpEarned: Int,
+        epochDay: Long,
+        completedCountAtStart: Int?,
+    ) {
+        failIfAsked()
+        val completedCount = roleplayCompletedCount(scenarioId)
+        if (completedCountAtStart != null && completedCount > completedCountAtStart) return
+        practiceXp += xpEarned
+        roleplays.value += scenarioId to completedCount + 1
     }
 
     override suspend fun recordMatchBlitzResult(matchedPairs: Int, xpEarned: Int, epochDay: Long) {

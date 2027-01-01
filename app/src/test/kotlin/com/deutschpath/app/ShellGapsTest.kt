@@ -870,6 +870,7 @@ class ShellGapsTest {
         override fun observeCompletedStoryIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observeCompletedRadioIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observeCompletedVideoIds(): Flow<Set<String>> = flowOf(emptySet())
+        override fun observeCompletedRoleplayIds(): Flow<Set<String>> = flowOf(emptySet())
         override suspend fun recordSrsReview(card: SrsCard, epochDay: Long, xpEarned: Int) = srs.saveCard(card)
     }
 

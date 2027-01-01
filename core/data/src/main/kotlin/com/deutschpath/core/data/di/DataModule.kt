@@ -117,6 +117,7 @@ object DataProvidesModule {
                 DeutschPathDatabase.MIGRATION_1_2,
                 DeutschPathDatabase.MIGRATION_2_3,
                 DeutschPathDatabase.MIGRATION_3_4,
+                DeutschPathDatabase.MIGRATION_4_5,
             )
             // Single-file DB avoids omitting -wal/-shm sidecars during Android Auto Backup.
             .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)

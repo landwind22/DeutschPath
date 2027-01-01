@@ -35,6 +35,9 @@ data class DeutschPathBackup(
     val storyCompletions: List<CompletionRecord> = emptyList(),
     val radioCompletions: List<CompletionRecord> = emptyList(),
     val videoCompletions: List<CompletionRecord> = emptyList(),
+    val completedRoleplayIds: List<String> = emptyList(),
+    val roleplayCompletions: List<CompletionRecord> = emptyList(),
+    val lastNewLessonId: String? = null,
 ) {
     companion object {
         const val CURRENT_SCHEMA_VERSION = 3

@@ -70,6 +70,7 @@ interface ProgressRepository {
     fun observeCompletedStoryIds(): Flow<Set<String>>
     fun observeCompletedRadioIds(): Flow<Set<String>>
     fun observeCompletedVideoIds(): Flow<Set<String>>
+    fun observeCompletedRoleplayIds(): Flow<Set<String>>
     fun observeClaimedQuestIds(epochDay: Long): Flow<Set<String>>
     fun observeAllClaimedQuestIds(): Flow<Set<String>>
 
@@ -110,8 +111,22 @@ interface ProgressRepository {
         xpEarned: Int,
         epochDay: Long,
     )
-    /** Practice with no graded result, such as a roleplay or a self-check. Counts towards the day and its quests. */
+    /** Practice with no graded result, such as the free tutor or a self-check. Counts towards the day and its quests. */
     suspend fun recordPractice(xpEarned: Int, epochDay: Long)
+
+    /** How often the roleplay was finished so far. Read it when the roleplay opens and pass it when it is finished. */
+    suspend fun roleplayCompletedCount(scenarioId: String): Int
+
+    /**
+     * Counts a finished roleplay, and for the day the same as [recordPractice], both or neither. With
+     * [completedCountAtStart], a session that was already recorded since it was opened is not recorded or paid again.
+     */
+    suspend fun recordRoleplayCompletion(
+        scenarioId: String,
+        xpEarned: Int,
+        epochDay: Long,
+        completedCountAtStart: Int? = null,
+    )
     suspend fun claimDailyQuest(
         questId: String,
         rewardXp: Int,

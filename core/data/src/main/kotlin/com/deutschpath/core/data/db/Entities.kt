@@ -179,6 +179,7 @@ data class UserStatsEntity(
     val streakFreezeAvailable: Boolean = true,
     @ColumnInfo(defaultValue = "''")
     val streakFreezeUsedEpochDaysCsv: String = "",
+    val lastNewLessonId: String? = null,
 )
 
 @Entity(tableName = "story_completions")
@@ -198,6 +199,13 @@ data class RadioCompletionEntity(
 @Entity(tableName = "video_completions")
 data class VideoCompletionEntity(
     @PrimaryKey val videoId: String,
+    val completedCount: Int,
+    val lastCompletedEpochDay: Long,
+)
+
+@Entity(tableName = "roleplay_completions")
+data class RoleplayCompletionEntity(
+    @PrimaryKey val scenarioId: String,
     val completedCount: Int,
     val lastCompletedEpochDay: Long,
 )
