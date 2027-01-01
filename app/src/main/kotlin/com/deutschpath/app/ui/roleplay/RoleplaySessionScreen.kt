@@ -14,22 +14,20 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -63,7 +61,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -78,6 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -91,6 +89,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -124,6 +123,7 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -131,6 +131,12 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+
+/**
+ * Below this page height the suggested replies and the umlaut keys scroll with the chat, because below it they would leave
+ * it almost no room. Only a part of their height grows with the text.
+ */
+private fun pinnedControlsHeight(fontScale: Float) = 200.dp + 200.dp * fontScale
 
 data class RoleplaySummary(
     val learnerTurns: Int,
@@ -211,6 +217,14 @@ class RoleplayViewModel @Inject constructor(
                     is SttState.Error -> awaitingSttResult = false
                     else -> Unit
                 }
+            }
+        }
+        viewModelScope.launch {
+            try {
+                awaitCancellation()
+            } finally {
+                // The learner left, maybe before the answer to the last reply. The tutor can take seconds to stop.
+                rewardFinishedPractice()
             }
         }
     }
@@ -493,7 +507,8 @@ fun RoleplaySessionRoute(
                 viewModel.speak(lastMessage.text)
             }
             if (!isVoiceCallMode && (pendingScrollToBottom || lastMessage.isUser || isNearBottom)) {
-                listState.animateScrollToItem(state.messages.size)
+                // The result follows the last message. A message is shown from its start, whatever stands below it.
+                listState.animateScrollToItem(state.messages.size - if (state.summary == null) 1 else 0)
                 if (!lastMessage.isUser) {
                     pendingScrollToBottom = false
                 }
@@ -554,53 +569,71 @@ fun RoleplaySessionRoute(
         )
     }
 
+    val suggestedReplies: @Composable (Modifier) -> Unit = { modifier ->
+        state.scenario?.suggestedReplies?.let { suggestions ->
+            FlowRow(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                suggestions.forEach { reply ->
+                    AssistChip(
+                        onClick = { sendUserMessage(reply) },
+                        enabled = !state.isThinking,
+                        label = { Text(reply) },
+                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    val umlautKeys: @Composable (Modifier) -> Unit = { modifier ->
+        GermanUmlautToolbar(onInsertChar = { input = input.insertAtCursor(it) }, modifier = modifier)
+    }
+
     Scaffold(
         topBar = {
-            Column {
-                TopAppBar(
-                    title = {
-                        Column {
-                            Text(
-                                if (state.isFreeTutor) "Sentence Grammar Tutor" else state.scenario?.titleGerman ?: "Roleplay",
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.semantics { heading() },
-                            )
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            if (state.isFreeTutor) "Sentence Grammar Tutor" else state.scenario?.titleGerman ?: "Roleplay",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        if (state.scenario != null) {
+                            ReplyProgress(replies = state.learnerReplies, isFinished = state.isFinished)
+                        } else {
                             Text(
                                 state.activeBackend,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
                         }
-                    },
-                    navigationIcon = {
+                    }
+                },
+                navigationIcon = {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    if (!state.isFreeTutor) {
                         IconButton(
-                            onClick = onBack,
+                            onClick = {
+                                viewModel.stopAudio()
+                                isVoiceCallMode = !isVoiceCallMode
+                            },
                             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                            Icon(
+                                if (isVoiceCallMode) Icons.Rounded.ChatBubbleOutline else Icons.Rounded.Call,
+                                contentDescription = if (isVoiceCallMode) "Switch to chat" else "Switch to voice call",
+                            )
                         }
-                    },
-                    actions = {
-                        if (!state.isFreeTutor) {
-                            IconButton(
-                                onClick = {
-                                    viewModel.stopAudio()
-                                    isVoiceCallMode = !isVoiceCallMode
-                                },
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                            ) {
-                                Icon(
-                                    if (isVoiceCallMode) Icons.Rounded.ChatBubbleOutline else Icons.Rounded.Call,
-                                    contentDescription = if (isVoiceCallMode) "Switch to chat" else "Switch to voice call",
-                                )
-                            }
-                        }
-                    },
-                )
-                if (state.scenario != null) {
-                    ReplyProgress(replies = state.learnerReplies, isFinished = state.isFinished)
-                }
-            }
+                    }
+                },
+            )
         },
         modifier = Modifier.imePadding(),
     ) { padding ->
@@ -787,133 +820,127 @@ fun RoleplaySessionRoute(
             }
             return@Scaffold
         }
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                items(state.messages, key = { it.id }) { msg ->
-                    val align = if (msg.isUser) Alignment.End else Alignment.Start
-                    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = align) {
-                        Surface(
-                            onClick = { viewModel.speak(msg.text) },
-                            shape = MaterialTheme.shapes.large,
-                            color = if (msg.isUser) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                            border = if (msg.isUser) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(msg.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
-                                    Icon(
-                                        Icons.AutoMirrored.Rounded.VolumeUp,
-                                        contentDescription = "Hear message",
-                                        modifier = Modifier.defaultMinSize(minWidth = 18.dp, minHeight = 18.dp),
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                                msg.englishTranslation?.let { tr ->
-                                    Text(tr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val pinsControls = maxHeight >= pinnedControlsHeight(LocalDensity.current.fontScale)
+            Column {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(state.messages, key = { it.id }) { msg ->
+                        val align = if (msg.isUser) Alignment.End else Alignment.Start
+                        Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = align) {
+                            Surface(
+                                onClick = { viewModel.speak(msg.text) },
+                                shape = MaterialTheme.shapes.large,
+                                color = if (msg.isUser) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                                border = if (msg.isUser) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(msg.text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
+                                        Icon(
+                                            Icons.AutoMirrored.Rounded.VolumeUp,
+                                            contentDescription = "Hear message",
+                                            modifier = Modifier.defaultMinSize(minWidth = 18.dp, minHeight = 18.dp),
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                    msg.englishTranslation?.let { tr ->
+                                        Text(tr, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 }
                             }
-                        }
 
-                        msg.correction?.takeIf { it.issues.isNotEmpty() }?.let { corr ->
-                            Surface(
-                                shape = MaterialTheme.shapes.medium,
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(top = 6.dp),
-                            ) {
-                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text("Corrected: ${corr.corrected}", style = MaterialTheme.typography.labelLarge)
-                                    corr.issues.forEach { issue ->
-                                        Text("• ${issue.rule}: ${issue.explanation}", style = MaterialTheme.typography.bodySmall)
+                            msg.correction?.takeIf { it.issues.isNotEmpty() }?.let { corr ->
+                                Surface(
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.padding(top = 6.dp),
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text("Corrected: ${corr.corrected}", style = MaterialTheme.typography.labelLarge)
+                                        corr.issues.forEach { issue ->
+                                            Text("• ${issue.rule}: ${issue.explanation}", style = MaterialTheme.typography.bodySmall)
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
-                if (state.isThinking) {
-                    item(key = "typing") { TypingBubble() }
-                }
-                state.summary?.let { summary ->
-                    item(key = "summary") { RoleplaySummaryCard(summary, onFinish = onBack) }
-                }
-                item(key = "chat_bottom_anchor") {
-                    Spacer(Modifier.height(1.dp))
-                }
-            }
-
-            state.scenario?.suggestedReplies?.let { suggestions ->
-                FlowRow(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    suggestions.forEach { reply ->
-                        AssistChip(
-                            onClick = { sendUserMessage(reply) },
-                            enabled = !state.isThinking,
-                            label = { Text(reply) },
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                        )
+                    if (state.isThinking) {
+                        item(key = "typing") { TypingBubble() }
+                    }
+                    state.summary?.let { summary ->
+                        item(key = "summary") { RoleplaySummaryCard(summary, onFinish = onBack) }
+                    }
+                    // One item in both cases, so that the end of the list is equally far from the last message.
+                    item(key = "chat_bottom_anchor") {
+                        if (pinsControls) {
+                            Spacer(Modifier.height(1.dp))
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                suggestedReplies(Modifier)
+                                umlautKeys(Modifier)
+                            }
+                        }
                     }
                 }
-            }
 
-            sessionErrors()
+                if (pinsControls) suggestedReplies(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
 
-            GermanUmlautToolbar(
-                onInsertChar = { input = input.insertAtCursor(it) },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-            )
+                sessionErrors()
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                IconButton(
-                    onClick = triggerMic,
-                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                if (pinsControls) umlautKeys(Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(
-                        if (sttState is SttState.Listening) Icons.Rounded.Stop else Icons.Rounded.Mic,
-                        contentDescription = if (sttState is SttState.Listening) "Stop listening" else "Dictate German message",
+                    IconButton(
+                        onClick = triggerMic,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Icon(
+                            if (sttState is SttState.Listening) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                            contentDescription = if (sttState is SttState.Listening) "Stop listening" else "Dictate German message",
+                        )
+                    }
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { input = it },
+                        placeholder = { Text("Write in German...") },
+                        singleLine = true,
+                        keyboardOptions = germanKeyboardOptions(ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { sendTyped() }),
+                        modifier = Modifier.weight(1f),
                     )
-                }
-                OutlinedTextField(
-                    value = input,
-                    onValueChange = { input = it },
-                    placeholder = { Text("Write in German...") },
-                    singleLine = true,
-                    keyboardOptions = germanKeyboardOptions(ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { sendTyped() }),
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(
-                    onClick = sendTyped,
-                    enabled = canSend,
-                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send")
+                    IconButton(
+                        onClick = sendTyped,
+                        enabled = canSend,
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "Send")
+                    }
                 }
             }
         }
@@ -924,37 +951,35 @@ fun RoleplaySessionRoute(
 @Composable
 private fun ReplyProgress(replies: Int, isFinished: Boolean) {
     val shown = replies.coerceAtMost(RoleplayUiState.REPLIES_TO_FINISH)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .windowInsetsPadding(TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Horizontal))
-            // As high with the bar as with the check icon, so that the page stays where it is.
-            .defaultMinSize(minHeight = 24.dp)
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (isFinished) 6.dp else 12.dp),
+    // The bar stands after the count, so that it is the one that goes when there is no room for both.
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(if (isFinished) 4.dp else 8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
+        maxLines = 1,
     ) {
         if (isFinished) {
             Icon(
                 Icons.Rounded.CheckCircle,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(16.dp),
-            )
-        } else {
-            ExpressiveProgressBar(
-                progress = shown.toFloat() / RoleplayUiState.REPLIES_TO_FINISH,
-                // The words say it, so a screen reader needs no percentage beside them.
-                modifier = Modifier
-                    .weight(1f)
-                    .clearAndSetSemantics {},
+                // Grows with the word and is never higher, so that the title stays where it is.
+                modifier = Modifier.size(with(LocalDensity.current) { 12.sp.toDp() }),
             )
         }
         Text(
             if (isFinished) "Done" else "$shown of ${RoleplayUiState.REPLIES_TO_FINISH} replies",
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary,
         )
+        if (!isFinished) {
+            ExpressiveProgressBar(
+                progress = shown.toFloat() / RoleplayUiState.REPLIES_TO_FINISH,
+                // The words say it, so a screen reader needs no percentage beside them.
+                modifier = Modifier
+                    .width(80.dp)
+                    .clearAndSetSemantics {},
+            )
+        }
     }
 }
 
