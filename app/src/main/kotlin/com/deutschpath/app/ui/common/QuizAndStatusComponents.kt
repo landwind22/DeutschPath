@@ -46,9 +46,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.deutschpath.core.model.LearnerMemoryFact
 import com.deutschpath.core.ui.components.AnswerOptionCard
+import com.deutschpath.core.ui.components.ExpressiveLoadingSpinner
 import com.deutschpath.core.ui.components.answerOptionState
 
 internal const val STORAGE_HINT = "Check that the phone has free storage, then try again."
+
+/** Saved state of a finished story, episode or video, so that its result page comes back after process death. */
+internal const val KEY_EARNED_XP = "earned_xp"
 
 internal fun count(number: Int, noun: String): String = if (number == 1) "1 $noun" else "$number ${noun}s"
 
@@ -152,6 +156,19 @@ internal fun ErrorMessage(
     }
 }
 
+/** Scrolls to this element when it appears and each time [key] changes. Without a key it stays where it is. */
+@Composable
+internal fun Modifier.scrollIntoViewOn(key: Any?): Modifier {
+    val place = remember { BringIntoViewRequester() }
+    LaunchedEffect(key) {
+        if (key != null) {
+            withFrameNanos {} // The new content has its size from the next frame on.
+            place.bringIntoView()
+        }
+    }
+    return bringIntoViewRequester(place)
+}
+
 /** The last button of a story, episode or video. A failed save shows under it and scrolls into view. */
 @Composable
 internal fun CompleteButton(
@@ -160,13 +177,6 @@ internal fun CompleteButton(
     onClick: () -> Unit,
     enabled: Boolean = true,
 ) {
-    val errorPlace = remember { BringIntoViewRequester() }
-    LaunchedEffect(saveError) {
-        if (saveError != null) {
-            withFrameNanos {} // The message has its size from the next frame on.
-            errorPlace.bringIntoView()
-        }
-    }
     Column {
         Button(
             onClick = onClick,
@@ -179,7 +189,7 @@ internal fun CompleteButton(
             Spacer(Modifier.width(6.dp))
             Text(label)
         }
-        ErrorMessage(saveError, Modifier.bringIntoViewRequester(errorPlace))
+        ErrorMessage(saveError, Modifier.scrollIntoViewOn(saveError))
     }
 }
 
@@ -218,6 +228,11 @@ internal fun CompletedView(xpEarned: Int, onDone: () -> Unit, modifier: Modifier
             Text("Finish")
         }
     }
+}
+
+@Composable
+internal fun CenteredSpinner() {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ExpressiveLoadingSpinner() }
 }
 
 @Composable

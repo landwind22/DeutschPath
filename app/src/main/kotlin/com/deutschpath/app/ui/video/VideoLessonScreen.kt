@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -61,6 +62,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -69,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -88,6 +92,7 @@ import com.deutschpath.app.ui.common.CompletedView
 import com.deutschpath.app.ui.common.ContentNotFound
 import com.deutschpath.app.ui.common.ErrorBar
 import com.deutschpath.app.ui.common.ErrorMessage
+import com.deutschpath.app.ui.common.KEY_EARNED_XP
 import com.deutschpath.app.ui.common.QuizOptions
 import com.deutschpath.app.ui.common.STORAGE_HINT
 import com.deutschpath.core.domain.repository.CurriculumRepository
@@ -144,6 +149,7 @@ class VideoLessonViewModel @Inject constructor(
     private val ttsEngine: SpeechSynthesizerEngine,
     private val preferencesRepository: UserPreferencesRepository,
     private val feedbackSoundPlayer: FeedbackSoundPlayer,
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
     private val _video = MutableStateFlow<VideoLesson?>(null)
@@ -158,8 +164,7 @@ class VideoLessonViewModel @Inject constructor(
     private val _saveError = MutableStateFlow<String?>(null)
     val saveError: StateFlow<String?> = _saveError.asStateFlow()
 
-    private val _earnedXp = MutableStateFlow<Int?>(null)
-    val earnedXp: StateFlow<Int?> = _earnedXp.asStateFlow()
+    val earnedXp: StateFlow<Int?> = savedState.getStateFlow(KEY_EARNED_XP, null)
 
     private val _hapticsEnabled = MutableStateFlow(false)
     val hapticsEnabled: StateFlow<Boolean> = _hapticsEnabled.asStateFlow()
@@ -217,7 +222,7 @@ class VideoLessonViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 // Leaving the screen must not throw away a video the learner has already finished.
-                _earnedXp.value = withContext(NonCancellable) {
+                savedState[KEY_EARNED_XP] = withContext(NonCancellable) {
                     val isRepeat = current.id in progressRepository.observeCompletedVideoIds().first()
                     progressRepository.recordVideoCompletion(
                         videoId = current.id,
@@ -590,14 +595,18 @@ fun VideoLessonScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .clip(MaterialTheme.shapes.large)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                ) {
-                    videoSurface()
+                // On a phone held sideways the full width would push half the picture and the controls off the screen.
+                val maxPictureHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() * 0.4f }
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .heightIn(max = maxPictureHeight)
+                            .aspectRatio(16f / 9f)
+                            .clip(MaterialTheme.shapes.large)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    ) {
+                        videoSurface()
+                    }
                 }
                 ErrorMessage(state.playerError)
             }

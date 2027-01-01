@@ -85,12 +85,14 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class AlphabetLabUiState(
     val isSpeaking: Boolean = false,
@@ -176,7 +178,7 @@ class AlphabetLabViewModel @Inject constructor(
         errorFlow.value = null
         viewModelScope.launch {
             try {
-                write()
+                withContext(NonCancellable) { write() }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {

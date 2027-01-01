@@ -60,6 +60,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.deutschpath.app.ui.common.ErrorBar
+import com.deutschpath.app.ui.common.STORAGE_HINT
 import com.deutschpath.app.ui.practice.ScreenVoice
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.FeedbackSound
@@ -121,6 +122,7 @@ data class MatchBlitzUiState(
     val loadFailed: Boolean = false,
     val audioError: String? = null,
     val saveError: String? = null,
+    val hasLeft: Boolean = false,
 ) {
     companion object {
         const val MATCH_BLITZ_SECONDS = 60
@@ -344,20 +346,20 @@ class MatchBlitzViewModel @Inject constructor(
     }
 
     /** Leaving mid-round keeps the score. A failed save stays on the screen, so the learner can retry. */
-    fun leave(onLeft: () -> Unit) {
+    fun leave() {
         val current = _uiState.value
         if (current.isFinished || current.matchedPairs == 0) {
-            onLeft()
+            _uiState.update { it.copy(hasLeft = true) }
             return
         }
         timerJob?.cancel()
         timerJob = null
-        recordRoundIfNeeded(onSaved = onLeft)
+        recordRoundIfNeeded(isLeaving = true)
     }
 
     fun retrySave() = recordRoundIfNeeded()
 
-    private fun recordRoundIfNeeded(onSaved: () -> Unit = {}) {
+    private fun recordRoundIfNeeded(isLeaving: Boolean = false) {
         if (roundRecorded) return
         roundRecorded = true
         val current = _uiState.value
@@ -378,12 +380,11 @@ class MatchBlitzViewModel @Inject constructor(
             } catch (e: Exception) {
                 Log.w("DeutschPath", "Match Blitz round was not saved", e)
                 roundRecorded = false
-                _uiState.update { it.copy(isFinished = true, isSaving = false, saveError = "Could not save this round.") }
+                _uiState.update { it.copy(isFinished = true, isSaving = false, saveError = "Could not save this round. $STORAGE_HINT") }
                 return@launch
             }
             // A round that the learner left stays closed until the screen is gone.
-            _uiState.update { if (it.isFinished) it.copy(isSaving = false) else it }
-            onSaved()
+            _uiState.update { it.copy(isSaving = !it.isFinished, hasLeft = it.hasLeft || isLeaving) }
         }
     }
 
@@ -429,11 +430,13 @@ fun MatchBlitzRoute(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val leave = { viewModel.leave(onLeft = onBack) }
-    BackHandler(enabled = !state.isFinished && state.matchedPairs > 0, onBack = leave)
+    LaunchedEffect(state.hasLeft) {
+        if (state.hasLeft) onBack()
+    }
+    BackHandler(enabled = !state.isFinished && state.matchedPairs > 0, onBack = viewModel::leave)
     MatchBlitzScreen(
         state = state,
-        onBack = leave,
+        onBack = viewModel::leave,
         onSelectGerman = viewModel::selectGerman,
         onSelectEnglish = viewModel::selectEnglish,
         onPlayAgain = viewModel::startNewRound,
@@ -498,7 +501,7 @@ fun MatchBlitzScreen(
                 },
             )
         },
-        bottomBar = { ErrorBar(state.audioError) },
+        bottomBar = { ErrorBar(state.saveError ?: state.audioError) },
         modifier = modifier,
     ) { padding ->
         if (state.isLoading) {
@@ -612,12 +615,7 @@ fun MatchBlitzScreen(
                             "+${state.earnedXp} XP earned · Personal best: ${state.personalBest}",
                             style = MaterialTheme.typography.titleSmall,
                         )
-                        state.saveError?.let { err ->
-                            Text(
-                                err,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                            )
+                        if (state.saveError != null) {
                             OutlinedButton(
                                 onClick = onRetrySave,
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp),

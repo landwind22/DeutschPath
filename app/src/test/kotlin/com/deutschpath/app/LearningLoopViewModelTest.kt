@@ -1,5 +1,6 @@
 package com.deutschpath.app
 
+import androidx.lifecycle.SavedStateHandle
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.LocalAiTutorEngine
 import com.deutschpath.core.domain.repository.ProgressRepository
@@ -391,6 +392,7 @@ class LearningLoopViewModelTest {
             ttsEngine = tts,
             preferencesRepository = FakePrefsRepo(),
             feedbackSoundPlayer = silentSounds(),
+            savedState = SavedStateHandle(),
         )
         vm.load("radio_1")
         advanceUntilIdle()

@@ -6,12 +6,20 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -27,13 +35,15 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
+import com.deutschpath.app.navigation.TabLabel
 import com.deutschpath.app.ui.path.PathScreen
 import com.deutschpath.app.ui.path.PathUiState
 import com.deutschpath.app.ui.path.PathViewModel
@@ -106,6 +116,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -217,6 +228,25 @@ class ShellGapsTest {
             val text = composeRule.onNodeWithText(title, useUnmergedTree = true).getUnclippedBoundsInRoot()
             val open = composeRule.onNodeWithText(button).getUnclippedBoundsInRoot()
             assertTrue("$button starts at ${open.top}, the title ends at ${text.bottom}", open.top >= text.bottom)
+        }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h4000dp")
+    fun `names stay in one piece at twice the font size`() {
+        show(fontScale = 2f) {
+            Column {
+                Box(Modifier.width(90.dp)) { ProvideTextStyle(MaterialTheme.typography.labelMedium) { TabLabel("Practice") } }
+                Path(pathState(unit()))
+            }
+        }
+
+        for (name in listOf("Practice", "DeutschPath")) {
+            val layouts = mutableListOf<TextLayoutResult>()
+            composeRule.onNodeWithText(name).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            val layout = layouts.single()
+            assertEquals(name, 1, layout.lineCount)
+            assertTrue("$name is cut off", layout.size.width >= layout.multiParagraph.maxIntrinsicWidth)
         }
     }
 
@@ -381,7 +411,7 @@ class ShellGapsTest {
         assertEquals(emptyList<String>(), forgotten)
 
         composeRule.onNodeWithContentDescription(delete).performClick()
-        composeRule.onNodeWithText("Forget").performClick()
+        composeRule.onNodeWithText("Delete").performClick()
         assertEquals(listOf("m1"), forgotten)
     }
 
@@ -501,6 +531,50 @@ class ShellGapsTest {
 
         composeRule.waitUntil(5_000) { srs.saved.size == 2 }
         assertEquals(listOf(card("Kaffee").id, card("Tee").id), srs.saved)
+    }
+
+    @Test
+    fun `a rated card cannot be rated again before its new schedule is known`() {
+        val srs = FakeSrs(card("Kaffee"), card("Tee")).apply { isListSlow = true }
+        val vm = reviewViewModel(srs = srs)
+        show { ReviewRoute(viewModel = vm) }
+        waitFor(hasText("0 / 2 reviewed"))
+
+        composeRule.runOnIdle { vm.rateCard(card("Kaffee"), ReviewRating.GOOD) }
+        composeRule.waitUntil(5_000) { srs.saved.size == 1 }
+        waitFor(hasText("1 / 2 reviewed"))
+        composeRule.onNodeWithText("Kaffee", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Tee", substring = true).assertIsDisplayed()
+        composeRule.runOnIdle { vm.rateCard(card("Kaffee"), ReviewRating.GOOD) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(card("Kaffee").id), srs.saved)
+
+        composeRule.runOnIdle { srs.updateList() }
+        composeRule.runOnIdle { vm.rateCard(card("Kaffee"), ReviewRating.GOOD) }
+        composeRule.waitForIdle()
+        assertEquals(listOf(card("Kaffee").id), srs.saved)
+        composeRule.onNodeWithText("1 / 2 reviewed").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the last card rated Again waits for its new schedule and does not end the session`() {
+        val srs = FakeSrs(card("Kaffee")).apply { isListSlow = true }
+        val vm = reviewViewModel(srs = srs)
+        show { ReviewRoute(viewModel = vm) }
+        waitFor(hasText("0 / 1 reviewed"))
+
+        composeRule.runOnIdle { vm.rateCard(card("Kaffee"), ReviewRating.AGAIN) }
+        composeRule.waitUntil(5_000) { srs.saved.size == 1 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("0 / 1 reviewed").assertIsDisplayed()
+        composeRule.onNodeWithText("You reviewed", substring = true).assertDoesNotExist()
+
+        composeRule.runOnIdle { srs.updateList() }
+        waitFor(hasText("Kaffee", substring = true))
+        val again = vm.uiState.value.dueCards.single()
+        assertEquals(1, again.totalReviews)
+        composeRule.runOnIdle { vm.rateCard(again, ReviewRating.GOOD) }
+        composeRule.waitUntil(5_000) { srs.saved.size == 2 }
     }
 
     @Test
@@ -739,11 +813,23 @@ class ShellGapsTest {
         override fun observeAllCards(): Flow<List<SrsCard>> = cards
         val saved = mutableListOf<String>()
         var slowSave: CompletableDeferred<Unit>? = null
+
+        /** Saved, but the list of due cards does not show it yet. */
+        private val staleCards = mutableListOf<SrsCard>()
+        var isListSlow = false
         override suspend fun saveCard(card: SrsCard) {
             slowSave?.await()
             saved += card.id
-            // A rated card is no longer due.
-            cards.update { all -> all.filterNot { it.id == card.id } }
+            staleCards += card
+            if (!isListSlow) updateList()
+        }
+
+        /** A card rated Again is due again, any other one is not. */
+        fun updateList() {
+            cards.update { all ->
+                all.filterNot { old -> staleCards.any { it.id == old.id } } + staleCards.filter { it.intervalDays == 0 }
+            }
+            staleCards.clear()
         }
     }
 

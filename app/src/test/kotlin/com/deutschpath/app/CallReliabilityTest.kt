@@ -8,14 +8,16 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewModelScope
@@ -65,13 +67,14 @@ class CallReliabilityTest {
     private val tts = StubTts()
     private val vm = callViewModel(calls = calls, tts = tts)
     private lateinit var view: View
+    private var timesLeft = 0
 
     private val liveRegion = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
 
     private fun openCall() {
         composeRule.setContent {
             view = LocalView.current
-            DeutschPathTheme { VoiceVideoCallRoute("KLARA", null, onBack = {}, viewModel = vm) }
+            DeutschPathTheme { VoiceVideoCallRoute("KLARA", null, onBack = { timesLeft += 1 }, viewModel = vm) }
         }
     }
 
@@ -112,6 +115,19 @@ class CallReliabilityTest {
 
         composeRule.onNodeWithText("Call Complete!").assertExists()
         composeRule.runOnIdle { assertFalse(view.keepScreenOn) }
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun `what the coach says scrolls into view on a phone held sideways`() {
+        openCall()
+        composeRule.onNodeWithText("0.7x").assertIsDisplayed()
+        composeRule.onNodeWithText("Or type in German...").performScrollTo()
+        composeRule.onNodeWithText("0.7x").assertIsNotDisplayed()
+
+        say("Mir geht es gut!")
+
+        composeRule.onNodeWithText("0.7x").assertIsDisplayed()
     }
 
     @Test
@@ -199,6 +215,47 @@ class CallReliabilityTest {
     }
 
     @Test
+    fun `Done waits for the save, and a save that fails keeps the recap open`() {
+        openCall()
+        say("Mir geht es gut!")
+        calls.saveGate = CompletableDeferred()
+        calls.failNextSave = true
+        composeRule.onNodeWithText("End Call").performClick()
+        tapDone()
+        assertEquals(0, timesLeft)
+
+        composeRule.runOnUiThread { calls.saveGate.complete(Unit) }
+        composeRule.onNodeWithText("This call was not saved.", substring = true).assertExists()
+        assertEquals(0, timesLeft)
+
+        calls.saveGate = CompletableDeferred()
+        composeRule.onNodeWithText("Retry Save").performClick()
+        tapDone()
+        composeRule.runOnUiThread { calls.saveGate.complete(Unit) }
+        composeRule.waitForIdle()
+        assertEquals(1, timesLeft)
+        assertEquals(1, calls.saved.size)
+    }
+
+    @Test
+    fun `Done leaves without a save when saving keeps failing`() {
+        openCall()
+        say("Mir geht es gut!")
+        calls.failNextSave = true
+        composeRule.onNodeWithText("End Call").performClick()
+
+        tapDone()
+
+        assertEquals(1, timesLeft)
+    }
+
+    private fun tapDone() {
+        scrollTo(hasText("Done"))
+        composeRule.onNodeWithText("Done").performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
     fun `the call and its recap show no jargon and no raw keys`() {
         openCall()
         say("Ich esse gerne Pizza.")
@@ -239,8 +296,8 @@ class CallReliabilityViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun TestScope.startedCall(voice: SpeechSynthesizerEngine = tts): VoiceVideoCallViewModel {
-        val vm = callViewModel(calls = calls, tts = voice, stt = stt).closedAfterTest(this)
+    private fun TestScope.startedCall(voice: SpeechSynthesizerEngine = tts, tutor: StubTutor = StubTutor()): VoiceVideoCallViewModel {
+        val vm = callViewModel(calls = calls, tts = voice, stt = stt, tutor = tutor).closedAfterTest(this)
         vm.setMicPermission(true)
         vm.startCall("KLARA", null)
         runCurrent()
@@ -327,6 +384,36 @@ class CallReliabilityViewModelTest {
         runCurrent()
 
         assertEquals(listOf(1), calls.saved.map { it.userTurns })
+    }
+
+    @Test
+    fun `what the learner said counts while its answer is still being prepared`() = runTest(dispatcher) {
+        val endings = listOf<VoiceVideoCallViewModel.() -> Unit>({ finishCall { error("There is a turn to save") } }, { saveInBackground() })
+        endings.forEachIndexed { index, end ->
+            val vm = startedCall(tutor = StubTutor().apply { replyGate = CompletableDeferred() })
+            say(vm, "Ich heiße Maya.")
+            assertTrue(vm.uiState.value.isThinking)
+
+            vm.end()
+            runCurrent()
+
+            assertEquals(List(index + 1) { 1 }, calls.saved.map { it.userTurns })
+            assertEquals(setOf("mem_name"), calls.savedFacts)
+        }
+    }
+
+    @Test
+    fun `an answer comes once, after what the learner said`() = runTest(dispatcher) {
+        val tutor = StubTutor().apply { replyGate = CompletableDeferred() }
+        val vm = startedCall(tutor = tutor)
+        say(vm, "Mir geht es gut!")
+
+        tutor.replyGate.complete(Unit)
+        runCurrent()
+
+        val turns = vm.uiState.value.turns
+        assertEquals(listOf(false, true, false), turns.map { it.isUser })
+        assertEquals(turns.map { it.id }.distinct(), turns.map { it.id })
     }
 
     @Test

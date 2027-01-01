@@ -4,9 +4,11 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Log
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,6 +20,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.deutschpath.app.ui.common.ErrorMessage
 import com.deutschpath.app.ui.common.STORAGE_HINT
 import com.deutschpath.app.ui.common.openAppPermissionSettings
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
@@ -74,38 +77,35 @@ internal suspend fun EvaluateSpeechAttemptUseCase.scoreAndSave(targetGerman: Str
         )
     }
 
+/** What went wrong with a speaking attempt. Keep it on the page without an error too, for the reason in [ErrorMessage]. */
 @Composable
-internal fun MicDeniedNotice(message: String) {
+internal fun SpeakingErrors(errors: List<String>, micDeniedMessage: String?) {
     val context = LocalContext.current
     Column {
-        SpeakingErrorText(message)
-        OutlinedButton(
-            onClick = { context.openAppPermissionSettings() },
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-        ) {
-            Text("Open settings")
+        ErrorMessage((errors + listOfNotNull(micDeniedMessage)).joinToString("\n").ifEmpty { null }, margin = PaddingValues())
+        if (micDeniedMessage != null) {
+            OutlinedButton(
+                onClick = { context.openAppPermissionSettings() },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text("Open settings")
+            }
         }
     }
 }
 
+/** Keep it on the page without a score too, for the reason in [ErrorMessage]. */
 @Composable
-internal fun SpeakingErrorText(message: String) {
-    Text(
-        message,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.error,
-        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    )
-}
-
-@Composable
-internal fun SpeakingScoreCard(result: PronunciationResult, saveError: String?) {
-    PronunciationFeedbackCard(
-        result = result,
-        modifier = Modifier.semantics {
-            liveRegion = LiveRegionMode.Polite
-            contentDescription = "Speaking score ${result.score} percent"
-        },
-    )
-    saveError?.let { SpeakingErrorText(it) }
+internal fun SpeakingScore(result: PronunciationResult?) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 1.dp)
+            .semantics(mergeDescendants = true) {
+                liveRegion = LiveRegionMode.Polite
+                if (result != null) contentDescription = "Speaking score ${result.score} percent"
+            },
+    ) {
+        if (result != null) PronunciationFeedbackCard(result = result)
+    }
 }

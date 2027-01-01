@@ -36,6 +36,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.app.ui.common.ErrorBar
+import com.deutschpath.app.ui.practice.ScreenVoice
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
 import com.deutschpath.core.domain.repository.UserPreferencesRepository
@@ -56,14 +58,17 @@ import kotlinx.coroutines.launch
 data class GuidebookUiState(
     val guide: GrammarGuide? = null,
     val vocab: List<VocabEntry> = emptyList(),
+    val audioError: String? = null,
 )
 
 @HiltViewModel
 class UnitGuidebookViewModel @Inject constructor(
     private val curriculumRepository: CurriculumRepository,
     private val preferencesRepository: UserPreferencesRepository,
-    private val ttsEngine: SpeechSynthesizerEngine,
+    ttsEngine: SpeechSynthesizerEngine,
 ) : ViewModel() {
+
+    private val voice = ScreenVoice(ttsEngine)
 
     private val _uiState = MutableStateFlow(GuidebookUiState())
     val uiState: StateFlow<GuidebookUiState> = _uiState.asStateFlow()
@@ -75,20 +80,21 @@ class UnitGuidebookViewModel @Inject constructor(
             combine(
                 curriculumRepository.observeGrammarGuide(unitId),
                 curriculumRepository.observeVocabForUnit(unitId),
-            ) { guide, vocab ->
-                GuidebookUiState(guide = guide, vocab = vocab)
+                voice.error,
+            ) { guide, vocab, audioError ->
+                GuidebookUiState(guide = guide, vocab = vocab, audioError = audioError)
             }.collect { _uiState.value = it }
         }
     }
 
     fun speak(text: String) {
         viewModelScope.launch {
-            ttsEngine.speak(text, preferencesRepository.currentOrDefault().defaultTtsSpeed)
+            voice.speak(text, preferencesRepository.currentOrDefault().defaultTtsSpeed)
         }
     }
 
     fun stopAudio() {
-        ttsEngine.stop()
+        voice.stop()
     }
 }
 
@@ -117,6 +123,7 @@ fun UnitGuidebookRoute(
                 },
             )
         },
+        bottomBar = { ErrorBar(state.audioError) },
     ) { padding ->
         val guide = state.guide
         LazyColumn(

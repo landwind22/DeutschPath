@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
@@ -1018,6 +1019,8 @@ private fun RoadmapHud(
                     Text(
                         text = "DeutschPath",
                         style = MaterialTheme.typography.headlineMedium,
+                        autoSize = TextAutoSize.StepBased(maxFontSize = MaterialTheme.typography.headlineMedium.fontSize),
+                        maxLines = 1,
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     state.cefrEstimate?.let { est ->

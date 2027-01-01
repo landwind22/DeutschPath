@@ -112,11 +112,13 @@ import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 data class RoleplaySummary(
@@ -133,6 +135,7 @@ data class RoleplayUiState(
     val isThinking: Boolean = false,
     val summary: RoleplaySummary? = null,
     val audioError: String? = null,
+    val saveError: String? = null,
 ) {
     val replyError: String?
         get() = "Your message got no answer. Please send it again."
@@ -163,6 +166,7 @@ class RoleplayViewModel @Inject constructor(
     private val voice = ScreenVoice(ttsEngine)
     private val messageSeq = AtomicLong(savedStateHandle[KEY_SEQ] ?: 0L)
     private var awaitingSttResult = false
+    private var isRewarding = false
     private var practiceRewarded: Boolean
         get() = savedStateHandle[KEY_REWARDED] ?: false
         set(value) {
@@ -302,19 +306,28 @@ class RoleplayViewModel @Inject constructor(
     private suspend fun rewardFinishedPractice() {
         val messages = _uiState.value.messages
         val learnerTurns = messages.count { it.isUser }
-        if (practiceRewarded || learnerTurns < TURNS_TO_FINISH) return
-        practiceRewarded = true
+        if (practiceRewarded || isRewarding || learnerTurns < TURNS_TO_FINISH) return
+        isRewarding = true
         try {
-            progressRepository.recordPractice(xpEarned = PRACTICE_XP, epochDay = LocalDate.now().toEpochDay())
+            // Leaving the screen must not throw away a practice that the learner has already finished.
+            withContext(NonCancellable) {
+                progressRepository.recordPractice(xpEarned = PRACTICE_XP, epochDay = LocalDate.now().toEpochDay())
+                practiceRewarded = true
+            }
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
             Log.w("DeutschPath", "Roleplay practice was not saved, the next reply retries", e)
-            practiceRewarded = false
+            _uiState.update {
+                it.copy(saveError = "Your XP was not saved. Check that the phone has free storage, then send another message.")
+            }
             return
+        } finally {
+            isRewarding = false
         }
         _uiState.update {
             it.copy(
+                saveError = null,
                 summary = RoleplaySummary(
                     learnerTurns = learnerTurns,
                     grammarTips = messages.count { msg -> msg.correction?.issues?.isNotEmpty() == true },
@@ -473,6 +486,7 @@ fun RoleplaySessionRoute(
         SessionErrors(
             messages = listOfNotNull(
                 state.replyError,
+                state.saveError,
                 state.audioError,
                 (sttState as? SttState.Error)?.message,
                 micDeniedMessage,

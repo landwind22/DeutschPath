@@ -1167,7 +1167,7 @@ class DeutschPathUiTest {
 
     @Test
     @Config(sdk = [34], qualifiers = "w411dp-h420dp-xhdpi")
-    fun `srs deck resets scroll position to top when active card advances`() {
+    fun `the next card shows its word and its button on a short screen`() {
         val card1 = SrsCard(
             id = "c1",
             vocabId = "v1",
@@ -1194,7 +1194,7 @@ class DeutschPathUiTest {
                 ReviewScreen(
                     state = ReviewUiState(
                         dueCards = cards,
-                        advice = "Top banner must return on card advance.",
+                        advice = "Say the German aloud before you check the meaning.",
                     ),
                     previewIntervals = { ReviewRating.entries.associateWith { 1 } },
                     onUpdateQuery = {},
@@ -1208,8 +1208,8 @@ class DeutschPathUiTest {
 
         composeRule.onNodeWithText("Show answer").performScrollTo().performClick()
         composeRule.onNodeWithText("Good").performScrollTo().performClick()
-        composeRule.onNodeWithText("Top banner must return on card advance.").assertIsDisplayed()
         composeRule.onNodeWithText("das Wasser").assertIsDisplayed()
+        composeRule.onNodeWithText("Show answer").assertIsDisplayed()
     }
 
     @Test

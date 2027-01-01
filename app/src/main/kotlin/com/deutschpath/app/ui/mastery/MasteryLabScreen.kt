@@ -66,10 +66,9 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.deutschpath.app.ui.common.ErrorBar
-import com.deutschpath.app.ui.practice.MicDeniedNotice
 import com.deutschpath.app.ui.practice.ScreenVoice
-import com.deutschpath.app.ui.practice.SpeakingErrorText
-import com.deutschpath.app.ui.practice.SpeakingScoreCard
+import com.deutschpath.app.ui.practice.SpeakingErrors
+import com.deutschpath.app.ui.practice.SpeakingScore
 import com.deutschpath.app.ui.practice.SpeechScore
 import com.deutschpath.app.ui.practice.hasMicPermission
 import com.deutschpath.app.ui.practice.scoreAndSave
@@ -609,10 +608,10 @@ private fun SprintTabContent(
                     }
                     LiveWaveformMeter(rmsLevel = rms, isRecording = isListening)
 
-                    if (state.sttState is SttState.Error) {
-                        SpeakingErrorText(state.sttState.message)
-                    }
-                    micDeniedMessage?.let { MicDeniedNotice(it) }
+                    SpeakingErrors(
+                        errors = listOfNotNull((state.sttState as? SttState.Error)?.message, state.scoreSaveError),
+                        micDeniedMessage = micDeniedMessage,
+                    )
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -661,9 +660,7 @@ private fun SprintTabContent(
                         Text("Next Prompt")
                     }
 
-                    state.pronunciationResult?.let { result ->
-                        SpeakingScoreCard(result = result, saveError = state.scoreSaveError)
-                    }
+                    SpeakingScore(state.pronunciationResult)
                 }
             }
         }

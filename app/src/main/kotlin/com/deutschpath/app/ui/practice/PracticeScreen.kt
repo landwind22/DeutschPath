@@ -67,6 +67,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.app.ui.common.CenteredSpinner
 import com.deutschpath.app.ui.common.ErrorBar
 import com.deutschpath.core.domain.call.CallTopicCatalog
 import com.deutschpath.core.domain.repository.CurriculumRepository
@@ -147,6 +148,7 @@ private val shadowDrills = listOf(
 )
 
 data class PracticeUiState(
+    val isLoading: Boolean = false,
     val stories: List<StoryDialogue> = emptyList(),
     val completedStoryIds: Set<String> = emptySet(),
     val radioEpisodes: List<RadioEpisode> = emptyList(),
@@ -187,6 +189,7 @@ class PracticeViewModel @Inject constructor(
     private val voice = ScreenVoice(ttsEngine)
     private val scoreFlow = MutableStateFlow<SpeechScore?>(null)
     private val recordingErrorFlow = MutableStateFlow<String?>(null)
+    private val isTakeOfPhraseFlow = MutableStateFlow(false)
     private var currentPhrase: ShadowPhrase = shadowDrills.first()
     private var awaitingSttResult = false
 
@@ -240,12 +243,14 @@ class PracticeViewModel @Inject constructor(
             aiTutorEngine.capabilities,
             voice.error,
             recordingErrorFlow,
-        ) { score, caps, audioError, recordingError ->
+            isTakeOfPhraseFlow,
+        ) { score, caps, audioError, recordingError, isTakeOfPhrase ->
             PracticeMeta(
                 score = score,
                 activeAiBackend = caps.activeBackend.label,
                 audioError = audioError,
                 recordingError = recordingError,
+                isTakeOfPhrase = isTakeOfPhrase,
             )
         },
     ) { partA, partB, speech, meta ->
@@ -264,7 +269,7 @@ class PracticeViewModel @Inject constructor(
             sttState = speech.stt,
             isShadowRecording = speech.isRecording,
             shadowRms = speech.rms,
-            hasShadowRecording = speech.hasRecording,
+            hasShadowRecording = speech.hasRecording && meta.isTakeOfPhrase,
             recordingError = meta.recordingError,
             pronunciationResult = meta.score?.result,
             scoreSaveError = meta.score?.saveError,
@@ -274,7 +279,7 @@ class PracticeViewModel @Inject constructor(
         )
     }.combine(preferencesRepository.observePreferences()) { state, prefs ->
         state.copy(defaultSpeed = prefs.defaultTtsSpeed)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PracticeUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PracticeUiState(isLoading = true))
 
     private data class ContentPartA(
         val stories: List<StoryDialogue>,
@@ -305,11 +310,14 @@ class PracticeViewModel @Inject constructor(
         val activeAiBackend: String,
         val audioError: String?,
         val recordingError: String?,
+        val isTakeOfPhrase: Boolean,
     )
 
     fun selectPhrase(phrase: ShadowPhrase) {
         if (currentPhrase.id == phrase.id) return
         abandonListening()
+        stopRecorder()
+        isTakeOfPhraseFlow.value = false
         currentPhrase = phrase
         scoreFlow.value = null
     }
@@ -351,7 +359,9 @@ class PracticeViewModel @Inject constructor(
             abandonListening()
             voice.stop()
             stopRecorder()
-            if (!shadowRecorder.startRecording()) {
+            if (shadowRecorder.startRecording()) {
+                isTakeOfPhraseFlow.value = true
+            } else {
                 recordingErrorFlow.value = "The recording could not start. Another app may be using the microphone."
             }
         }
@@ -497,6 +507,11 @@ internal fun PracticeScreen(
     ) {
         BoxWithConstraints(modifier = Modifier.weight(1f)) {
             val isWide = maxWidth >= 700.dp
+
+            if (state.isLoading) {
+                CenteredSpinner()
+                return@BoxWithConstraints
+            }
 
             if (isWide) {
                 Column(
@@ -891,11 +906,10 @@ private fun LazyListScope.practiceInteractiveLabItems(
                     isRecording = isListening || state.isShadowRecording,
                 )
 
-                if (state.sttState is SttState.Error) {
-                    SpeakingErrorText((state.sttState as SttState.Error).message)
-                }
-                state.recordingError?.let { SpeakingErrorText(it) }
-                micDeniedMessage?.let { MicDeniedNotice(it) }
+                SpeakingErrors(
+                    errors = listOfNotNull((state.sttState as? SttState.Error)?.message, state.recordingError, state.scoreSaveError),
+                    micDeniedMessage = micDeniedMessage,
+                )
 
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -933,9 +947,7 @@ private fun LazyListScope.practiceInteractiveLabItems(
                     }
                 }
 
-                state.pronunciationResult?.let { result ->
-                    SpeakingScoreCard(result = result, saveError = state.scoreSaveError)
-                }
+                SpeakingScore(state.pronunciationResult)
             }
         }
     }

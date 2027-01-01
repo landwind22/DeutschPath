@@ -72,6 +72,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -105,6 +106,7 @@ import com.deutschpath.app.ui.common.STORAGE_HINT
 import com.deutschpath.app.ui.common.count
 import com.deutschpath.app.ui.common.label
 import com.deutschpath.app.ui.common.openAppPermissionSettings
+import com.deutschpath.app.ui.common.scrollIntoViewOn
 import com.deutschpath.app.ui.common.sentence
 import com.deutschpath.core.domain.call.CallTopic
 import com.deutschpath.core.domain.call.CallTopicCatalog
@@ -519,6 +521,11 @@ class VoiceVideoCallViewModel @Inject constructor(
                     correction = localResult.userCorrection,
                 )
                 val updatedFacts = (localResult.extractedFacts + extractedThisCall.values + memoryFacts).distinctBy { it.factKey }
+                localResult.extractedFacts.forEach { fact ->
+                    extractedThisCall[fact.factKey] = fact
+                }
+                // The answer can take seconds, and the call may end or be saved before it is there.
+                _uiState.update { it.copy(turns = it.turns + userTurn, learnedFactsThisCall = extractedThisCall.values.toList()) }
                 val aiTurn = try {
                     aiTutorEngine.generateCallReply(
                         persona = state.persona,
@@ -538,18 +545,14 @@ class VoiceVideoCallViewModel @Inject constructor(
                     return@launch
                 }
 
-                localResult.extractedFacts.forEach { fact ->
-                    extractedThisCall[fact.factKey] = fact
-                }
                 val finalPartnerTurn = aiTurn.copy(id = "call_partner_${turnSeq.incrementAndGet()}")
                 _uiState.update { current ->
                     current.copy(
-                        turns = current.turns + userTurn + finalPartnerTurn,
+                        turns = current.turns + finalPartnerTurn,
                         mood = localResult.mood,
                         suggestions = localResult.suggestions,
                         isThinking = false,
                         isCloserReached = localResult.isCloser,
-                        learnedFactsThisCall = extractedThisCall.values.toList(),
                         peekedTurnId = null,
                     )
                 }
@@ -824,6 +827,16 @@ fun VoiceVideoCallRoute(
 
     BackHandler(enabled = !state.showScorecard) { viewModel.finishCall(onExitIfEmpty = onBack) }
 
+    // Done waits for the save, so that a failed one is seen.
+    var isDone by remember { mutableStateOf(false) }
+    LaunchedEffect(isDone, state.isSessionSaved, state.errorMessage) {
+        when {
+            !isDone -> Unit
+            state.isSessionSaved -> onBack()
+            state.errorMessage != null -> isDone = false
+        }
+    }
+
     if (state.showScorecard) {
         PostCallScorecardScreen(
             state = state,
@@ -831,7 +844,7 @@ fun VoiceVideoCallRoute(
             onDeleteFact = { factIdToDelete = it },
             onSaveCorrectionsToSrs = viewModel::saveCorrectionsToSrs,
             onRetrySave = { viewModel.finishCall(onExitIfEmpty = onBack) },
-            onDone = onBack,
+            onDone = { if (state.errorMessage == null) isDone = true else onBack() },
         )
         state.learnedFactsThisCall.firstOrNull { it.id == factIdToDelete }?.let { fact ->
             ConfirmDialog(
@@ -1021,7 +1034,9 @@ fun VoiceVideoCallScreen(
                         shape = MaterialTheme.shapes.extraLarge,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .scrollIntoViewOn(partner.id),
                     ) {
                         Column(
                             modifier = Modifier.padding(16.dp),

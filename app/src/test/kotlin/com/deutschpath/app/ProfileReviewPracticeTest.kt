@@ -391,6 +391,20 @@ class ProfileReviewPracticeTest {
     }
 
     @Test
+    @Config(sdk = [34], qualifiers = "w800dp-h330dp-land")
+    fun `a card can be answered and rated without scrolling on a phone held sideways`() {
+        val today = LocalDate.now().toEpochDay()
+        val vm = reviewViewModel(srs = FakeSrs(srsCard("Kaffee", dueOn = today)))
+        setRoute { ReviewRoute(viewModel = vm) }
+        waitFor(hasText("0 / 1 reviewed"))
+
+        composeRule.onNodeWithText("der Kaffee").assertIsDisplayed()
+        composeRule.onNodeWithText("Show answer").assertIsDisplayed().performClick()
+
+        for (text in listOf("a drink", "Again", "Easy")) composeRule.onNodeWithText(text).assertIsDisplayed()
+    }
+
+    @Test
     fun `a forgotten card returns after the others and counts once it is known`() {
         val today = LocalDate.now().toEpochDay()
         val vm = reviewViewModel(srs = FakeSrs(srsCard("Kaffee", dueOn = today), srsCard("Tee", dueOn = today)))
@@ -782,6 +796,17 @@ class ProfileReviewPracticeTest {
         evaluateSpeechAttempt = EvaluateSpeechAttemptUseCase(progressRepository = FakeProgress()),
         preferencesRepository = prefs,
     )
+
+    @Test
+    fun `profile shows no zeros while the saved progress is still loading`() {
+        val vm = profileViewModel()
+        var state by mutableStateOf(vm.uiState.value)
+        composeRule.setContent { Profile(state = state) }
+        composeRule.onNodeWithText("Total XP").assertDoesNotExist()
+
+        state = ProfileUiState(progress = UserProgress(totalXp = 340))
+        composeRule.onNodeWithText("340").assertExists()
+    }
 
     private fun profileViewModel(
         prefs: FakePrefs = FakePrefs(),

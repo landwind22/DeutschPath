@@ -631,7 +631,7 @@ class SpeechEnginesTest {
         val messages = (-12..20).flatMap { listOf(systemTtsErrorMessage(it), recognitionErrorMessage(it)) }
 
         assertEquals(emptyList<String>(), messages.filter { Regex("\\d|code|TTS|STT").containsMatchIn(it) }.distinct())
-        assertTrue(systemTtsErrorMessage(TextToSpeech.ERROR_NOT_INSTALLED_YET).contains("Install"))
+        assertTrue(systemTtsErrorMessage(TextToSpeech.ERROR_NOT_INSTALLED_YET).contains("Add German in the text-to-speech settings"))
     }
 
     @Test

@@ -2,7 +2,6 @@ package com.deutschpath.core.domain.call
 
 import com.deutschpath.core.domain.ai.RuleBasedGermanTutor
 import com.deutschpath.core.domain.speech.GermanPronunciationScorer
-import com.deutschpath.core.model.AiBackendType
 import com.deutschpath.core.model.AnswerExplanation
 import com.deutschpath.core.model.AvatarMood
 import com.deutschpath.core.model.CallPersona

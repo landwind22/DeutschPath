@@ -45,6 +45,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
@@ -62,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -71,6 +73,7 @@ import com.deutschpath.app.ui.common.CompleteButton
 import com.deutschpath.app.ui.common.CompletedView
 import com.deutschpath.app.ui.common.ContentNotFound
 import com.deutschpath.app.ui.common.ErrorBar
+import com.deutschpath.app.ui.common.KEY_EARNED_XP
 import com.deutschpath.app.ui.common.QuizOptions
 import com.deutschpath.app.ui.common.STORAGE_HINT
 import com.deutschpath.core.domain.repository.CurriculumRepository
@@ -125,9 +128,10 @@ class RadioEpisodeViewModel @Inject constructor(
     private val ttsEngine: SpeechSynthesizerEngine,
     private val preferencesRepository: UserPreferencesRepository,
     private val feedbackSoundPlayer: FeedbackSoundPlayer,
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(RadioEpisodeUiState())
+    private val _uiState = MutableStateFlow(RadioEpisodeUiState(earnedXp = savedState[KEY_EARNED_XP]))
     val uiState: StateFlow<RadioEpisodeUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
@@ -303,6 +307,7 @@ class RadioEpisodeViewModel @Inject constructor(
                     )
                     if (isRepeat) ProgressRepository.REPLAY_MEDIA_XP else current.xpReward
                 }
+                savedState[KEY_EARNED_XP] = earnedXp
                 _uiState.update { it.copy(earnedXp = earnedXp) }
             } catch (ce: CancellationException) {
                 throw ce
@@ -381,6 +386,7 @@ fun RadioEpisodeScreen(
         ),
     ) { mutableStateMapOf() }
     val listState = rememberLazyListState()
+    val isPlayButtonScrolledAway by remember { derivedStateOf { listState.firstVisibleItemIndex >= ITEMS_ABOVE_LINES } }
 
     // Follows the show only while the learner is near the active line. Scrolling away from it stops the following.
     LaunchedEffect(state.activeLineIndex) {
@@ -426,6 +432,17 @@ fun RadioEpisodeScreen(
                     }
                 },
                 actions = {
+                    if (isPlayButtonScrolledAway && state.earnedXp == null) {
+                        IconButton(
+                            onClick = onTogglePlay,
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
+                            Icon(
+                                if (state.isAutoPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (state.isAutoPlaying) "Pause Show" else "Play Show",
+                            )
+                        }
+                    }
                     IconButton(
                         onClick = onToggleTranslations,
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
@@ -594,20 +611,18 @@ fun RadioEpisodeScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                         }
-                        val lineHidden = state.hideGermanScript && idx !in state.peekedLineIndices
-                        BlindGermanCaption(
-                            text = line.german,
-                            isHidden = lineHidden,
-                            textStyle = MaterialTheme.typography.bodyLarge,
-                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                            onClick = {
-                                if (state.hideGermanScript) {
-                                    onTogglePeekLine(idx)
-                                } else {
-                                    onTapLine(idx)
-                                }
-                            },
-                        )
+                        val weight = if (isActive) FontWeight.Bold else FontWeight.Normal
+                        if (state.hideGermanScript) {
+                            BlindGermanCaption(
+                                text = line.german,
+                                isHidden = idx !in state.peekedLineIndices,
+                                textStyle = MaterialTheme.typography.bodyLarge,
+                                fontWeight = weight,
+                                onClick = { onTogglePeekLine(idx) },
+                            )
+                        } else {
+                            Text(line.german, style = MaterialTheme.typography.bodyLarge, fontWeight = weight)
+                        }
                         if (state.showTranslations) {
                             Text(line.english, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }

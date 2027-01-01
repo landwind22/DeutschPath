@@ -59,7 +59,7 @@ internal fun bestGermanVoice(voices: Collection<Voice>): Voice? = voices
     .maxByOrNull { it.quality }
 
 private const val VOICE_MISSING_MESSAGE =
-    "German voice missing. Install the offline German (de-DE) voice in Android text-to-speech settings."
+    "This phone has no German voice yet. Add German in the text-to-speech settings of Android."
 
 internal fun systemTtsErrorMessage(errorCode: Int): String = when (errorCode) {
     TextToSpeech.ERROR_NOT_INSTALLED_YET,
@@ -427,7 +427,7 @@ private class AndroidSystemTtsAdapter(
     override fun onInit(status: Int) {
         val engine = synchronized(stateLock) { tts }
         val error = when {
-            status != TextToSpeech.SUCCESS || engine == null -> "No German text-to-speech engine is available on this device."
+            status != TextToSpeech.SUCCESS || engine == null -> "This phone has no app that can speak. Install one, for example Speech Services by Google."
             engine.setLanguage(Locale.GERMANY) < TextToSpeech.LANG_AVAILABLE -> VOICE_MISSING_MESSAGE
             else -> null
         }

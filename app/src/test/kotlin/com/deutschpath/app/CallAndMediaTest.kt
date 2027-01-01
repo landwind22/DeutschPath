@@ -201,6 +201,7 @@ class CallAndMediaTest {
         openMatchRoundWithOnePair(progress)
 
         composeRule.onNodeWithContentDescription("Back").performClick()
+        composeRule.waitForIdle()
 
         assertTrue(left)
         assertEquals(listOf(1), progress.matchedPairs)
@@ -215,7 +216,7 @@ class CallAndMediaTest {
         assertFalse(left)
 
         composeRule.onNodeWithText("Save again").performScrollTo().performClick()
-        composeRule.onNodeWithText("Could not save this round.").assertDoesNotExist()
+        composeRule.onNodeWithText("Could not save this round.", substring = true).assertDoesNotExist()
         assertEquals(listOf(1), progress.matchedPairs)
     }
 
@@ -234,7 +235,7 @@ class CallAndMediaTest {
         progress: StubProgress = StubProgress(),
         tts: StubTts = StubTts(),
     ) {
-        val vm = StoryReaderViewModel(StubCurriculum(story = story), progress, StubPreferences(), tts, StubSounds())
+        val vm = StoryReaderViewModel(StubCurriculum(story = story), progress, StubPreferences(), tts, StubSounds(), SavedStateHandle())
         composeRule.setContent {
             DeutschPathTheme { StoryReaderRoute("story_1", onBack = { left = true }, viewModel = vm) }
         }
@@ -303,7 +304,7 @@ class CallAndMediaTest {
     @Test
     fun `a closed story does not stop the voice that the next screen already uses`() {
         val tts = StubTts()
-        val vm = StoryReaderViewModel(StubCurriculum(story = sampleStory), StubProgress(), StubPreferences(), tts, StubSounds())
+        val vm = StoryReaderViewModel(StubCurriculum(story = sampleStory), StubProgress(), StubPreferences(), tts, StubSounds(), SavedStateHandle())
         var shown by mutableStateOf(true)
         composeRule.setContent {
             DeutschPathTheme { if (shown) StoryReaderRoute("story_1", onBack = {}, viewModel = vm) }
@@ -332,7 +333,7 @@ class CallAndMediaTest {
 
     @Test
     fun `a missing radio episode says so and leads back`() {
-        val vm = RadioEpisodeViewModel(StubCurriculum(), StubProgress(), StubTts(), StubPreferences(), StubSounds())
+        val vm = RadioEpisodeViewModel(StubCurriculum(), StubProgress(), StubTts(), StubPreferences(), StubSounds(), SavedStateHandle())
         composeRule.setContent {
             DeutschPathTheme { RadioEpisodeRoute("gone", onBack = { left = true }, viewModel = vm) }
         }
@@ -341,7 +342,7 @@ class CallAndMediaTest {
 
     @Test
     fun `a missing video says so and leads back`() {
-        val vm = VideoLessonViewModel(StubCurriculum(), StubProgress(), StubTts(), StubPreferences(), StubSounds())
+        val vm = VideoLessonViewModel(StubCurriculum(), StubProgress(), StubTts(), StubPreferences(), StubSounds(), SavedStateHandle())
         composeRule.runOnUiThread { vm.load("gone") }
         setVideoContent { VideoLessonUiState(isMissing = vm.isMissing.value) }
         assertNotFoundLeadsBack("This video could not be opened.")
@@ -717,11 +718,12 @@ internal fun callViewModel(
     tts: SpeechSynthesizerEngine = StubTts(),
     stt: StubStt = StubStt(),
     cards: SrsRepository = unstubbed<SrsRepository>(),
+    tutor: StubTutor = StubTutor(),
 ) = VoiceVideoCallViewModel(
     voiceCallRepository = calls,
     progressRepository = StubProgress(),
     srsRepository = cards,
-    aiTutorEngine = StubTutor(),
+    aiTutorEngine = tutor,
     ttsEngine = tts,
     sttEngine = stt,
 )
@@ -877,7 +879,10 @@ internal class StubTutor : LocalAiTutorEngine by unstubbed<LocalAiTutorEngine>()
         userMessage: String,
         history: List<CallTurn>,
         memoryFacts: List<LearnerMemoryFact>,
-    ): CallTurn? = null
+    ): CallTurn? {
+        replyGate.await()
+        return null
+    }
 }
 
 internal class StubTts : SpeechSynthesizerEngine {

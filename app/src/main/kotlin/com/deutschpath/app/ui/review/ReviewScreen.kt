@@ -5,15 +5,18 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -66,6 +69,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.deutschpath.app.ui.common.ErrorBar
 import com.deutschpath.app.ui.common.STORAGE_HINT
+import com.deutschpath.app.ui.common.scrollIntoViewOn
 import com.deutschpath.app.ui.practice.ScreenVoice
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
@@ -108,6 +112,8 @@ data class ReviewUiState(
     val isLoading: Boolean = false,
     val dueCards: List<SrsCard> = emptyList(),
     val reviewedCardIds: Set<String> = emptySet(),
+    /** Rated, but the database still lists them with their old schedule. */
+    val savingCardIds: Set<String> = emptySet(),
     val advice: String = "",
     val dictionary: List<VocabEntry> = emptyList(),
     val srsVocabIds: Set<String> = emptySet(),
@@ -117,8 +123,10 @@ data class ReviewUiState(
     val saveError: String? = null,
     val audioError: String? = null,
 ) {
-    /** A rated card stays in [dueCards] until the database catches up, so it must not count twice. */
-    val sessionCardCount: Int get() = (reviewedCardIds + dueCards.map { it.id }).size
+    val sessionCardCount: Int get() = (reviewedCardIds + savingCardIds + dueCards.map { it.id }).size
+
+    /** The last card was rated Again and comes back in a moment. */
+    val isWaitingForCard: Boolean get() = dueCards.isEmpty() && (savingCardIds - reviewedCardIds).isNotEmpty()
 }
 
 /** Today's ratings. "Again" keeps a card due, so it is not done yet and comes back after the cards not seen so far. */
@@ -165,10 +173,13 @@ class ReviewViewModel @Inject constructor(
     private val saveErrorFlow = MutableStateFlow<String?>(null)
     private val scheduler = Sm2Scheduler()
     private val ratingMutex = Mutex()
-    private val cardsBeingRated = mutableSetOf<String>()
+    private val ratedFlow = MutableStateFlow<Map<String, SrsCard>>(emptyMap())
     private val voice = ScreenVoice(ttsEngine)
 
-    private val dueCardsFlow = todayFlow.flatMapLatest { day -> getDueReviewCards(day) }
+    private val deckFlow = combine(todayFlow.flatMapLatest { day -> getDueReviewCards(day) }, ratedFlow) { due, rated ->
+        ratedFlow.update { it.filterValues { card -> card in due } }
+        due.partition { it != rated[it.id] }
+    }
     private val dictionaryFlow = combine(
         curriculumRepository.observeAllVocab(),
         queryFlow.debounce { if (it.isBlank()) 0L else SEARCH_DEBOUNCE_MILLIS },
@@ -177,7 +188,7 @@ class ReviewViewModel @Inject constructor(
         .flowOn(Dispatchers.Default)
 
     val uiState: StateFlow<ReviewUiState> = combine(
-        dueCardsFlow,
+        deckFlow,
         dictionaryFlow,
         srsRepository.observeAllCards(),
         combine(
@@ -188,10 +199,11 @@ class ReviewViewModel @Inject constructor(
             ::ReviewExtras,
         ),
         preferencesRepository.observePreferences(),
-    ) { due, dict, allCards, (gender, session, saveError, audioError), prefs ->
+    ) { (due, saving), dict, allCards, (gender, session, saveError, audioError), prefs ->
         ReviewUiState(
             dueCards = session.inOrder(due),
             reviewedCardIds = session.doneIds,
+            savingCardIds = saving.map { it.id }.toSet(),
             advice = getReviewAdvice(due),
             dictionary = dict,
             srsVocabIds = allCards.map { it.vocabId }.toSet(),
@@ -238,9 +250,10 @@ class ReviewViewModel @Inject constructor(
     fun previewIntervals(card: SrsCard): Map<ReviewRating, Int> =
         scheduler.previewIntervals(card, todayFlow.value).intervalByRating
 
-    /** The next card can be rated while this one is being saved. A second tap on the same card does nothing. */
+    /** The next card can be rated while this one is being saved. A card is rated once per schedule. */
     fun rateCard(card: SrsCard, rating: ReviewRating) {
-        if (!cardsBeingRated.add(card.id)) return
+        if (card.id in ratedFlow.value || card !in uiState.value.dueCards) return
+        ratedFlow.update { it + (card.id to card) }
         viewModelScope.launch {
             ratingMutex.withLock { saveRating(card, rating) }
         }
@@ -258,9 +271,8 @@ class ReviewViewModel @Inject constructor(
         } catch (e: Exception) {
             Log.e("DeutschPath", "Saving a review failed", e)
             setSession(before)
+            ratedFlow.update { it - card.id }
             saveErrorFlow.value = "This rating was not saved. $STORAGE_HINT"
-        } finally {
-            cardsBeingRated -= card.id
         }
     }
 
@@ -342,102 +354,112 @@ internal fun ReviewScreen(
     ) {
         val isWide = maxWidth >= 700.dp
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = if (isWide) 24.dp else 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = "Review & Dictionary",
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.semantics { heading() },
-            )
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = if (isWide) 24.dp else 16.dp)
+                    .padding(top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Review & Dictionary",
+                    style = MaterialTheme.typography.headlineMedium,
+                    modifier = Modifier.semantics { heading() },
+                )
 
-            if (isWide) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                ) {
-                    SrsDeckPane(
-                        state = state,
-                        revealedCardId = revealedCardId,
-                        englishFirst = englishFirst,
-                        showPaneHeader = true,
-                        previewIntervals = previewIntervals,
-                        onSetEnglishFirst = { englishFirst = it },
-                        onToggleReveal = { id -> revealedCardId = if (revealedCardId == id) null else id },
-                        onRateCard = { card, rating ->
-                            onRateCard(card, rating)
-                            revealedCardId = null
-                        },
-                        onSpeak = onSpeak,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    )
-                    DictionaryPane(
-                        state = state,
-                        showPaneHeader = true,
-                        query = query,
-                        onQueryChange = { query = it },
-                        onUpdateGenderFilter = onUpdateGenderFilter,
-                        onAddToSrs = onAddToSrs,
-                        onSpeak = onSpeak,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                    )
-                }
-            } else {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    SegmentedButton(
-                        selected = activeTab == 0,
-                        onClick = { activeTab = 0 },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        label = { Text("Review (${state.dueCards.size})") },
-                    )
-                    SegmentedButton(
-                        selected = activeTab == 1,
-                        onClick = { activeTab = 1 },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        label = { Text("Dictionary (${state.dictionary.size})") },
-                    )
-                }
-
-                if (activeTab == 0) {
-                    SrsDeckPane(
-                        state = state,
-                        revealedCardId = revealedCardId,
-                        englishFirst = englishFirst,
-                        showPaneHeader = false,
-                        previewIntervals = previewIntervals,
-                        onSetEnglishFirst = { englishFirst = it },
-                        onToggleReveal = { id -> revealedCardId = if (revealedCardId == id) null else id },
-                        onRateCard = { card, rating ->
-                            onRateCard(card, rating)
-                            revealedCardId = null
-                        },
-                        onSpeak = onSpeak,
+                if (isWide) {
+                    Row(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
-                    )
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        SrsDeckPane(
+                            state = state,
+                            revealedCardId = revealedCardId,
+                            englishFirst = englishFirst,
+                            showPaneHeader = true,
+                            previewIntervals = previewIntervals,
+                            onSetEnglishFirst = { englishFirst = it },
+                            onToggleReveal = { id -> revealedCardId = if (revealedCardId == id) null else id },
+                            onRateCard = { card, rating ->
+                                onRateCard(card, rating)
+                                revealedCardId = null
+                            },
+                            onSpeak = onSpeak,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        )
+                        DictionaryPane(
+                            state = state,
+                            showPaneHeader = true,
+                            query = query,
+                            onQueryChange = { query = it },
+                            onUpdateGenderFilter = onUpdateGenderFilter,
+                            onAddToSrs = onAddToSrs,
+                            onSpeak = onSpeak,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        )
+                    }
                 } else {
-                    DictionaryPane(
-                        state = state,
-                        showPaneHeader = false,
-                        query = query,
-                        onQueryChange = { query = it },
-                        onUpdateGenderFilter = onUpdateGenderFilter,
-                        onAddToSrs = onAddToSrs,
-                        onSpeak = onSpeak,
+                    SingleChoiceSegmentedButtonRow(
                         modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                    )
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min),
+                    ) {
+                        SegmentedButton(
+                            selected = activeTab == 0,
+                            onClick = { activeTab = 0 },
+                            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                            modifier = Modifier.fillMaxHeight(),
+                            label = { Text("Review (${state.dueCards.size})") },
+                        )
+                        SegmentedButton(
+                            selected = activeTab == 1,
+                            onClick = { activeTab = 1 },
+                            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                            modifier = Modifier.fillMaxHeight(),
+                            label = { Text("Dictionary (${state.dictionary.size})") },
+                        )
+                    }
+
+                    if (activeTab == 0) {
+                        SrsDeckPane(
+                            state = state,
+                            revealedCardId = revealedCardId,
+                            englishFirst = englishFirst,
+                            showPaneHeader = false,
+                            previewIntervals = previewIntervals,
+                            onSetEnglishFirst = { englishFirst = it },
+                            onToggleReveal = { id -> revealedCardId = if (revealedCardId == id) null else id },
+                            onRateCard = { card, rating ->
+                                onRateCard(card, rating)
+                                revealedCardId = null
+                            },
+                            onSpeak = onSpeak,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                        )
+                    } else {
+                        DictionaryPane(
+                            state = state,
+                            showPaneHeader = false,
+                            query = query,
+                            onQueryChange = { query = it },
+                            onUpdateGenderFilter = onUpdateGenderFilter,
+                            onAddToSrs = onAddToSrs,
+                            onSpeak = onSpeak,
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                        )
+                    }
                 }
             }
             ErrorBar(state.saveError ?: state.audioError)
@@ -505,7 +527,7 @@ private fun SrsDeckPane(
         }
 
         if (card == null) {
-            NoCardDue(state = state, hasCards = hasCards)
+            if (!state.isWaitingForCard) NoCardDue(state = state, hasCards = hasCards)
         } else {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
@@ -595,44 +617,47 @@ private fun SrsDeckPane(
                 }
             }
 
-            if (!isRevealed) {
-                Button(
-                    onClick = {
-                        if (state.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                        onToggleReveal(card.id)
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 52.dp),
-                ) {
-                    Text("Show answer")
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ReviewRating.entries.chunked(2).forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            pair.forEach { rating ->
-                                val days = intervals[rating] ?: 1
-                                OutlinedButton(
-                                    onClick = {
-                                        if (state.hapticsEnabled) {
-                                            haptics.performHapticFeedback(
-                                                if (rating == ReviewRating.AGAIN) HapticFeedbackType.Reject else HapticFeedbackType.Confirm,
-                                            )
+            // The whole card and its buttons do not fit on a phone held sideways.
+            Box(Modifier.scrollIntoViewOn(card.id to isRevealed)) {
+                if (!isRevealed) {
+                    Button(
+                        onClick = {
+                            if (state.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onToggleReveal(card.id)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 52.dp),
+                    ) {
+                        Text("Show answer")
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ReviewRating.entries.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                pair.forEach { rating ->
+                                    val days = intervals[rating] ?: 1
+                                    OutlinedButton(
+                                        onClick = {
+                                            if (state.hapticsEnabled) {
+                                                haptics.performHapticFeedback(
+                                                    if (rating == ReviewRating.AGAIN) HapticFeedbackType.Reject else HapticFeedbackType.Confirm,
+                                                )
+                                            }
+                                            onRateCard(card, rating)
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .defaultMinSize(minHeight = 56.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                                    ) {
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Text(rating.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                            Text(if (days == 0) "today" else "${days}d", style = MaterialTheme.typography.labelSmall)
                                         }
-                                        onRateCard(card, rating)
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .defaultMinSize(minHeight = 56.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(rating.label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                                        Text(if (days == 0) "today" else "${days}d", style = MaterialTheme.typography.labelSmall)
                                     }
                                 }
                             }
@@ -688,6 +713,7 @@ private fun NoCardDue(state: ReviewUiState, hasCards: Boolean) {
                 Text(
                     if (hasCards) "All caught up for today!" else "No review cards yet",
                     style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
                 )
                 Text(
                     when {

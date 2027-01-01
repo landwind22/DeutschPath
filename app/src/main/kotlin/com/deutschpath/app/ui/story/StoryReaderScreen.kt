@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,6 +52,7 @@ import com.deutschpath.app.ui.common.CompleteButton
 import com.deutschpath.app.ui.common.CompletedView
 import com.deutschpath.app.ui.common.ContentNotFound
 import com.deutschpath.app.ui.common.ErrorBar
+import com.deutschpath.app.ui.common.KEY_EARNED_XP
 import com.deutschpath.app.ui.common.QuizOptions
 import com.deutschpath.app.ui.common.STORAGE_HINT
 import com.deutschpath.core.domain.repository.CurriculumRepository
@@ -96,9 +98,10 @@ class StoryReaderViewModel @Inject constructor(
     private val preferencesRepository: UserPreferencesRepository,
     private val ttsEngine: SpeechSynthesizerEngine,
     private val feedbackSoundPlayer: FeedbackSoundPlayer,
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(StoryReaderUiState())
+    private val _uiState = MutableStateFlow(StoryReaderUiState(earnedXp = savedState[KEY_EARNED_XP]))
     val uiState: StateFlow<StoryReaderUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
@@ -152,6 +155,7 @@ class StoryReaderViewModel @Inject constructor(
         if (isCompleting) return
         isCompleting = true
         _uiState.update { it.copy(saveError = null) }
+        stopAudio()
         viewModelScope.launch {
             try {
                 // Leaving the screen must not throw away a story the learner has already finished.
@@ -164,6 +168,7 @@ class StoryReaderViewModel @Inject constructor(
                     )
                     if (isRepeat) ProgressRepository.REPLAY_STORY_XP else current.xpReward
                 }
+                savedState[KEY_EARNED_XP] = earnedXp
                 _uiState.update { it.copy(earnedXp = earnedXp) }
             } catch (ce: CancellationException) {
                 throw ce

@@ -35,6 +35,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -103,6 +104,7 @@ class MediaScreensTest {
     private val sounds = mutableListOf<FeedbackSound>()
     private val haptics = mutableListOf<HapticFeedbackType>()
     private val viewModels = ViewModelStore()
+    private var savedState = SavedStateHandle()
     private var left = false
     private lateinit var page: @Composable () -> Unit
 
@@ -134,15 +136,15 @@ class MediaScreensTest {
         val route: @Composable () -> Unit
         when (media) {
             Media.STORY -> {
-                val vm = kept { StoryReaderViewModel(content, progress, prefs, voice, soundPlayer) }
+                val vm = kept { StoryReaderViewModel(content, progress, prefs, voice, soundPlayer, savedState) }
                 route = { StoryReaderRoute(media.id, onBack, vm) }
             }
             Media.RADIO -> {
-                val vm = kept { RadioEpisodeViewModel(content, progress, voice, prefs, soundPlayer) }
+                val vm = kept { RadioEpisodeViewModel(content, progress, voice, prefs, soundPlayer, savedState) }
                 route = { RadioEpisodeRoute(media.id, onBack, vm) }
             }
             Media.VIDEO -> {
-                val vm = kept { VideoLessonViewModel(content, progress, voice, prefs, soundPlayer) }
+                val vm = kept { VideoLessonViewModel(content, progress, voice, prefs, soundPlayer, savedState) }
                 route = { VideoLessonRoute(media.id, onBack, vm) }
             }
         }
@@ -292,6 +294,44 @@ class MediaScreensTest {
     @Test
     fun `a video is saved when the learner leaves meanwhile`() = isSavedAfterLeavingMeanwhile(Media.VIDEO)
 
+    private fun resultPageComesBackAfterProcessDeath(media: Media) {
+        open(media)
+        reachCompleteButton(media)
+        tapComplete()
+        waitForText("Gut gemacht! +${media.xp} XP")
+
+        composeRule.runOnUiThread { viewModels.clear() }
+        savedState = SavedStateHandle(savedState.keys().associateWith { savedState.get<Any?>(it) })
+        build(media)
+        rotate() // The screen starts from nothing too, so it has to load the content again.
+
+        composeRule.onNodeWithText("Gut gemacht! +${media.xp} XP").assertIsDisplayed()
+        assertEquals(listOf(Saved(media.id, media.xp)), progress.saved)
+    }
+
+    @Test
+    fun `the result of a story comes back when Android ended the app`() = resultPageComesBackAfterProcessDeath(Media.STORY)
+
+    @Test
+    fun `the result of an episode comes back when Android ended the app`() = resultPageComesBackAfterProcessDeath(Media.RADIO)
+
+    @Test
+    fun `the result of a video comes back when Android ended the app`() = resultPageComesBackAfterProcessDeath(Media.VIDEO)
+
+    @Test
+    fun `the voice does not talk over the result of a story`() {
+        open(Media.STORY)
+        tap("Berlin")
+        tap("Kaffee")
+        tap("Satz 1")
+        assertTrue(voice.isSpeaking)
+        scrollTo(completeButton)
+        tapComplete()
+
+        composeRule.onNodeWithText("Gut gemacht! +25 XP").assertIsDisplayed()
+        assertFalse(voice.isSpeaking)
+    }
+
     private fun repeatShowsWhatARepeatPays(media: Media) {
         progress.completed.value = setOf(media.id)
         open(media)
@@ -404,7 +444,7 @@ class MediaScreensTest {
         val restoration = StateRestorationTester(composeRule)
         restoration.setContent {
             // A new ViewModel after the restoration, so the page starts without its episode, as after process death.
-            val vm = remember { RadioEpisodeViewModel(SampleContent(), progress, voice, FakePrefsRepo(), NoSounds) }
+            val vm = remember { RadioEpisodeViewModel(SampleContent(), progress, voice, FakePrefsRepo(), NoSounds, savedState) }
             DeutschPathTheme { RadioEpisodeRoute("radio_1", onBack = {}, viewModel = vm) }
         }
         tap("Tee")
@@ -442,6 +482,20 @@ class MediaScreensTest {
     }
 
     @Test
+    fun `a show can be paused while the page follows the lines`() {
+        open(Media.RADIO)
+        tapButton("Play Show")
+        composeRule.onNodeWithContentDescription("Pause Show").assertDoesNotExist()
+
+        repeat(10) { finishLine() }
+        composeRule.onNodeWithText("Pause Show").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Pause Show").performClick()
+
+        assertFalse(voice.isSpeaking)
+        composeRule.onNodeWithContentDescription("Play Show").assertIsDisplayed()
+    }
+
+    @Test
     fun `a show stays paused after Home and back`() {
         open(Media.RADIO)
         tapButton("Play Show")
@@ -450,6 +504,14 @@ class MediaScreensTest {
 
         composeRule.onNodeWithText("Play Show").assertIsDisplayed()
         assertFalse(voice.isSpeaking)
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun `the controls of a video are on the screen of a phone held sideways`() {
+        open(Media.VIDEO)
+
+        assertFullyOnScreen(composeRule.onNodeWithText("Play"))
     }
 
     @Test

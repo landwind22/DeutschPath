@@ -6,6 +6,7 @@ import android.os.Parcel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -26,10 +27,13 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.deutschpath.app.ui.alphabet.AlphabetLabRoute
 import com.deutschpath.app.ui.alphabet.AlphabetLabViewModel
 import com.deutschpath.app.ui.common.STORAGE_HINT
+import com.deutschpath.app.ui.guidebook.UnitGuidebookRoute
+import com.deutschpath.app.ui.guidebook.UnitGuidebookViewModel
 import com.deutschpath.app.ui.mastery.MasteryLabRoute
 import com.deutschpath.app.ui.mastery.MasteryLabViewModel
 import com.deutschpath.app.ui.match.MatchBlitzRoute
@@ -38,6 +42,7 @@ import com.deutschpath.app.ui.match.MatchBlitzUiState
 import com.deutschpath.app.ui.match.MatchBlitzViewModel
 import com.deutschpath.app.ui.practice.PracticeRoute
 import com.deutschpath.app.ui.practice.PracticeViewModel
+import com.deutschpath.app.ui.practice.ShadowPhrase
 import com.deutschpath.app.ui.roleplay.RoleplaySessionRoute
 import com.deutschpath.app.ui.roleplay.RoleplayViewModel
 import com.deutschpath.core.domain.repository.CurriculumRepository
@@ -54,6 +59,7 @@ import com.deutschpath.core.domain.usecase.EvaluateSpeechAttemptUseCase
 import com.deutschpath.core.model.AiBackendType
 import com.deutschpath.core.model.CefrLevel
 import com.deutschpath.core.model.DeviceAiCapabilities
+import com.deutschpath.core.model.GrammarGuide
 import com.deutschpath.core.model.GrammarIssue
 import com.deutschpath.core.model.GrammaticalGender
 import com.deutschpath.core.model.RadioEpisode
@@ -74,6 +80,7 @@ import com.deutschpath.core.ui.theme.DeutschPathTheme
 import java.io.IOException
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -175,6 +182,54 @@ class PracticeAndLabsTest {
         gate.complete(Unit)
         shadowOf(app.mainLooper).idle()
         assertEquals(listOf(8), progress.practiceXp)
+    }
+
+    @Test
+    fun `a self-test is saved when the learner leaves meanwhile`() {
+        val vm = alphabet()
+        val gate = CompletableDeferred<Unit>().also { progress.gate = it }
+        vm.recordSelfTestComplete(18, 18)
+        vm.viewModelScope.cancel()
+        gate.complete(Unit)
+        shadowOf(app.mainLooper).idle()
+        assertEquals(listOf(8), progress.practiceXp)
+    }
+
+    @Test
+    fun `roleplay XP that was not saved says so, and the next message saves it`() {
+        val vm = roleplay()
+        show { RoleplaySessionRoute("cafe", onBack = {}, viewModel = vm) }
+        val notSaved = hasText("Your XP was not saved.", substring = true)
+        progress.failures = 1
+        composeRule.runOnUiThread { repeat(5) { vm.sendMessage("Einen Kaffee, bitte.") } }
+        waitFor(notSaved)
+
+        composeRule.runOnUiThread { vm.sendMessage("Danke.") }
+        waitUntilGone(notSaved)
+        assertEquals(listOf(15), progress.practiceXp)
+    }
+
+    @Test
+    fun `roleplay XP is paid once when the learner goes on and then leaves while it is saved`() {
+        val vm = roleplay()
+        val gate = CompletableDeferred<Unit>().also { progress.gate = it }
+        repeat(6) { vm.sendMessage("Einen Kaffee, bitte.") }
+        vm.viewModelScope.cancel()
+        gate.complete(Unit)
+        shadowOf(app.mainLooper).idle()
+        assertEquals(listOf(15), progress.practiceXp)
+    }
+
+    @Test
+    fun `roleplay XP that Android cut off is paid after the restart`() {
+        val saved = SavedStateHandle()
+        progress.gate = CompletableDeferred()
+        val first = roleplay(saved)
+        repeat(5) { first.sendMessage("Einen Kaffee, bitte.") }
+
+        progress.gate = null
+        roleplay(afterProcessDeath(saved)).sendMessage("Danke.")
+        assertEquals(listOf(15), progress.practiceXp)
     }
 
     @Test
@@ -355,6 +410,14 @@ class PracticeAndLabsTest {
     }
 
     @Test
+    fun `the guidebook says why it cannot speak`() {
+        val vm = UnitGuidebookViewModel(FakeCurriculum(), FakePrefs(), tts)
+        assertSaysWhyItCannotSpeak(
+            tapSpeaker = { composeRule.onNodeWithText("Wort1", substring = true).performClick() },
+        ) { UnitGuidebookRoute(unitId = "unit_1", onBack = {}, viewModel = vm) }
+    }
+
+    @Test
     fun `Match Blitz says why it cannot speak`() = assertSaysWhyItCannotSpeak(
         tapSpeaker = { composeRule.onNodeWithText("der Wort1").performClick() },
     ) { MatchBlitzRoute(unitId = null, onBack = {}, viewModel = matchBlitz) }
@@ -415,6 +478,22 @@ class PracticeAndLabsTest {
     }
 
     @Test
+    fun `choosing another drill stops the recording and keeps the old take off the new drill`() {
+        val vm = practice()
+        show { PracticeRoute(onOpenStory = {}, onOpenRoleplay = {}, viewModel = vm) }
+        composeRule.onNodeWithText("Shadow Rec").performClick()
+        waitFor(hasText("Stop rec"))
+
+        composeRule.runOnUiThread {
+            vm.selectPhrase(ShadowPhrase("other", CefrLevel.A1_INTRO, "Guten Tag!", "Good day!", "", ""))
+        }
+
+        waitUntilGone(hasText("Stop rec"))
+        assertEquals(emptySet<String>(), sounds.playing)
+        waitUntilGone(hasText("Replay your recording"))
+    }
+
+    @Test
     fun `the slow button names the speed that the next tap brings back`() {
         val prefs = FakePrefs(UserPreferences(defaultTtsSpeed = TtsSpeed.FAST))
         val viewModel = AlphabetLabViewModel(tts, srs, progress, prefs)
@@ -438,14 +517,55 @@ class PracticeAndLabsTest {
         assertNewErrorIsAnnounced("The microphone is off.")
     }
 
+    @Test
+    fun `what a speaking attempt answers on practice is announced`() {
+        show { PracticeRoute(onOpenStory = {}, onOpenRoleplay = {}, viewModel = practice()) }
+        assertSpeakingAnswersAreAnnounced(PHRASE)
+    }
+
+    @Test
+    fun `what a speaking attempt answers in the mastery lab is announced`() {
+        show { MasteryLabRoute(onBack = {}, viewModel = mastery()) }
+        composeRule.onNodeWithText("90-Day").performClick()
+        assertSpeakingAnswersAreAnnounced("Guten Morgen, wie heißen Sie?")
+    }
+
+    private fun assertSpeakingAnswersAreAnnounced(phrase: String) {
+        assertNewErrorIsAnnounced("No speech detected.")
+
+        stt.heard = phrase
+        progress.failures = 1
+        val watched = watchedRegions()
+        scoreSpeech()
+        listOf(hasContentDescription("Speaking score 100 percent"), hasText("This attempt was not saved.", substring = true)).forEach {
+            waitFor(it)
+            assertTrue("The region must be there before the answer", composeRule.onNode(it).fetchSemanticsNode().id in watched)
+        }
+    }
+
+    @Test
+    fun `a round that could not be saved on leaving is announced`() {
+        show { MatchBlitzRoute(unitId = null, onBack = {}, viewModel = matchBlitz) }
+        matchPair(1)
+        val watched = watchedRegions()
+        progress.failures = 1
+        composeRule.onNodeWithContentDescription("Back").performClick()
+
+        val notSaved = hasText("Could not save this round. $STORAGE_HINT")
+        waitFor(notSaved)
+        assertTrue("The region must be there before the error", composeRule.onNode(notSaved).fetchSemanticsNode().id in watched)
+    }
+
     private fun assertNewErrorIsAnnounced(message: String) {
-        val watched = composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
-            .fetchSemanticsNodes().map { it.id }
+        val watched = watchedRegions()
         composeRule.runOnUiThread { stt.state.value = SttState.Error(message) }
         val error = composeRule.onNodeWithText(message).assertIsDisplayed().fetchSemanticsNode()
         assertTrue("The region must be there before the error", error.id in watched)
         composeRule.runOnUiThread { stt.reset() }
     }
+
+    private fun watchedRegions(): List<Int> =
+        composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)).fetchSemanticsNodes().map { it.id }
 
     @Test
     fun `the end of a Match Blitz round is announced once and counts one pair right`() {
@@ -487,6 +607,24 @@ class PracticeAndLabsTest {
 
         assertEquals(1, vm.uiState.value.matchedPairs)
         assertEquals(listOf(1), progress.matchedPairs)
+    }
+
+    @Test
+    fun `a round saved while the phone was turned leaves the new screen`() {
+        val vm = match()
+        val gate = CompletableDeferred<Unit>().also { progress.gate = it }
+        val left = mutableListOf<String>()
+        var screen by mutableStateOf("before the turn")
+        show { key(screen) { screen.let { name -> MatchBlitzRoute(unitId = null, onBack = { left += name }, viewModel = vm) } } }
+        matchPair(1)
+        composeRule.onNodeWithContentDescription("Back").performClick()
+
+        screen = "after the turn"
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread { gate.complete(Unit) }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("after the turn"), left)
     }
 
     @Test
@@ -727,6 +865,9 @@ class PracticeAndLabsTest {
         override fun observeStories(): Flow<List<StoryDialogue>> = flowOf(emptyList())
         override fun observeRadioEpisodes(): Flow<List<RadioEpisode>> = flowOf(emptyList())
         override fun observeVideoLessons(): Flow<List<VideoLesson>> = flowOf(emptyList())
+
+        override fun observeGrammarGuide(unitId: String): Flow<GrammarGuide?> = flowOf(null)
+        override fun observeVocabForUnit(unitId: String): Flow<List<VocabEntry>> = observeAllVocab()
 
         /** Exactly one board, so every pair is on it. */
         override fun observeAllVocab(): Flow<List<VocabEntry>> = flowOf(

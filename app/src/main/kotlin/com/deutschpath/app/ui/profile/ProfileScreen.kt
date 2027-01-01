@@ -98,6 +98,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.deutschpath.app.ui.common.CenteredSpinner
 import com.deutschpath.app.ui.common.ConfirmDialog
 import com.deutschpath.app.ui.common.STORAGE_HINT
 import com.deutschpath.app.ui.common.count
@@ -396,6 +397,7 @@ data class PendingImport(
 )
 
 data class ProfileUiState(
+    val isLoading: Boolean = false,
     val progress: UserProgress = UserProgress(),
     val cefrEstimate: CefrEstimate? = null,
     val studyAnalytics: StudyAnalyticsSummary = StudyAnalyticsSummary(),
@@ -533,7 +535,7 @@ class ProfileViewModel @Inject constructor(
             status = meta.status,
             pendingImport = pendingImport,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileUiState(isLoading = true))
 
     fun updatePreferences(transform: (UserPreferences) -> UserPreferences) {
         launchReporting(doneMessage = null) {
@@ -1038,6 +1040,12 @@ internal fun ProfileScreen(
             onPacksShown()
         }
 
+        // Zeros here would look like lost progress.
+        if (state.isLoading) {
+            CenteredSpinner()
+            return@BoxWithConstraints
+        }
+
         if (isWide) {
             Column(
                 modifier = Modifier
@@ -1264,9 +1272,9 @@ internal fun ProfileScreen(
 
     pendingForgetFact?.let { fact ->
         ConfirmDialog(
-            title = "Forget this fact?",
-            text = "Klara and Bruno forget: ${fact.sentence}. You cannot undo this.",
-            confirmLabel = "Forget",
+            title = "Delete this fact?",
+            text = "Klara and Bruno forget “${fact.sentence}”. You cannot undo this.",
+            confirmLabel = "Delete",
             onConfirm = {
                 pendingForgetFactId = null
                 onDeleteMemoryFact(fact.id)
@@ -2238,7 +2246,12 @@ private fun StatTile(label: String, value: String, modifier: Modifier = Modifier
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(value, style = MaterialTheme.typography.titleLarge)
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

@@ -14,7 +14,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -73,13 +72,13 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.deutschpath.app.ui.common.CenteredSpinner
 import com.deutschpath.app.ui.common.STORAGE_HINT
 import com.deutschpath.app.ui.common.openAppPermissionSettings
 import com.deutschpath.core.domain.lesson.StepOutcome
 import com.deutschpath.core.model.Exercise
 import com.deutschpath.core.model.SttState
 import com.deutschpath.core.model.TtsSpeed
-import com.deutschpath.core.ui.components.ExpressiveLoadingSpinner
 import com.deutschpath.core.ui.components.ExpressiveProgressBar
 import com.deutschpath.core.ui.components.TactileButton
 import com.deutschpath.core.ui.theme.LocalReduceMotion
@@ -570,11 +569,6 @@ private fun LeaveLessonDialog(onStay: () -> Unit, onLeave: () -> Unit) {
         confirmButton = { Button(onClick = onStay) { Text("Keep learning") } },
         dismissButton = { TextButton(onClick = onLeave) { Text("Leave lesson") } },
     )
-}
-
-@Composable
-private fun CenteredSpinner() {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ExpressiveLoadingSpinner() }
 }
 
 private const val STEP_IN_MILLIS = 220
