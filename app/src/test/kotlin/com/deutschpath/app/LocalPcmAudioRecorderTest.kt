@@ -1,5 +1,6 @@
 package com.deutschpath.app
 
+import android.Manifest
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.deutschpath.core.speech.LocalPcmAudioRecorder
@@ -11,6 +12,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -44,6 +46,20 @@ class LocalPcmAudioRecorderTest {
             recorder.release()
             assertFalse(recorder.hasRecording.value)
             assertFalse(wavFile.exists())
+        } finally {
+            recorder.release()
+        }
+    }
+
+    @Test
+    fun `a take from elsewhere does not replace the recording that the learner is making`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val recorder = LocalPcmAudioRecorder(app)
+        try {
+            assertTrue(recorder.startRecording())
+            assertFalse(recorder.ingestExternalPcm16k(ByteArray(3200)))
+            assertTrue(recorder.isRecording.value)
         } finally {
             recorder.release()
         }
