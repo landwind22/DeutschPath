@@ -100,7 +100,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -141,6 +140,7 @@ class RadioEpisodeViewModel @Inject constructor(
     private var expectingCompletion = false
     private var listenedWhileHidden = false
     private var heardToEnd = false
+    /** From the tap that completes the episode, so that nothing talks over the result. */
     private var isCompleting = false
     private var soundsEnabled = false
 
@@ -221,7 +221,7 @@ class RadioEpisodeViewModel @Inject constructor(
         val episode = state.episode ?: return
         if (state.isAutoPlaying) {
             stopAudio()
-        } else {
+        } else if (!isCompleting) {
             autoAdvanceJob?.cancel()
             val startIdx = if (!heardToEnd && state.activeLineIndex in episode.lines.indices) state.activeLineIndex else 0
             heardToEnd = false
@@ -235,7 +235,7 @@ class RadioEpisodeViewModel @Inject constructor(
     fun playLine(index: Int) {
         val state = _uiState.value
         val episode = state.episode ?: return
-        if (index !in episode.lines.indices) return
+        if (isCompleting || index !in episode.lines.indices) return
         autoAdvanceJob?.cancel()
         expectingCompletion = false
         heardToEnd = false
@@ -298,14 +298,12 @@ class RadioEpisodeViewModel @Inject constructor(
             try {
                 // Leaving the screen must not throw away an episode the learner has already finished.
                 val earnedXp = withContext(NonCancellable) {
-                    val isRepeat = current.id in progressRepository.observeCompletedRadioIds().first()
                     progressRepository.recordRadioCompletion(
                         episodeId = current.id,
                         xpEarned = current.xpReward,
                         epochDay = LocalDate.now().toEpochDay(),
                         usedBlindListening = usedBlindListening,
                     )
-                    if (isRepeat) ProgressRepository.REPLAY_MEDIA_XP else current.xpReward
                 }
                 savedState[KEY_EARNED_XP] = earnedXp
                 _uiState.update { it.copy(earnedXp = earnedXp) }

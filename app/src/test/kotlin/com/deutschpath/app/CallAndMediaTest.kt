@@ -769,9 +769,10 @@ internal class StubProgress : ProgressRepository by unstubbed<ProgressRepository
     override fun observeCompletedRadioIds(): Flow<Set<String>> = flowOf(emptySet())
     override fun observeCompletedVideoIds(): Flow<Set<String>> = flowOf(emptySet())
 
-    override suspend fun recordStoryCompletion(storyId: String, xpEarned: Int, epochDay: Long) {
+    override suspend fun recordStoryCompletion(storyId: String, xpEarned: Int, epochDay: Long): Int {
         failIfAsked()
         storyXp += xpEarned
+        return xpEarned
     }
 
     override suspend fun recordPractice(xpEarned: Int, epochDay: Long) {

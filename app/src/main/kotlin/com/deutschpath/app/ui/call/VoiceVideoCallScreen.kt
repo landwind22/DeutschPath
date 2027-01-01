@@ -199,6 +199,7 @@ data class VoiceVideoCallUiState(
 
 /** Masculine nouns that add -n or -en after "den" and "dem". The tutor leaves it out: "mit dem Kollege". */
 private val nounsWithCaseEnding = setOf("herr", "kollege", "kunde", "mensch", "nachbar", "name")
+private const val CALL_NOT_SAVED = "This call was not saved. $STORAGE_HINT"
 private val whitespace = Regex("\\s+")
 
 /** True when the suggestion is right by itself and the learner's own words can ask for it. */
@@ -623,7 +624,7 @@ class VoiceVideoCallViewModel @Inject constructor(
             } catch (e: Exception) {
                 Log.w("DeutschPath", "Call was not saved", e)
                 if (!sessionPersisted) hasSavedSession = false
-                _uiState.update { it.copy(errorMessage = "This call was not saved. $STORAGE_HINT") }
+                _uiState.update { it.copy(errorMessage = CALL_NOT_SAVED) }
             }
         }
     }
@@ -721,7 +722,10 @@ class VoiceVideoCallViewModel @Inject constructor(
                         ),
                     )
                 }
-                _uiState.update { it.copy(correctionsSavedToSrs = true, errorMessage = null) }
+                // A call that failed to save still needs its Retry.
+                _uiState.update {
+                    it.copy(correctionsSavedToSrs = true, errorMessage = CALL_NOT_SAVED.takeUnless { hasSavedSession })
+                }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {

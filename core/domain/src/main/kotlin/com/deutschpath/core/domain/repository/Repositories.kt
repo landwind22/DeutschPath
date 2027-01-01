@@ -88,22 +88,23 @@ interface ProgressRepository {
         epochDay: Long,
         completedCountAtStart: Int? = null,
     )
+    /** These three return the XP that was really added, which is less for a repeat. */
     suspend fun recordStoryCompletion(
         storyId: String,
         xpEarned: Int,
         epochDay: Long,
-    )
+    ): Int
     suspend fun recordRadioCompletion(
         episodeId: String,
         xpEarned: Int,
         epochDay: Long,
         usedBlindListening: Boolean = false,
-    )
+    ): Int
     suspend fun recordVideoCompletion(
         videoId: String,
         xpEarned: Int,
         epochDay: Long,
-    )
+    ): Int
     suspend fun recordMatchBlitzResult(
         matchedPairs: Int,
         xpEarned: Int,

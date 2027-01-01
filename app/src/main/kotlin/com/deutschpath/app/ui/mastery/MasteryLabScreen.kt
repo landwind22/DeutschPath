@@ -126,7 +126,9 @@ class MasteryLabViewModel @Inject constructor(
                     is SttState.Result -> {
                         if (!awaitingSttResult) return@collect
                         awaitingSttResult = false
-                        scoreFlow.value = evaluateSpeechAttempt.scoreAndSave(currentPrompt.germanTarget, stt)
+                        val prompt = currentPrompt
+                        val score = evaluateSpeechAttempt.scoreAndSave(prompt.germanTarget, stt)
+                        if (currentPrompt == prompt) scoreFlow.value = score
                     }
                     is SttState.Error -> awaitingSttResult = false
                     else -> Unit

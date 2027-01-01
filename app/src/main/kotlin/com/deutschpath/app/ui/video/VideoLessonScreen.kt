@@ -119,7 +119,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -223,13 +222,11 @@ class VideoLessonViewModel @Inject constructor(
             try {
                 // Leaving the screen must not throw away a video the learner has already finished.
                 savedState[KEY_EARNED_XP] = withContext(NonCancellable) {
-                    val isRepeat = current.id in progressRepository.observeCompletedVideoIds().first()
                     progressRepository.recordVideoCompletion(
                         videoId = current.id,
                         xpEarned = current.xpReward,
                         epochDay = LocalDate.now().toEpochDay(),
                     )
-                    if (isRepeat) ProgressRepository.REPLAY_MEDIA_XP else current.xpReward
                 }
             } catch (ce: CancellationException) {
                 throw ce
@@ -393,6 +390,13 @@ fun VideoLessonRoute(
             }
             delay(200L)
         }
+    }
+
+    // The clip can be started again while the video is being saved.
+    LaunchedEffect(earnedXp, exoPlayer) {
+        if (earnedXp == null) return@LaunchedEffect
+        exoPlayer.pause()
+        viewModel.stopAudio()
     }
 
     VideoLessonScreen(

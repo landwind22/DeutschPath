@@ -45,6 +45,7 @@ import com.deutschpath.app.ui.practice.PracticeViewModel
 import com.deutschpath.app.ui.practice.ShadowPhrase
 import com.deutschpath.app.ui.roleplay.RoleplaySessionRoute
 import com.deutschpath.app.ui.roleplay.RoleplayViewModel
+import com.deutschpath.core.domain.mastery.GermanMasteryCompendium
 import com.deutschpath.core.domain.repository.CurriculumRepository
 import com.deutschpath.core.domain.repository.FeedbackSound
 import com.deutschpath.core.domain.repository.FeedbackSoundPlayer
@@ -182,6 +183,58 @@ class PracticeAndLabsTest {
         gate.complete(Unit)
         shadowOf(app.mainLooper).idle()
         assertEquals(listOf(8), progress.practiceXp)
+    }
+
+    @Test
+    fun `a self-test that fails to save late leaves the next run alone`() {
+        val vm = alphabet()
+        show { AlphabetLabRoute(onBack = {}, viewModel = vm) }
+        val gate = CompletableDeferred<Unit>().also { progress.gate = it }
+        progress.failures = 1
+        vm.recordSelfTestComplete(18, 18)
+        vm.resetSelfTestRun()
+        progress.gate = null
+        composeRule.runOnUiThread { gate.complete(Unit) }
+        composeRule.waitForIdle()
+        assertEquals(null, vm.uiState.value.selfTestSaveError)
+
+        vm.recordSelfTestComplete(18, 18)
+        vm.recordSelfTestComplete(18, 18)
+        composeRule.waitForIdle()
+        assertEquals(listOf(8), progress.practiceXp)
+    }
+
+    private fun lateScoreStaysAway(select: () -> Unit) {
+        val gate = CompletableDeferred<Unit>().also { progress.gate = it }
+        progress.failures = 1
+        scoreSpeech()
+        select()
+        composeRule.runOnUiThread { gate.complete(Unit) }
+        composeRule.waitForIdle()
+
+        composeRule.onAllNodes(hasContentDescription("Speaking score", substring = true)).assertCountEquals(0)
+        composeRule.onAllNodes(hasText("This attempt was not saved.", substring = true)).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a practice score that fails to save late does not show under the next phrase`() {
+        val vm = practice()
+        show { PracticeRoute(onOpenStory = {}, onOpenRoleplay = {}, viewModel = vm) }
+        stt.heard = PHRASE
+        lateScoreStaysAway {
+            composeRule.runOnUiThread {
+                vm.selectPhrase(ShadowPhrase("other", CefrLevel.A1_INTRO, "Guten Tag!", "Good day!", "", ""))
+            }
+        }
+    }
+
+    @Test
+    fun `a mastery score that fails to save late does not show under the next prompt`() {
+        val vm = mastery()
+        show { MasteryLabRoute(onBack = {}, viewModel = vm) }
+        composeRule.onNodeWithText("90-Day").performClick()
+        stt.heard = "Guten Morgen, wie heißen Sie?"
+        lateScoreStaysAway { composeRule.runOnUiThread { vm.selectPrompt(GermanMasteryCompendium.speakingSprintPrompts[1]) } }
     }
 
     @Test

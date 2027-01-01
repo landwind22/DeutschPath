@@ -171,6 +171,7 @@ class ReviewViewModel @Inject constructor(
     private val todayFlow = MutableStateFlow(LocalDate.now().toEpochDay())
     private val sessionFlow = MutableStateFlow(restoredSession())
     private val saveErrorFlow = MutableStateFlow<String?>(null)
+    private val unsavedCardIds = mutableSetOf<String>()
     private val scheduler = Sm2Scheduler()
     private val ratingMutex = Mutex()
     private val ratedFlow = MutableStateFlow<Map<String, SrsCard>>(emptyMap())
@@ -219,12 +220,15 @@ class ReviewViewModel @Inject constructor(
         val today = LocalDate.now().toEpochDay()
         val isNewDay = today != todayFlow.value
         todayFlow.value = today
-        if (isNewDay) setSession(ReviewSession())
+        if (isNewDay) {
+            sessionFlow.value = ReviewSession()
+            keepSession()
+        }
     }
 
-    /** Kept across process death, for the same day only. */
-    private fun setSession(session: ReviewSession) {
-        sessionFlow.value = session
+    /** Across process death, for the same day only. */
+    private fun keepSession() {
+        val session = sessionFlow.value
         savedState[KEY_DAY] = todayFlow.value
         savedState[KEY_DONE] = ArrayList(session.doneIds)
         savedState[KEY_REPEAT] = ArrayList(session.repeatIds)
@@ -263,17 +267,25 @@ class ReviewViewModel @Inject constructor(
         refreshDate()
         val before = sessionFlow.value
         try {
-            setSession(before.rated(card.id, rating))
+            sessionFlow.value = before.rated(card.id, rating)
             submitSrsReview(card, rating, todayFlow.value)
-            saveErrorFlow.value = null
+            keepSession()
+            unsavedCardIds -= card.id
+            clearSaveError()
         } catch (ce: CancellationException) {
             throw ce
         } catch (e: Exception) {
             Log.e("DeutschPath", "Saving a review failed", e)
-            setSession(before)
+            sessionFlow.value = before
+            unsavedCardIds += card.id
             ratedFlow.update { it - card.id }
-            saveErrorFlow.value = "This rating was not saved. $STORAGE_HINT"
+            saveErrorFlow.value = RATING_NOT_SAVED
         }
+    }
+
+    /** After a save that worked. It says nothing about a card whose rating was lost before. */
+    private fun clearSaveError() {
+        saveErrorFlow.value = RATING_NOT_SAVED.takeIf { unsavedCardIds.isNotEmpty() }
     }
 
     fun addToSrs(entry: VocabEntry) {
@@ -281,7 +293,7 @@ class ReviewViewModel @Inject constructor(
             refreshDate()
             try {
                 srsRepository.upsertCardsForVocab(listOf(entry), todayFlow.value)
-                saveErrorFlow.value = null
+                clearSaveError()
             } catch (ce: CancellationException) {
                 throw ce
             } catch (e: Exception) {
@@ -302,6 +314,7 @@ class ReviewViewModel @Inject constructor(
     }
 
     private companion object {
+        const val RATING_NOT_SAVED = "This rating was not saved. $STORAGE_HINT"
         const val SEARCH_DEBOUNCE_MILLIS = 150L
         const val KEY_DAY = "review_day"
         const val KEY_DONE = "review_done"

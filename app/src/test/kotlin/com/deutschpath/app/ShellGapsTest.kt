@@ -25,9 +25,11 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
@@ -35,6 +37,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
@@ -479,6 +482,25 @@ class ShellGapsTest {
         assertEquals(1, shown)
     }
 
+    @Test
+    @Config(sdk = [34], qualifiers = "w800dp-h400dp")
+    fun `a wide profile goes back to the packs when the path asks for them`() {
+        var asked by mutableStateOf(false)
+        show {
+            Profile(
+                ProfileUiState(packs = List(6) { pack(PackInstallState.AVAILABLE).copy(id = "pack_$it") }, achievements = emptyList()),
+                showPacks = asked,
+            )
+        }
+        val packsColumn = composeRule.onAllNodes(hasScrollAction())[1]
+        packsColumn.performScrollToIndex(5)
+        composeRule.onNodeWithText("Offline Content Packs").assertIsNotDisplayed()
+
+        asked = true
+
+        composeRule.onNodeWithText("Offline Content Packs").assertIsDisplayed()
+    }
+
     // Review
 
     @Test
@@ -889,7 +911,7 @@ class ShellGapsTest {
                     preferences = UserPreferences(),
                 ),
                 settingsRestored = restoresAll,
-                packsInstalled = restoresAll,
+                packsRequested = restoresAll,
             ),
         )
     }

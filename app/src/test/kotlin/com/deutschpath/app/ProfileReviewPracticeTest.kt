@@ -125,6 +125,7 @@ import java.io.File
 import java.lang.reflect.Proxy
 import java.time.LocalDate
 import java.util.TimeZone
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -437,6 +438,47 @@ class ProfileReviewPracticeTest {
         rateCurrentCard("Good")
         waitFor(hasText("You reviewed 1 card", substring = true))
         composeRule.onNodeWithText("This rating was not saved.", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a rating that was lost stays on the screen while another card is saved`() {
+        val today = LocalDate.now().toEpochDay()
+        val gate = CompletableDeferred<Unit>()
+        val srs = FakeSrs(srsCard("Kaffee", dueOn = today), srsCard("Tee", dueOn = today))
+        setRoute { ReviewRoute(viewModel = reviewViewModel(srs = srs)) }
+        srs.gate = gate
+        srs.failNext = true
+        rateCurrentCard("Good")
+        waitFor(hasText("der Tee"))
+        rateCurrentCard("Good")
+
+        composeRule.runOnUiThread { gate.complete(Unit) }
+        waitFor(hasText("1 / 2 reviewed"))
+        composeRule.onNodeWithText("This rating was not saved.", substring = true).assertExists()
+
+        rateCurrentCard("Good")
+        waitFor(hasText("You reviewed 2 cards", substring = true))
+        composeRule.onNodeWithText("This rating was not saved.", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a rating that Android cut off is not counted after the restart`() {
+        val today = LocalDate.now().toEpochDay()
+        val savedState = SavedStateHandle()
+        val srs = FakeSrs(srsCard("Kaffee", dueOn = today), srsCard("Tee", dueOn = today))
+        val killed = reviewViewModel(srs = srs, savedState = savedState)
+        var vm by mutableStateOf(killed)
+        setRoute { ReviewRoute(viewModel = vm) }
+        rateCurrentCard("Good")
+        waitFor(hasText("1 / 2 reviewed"))
+        srs.gate = CompletableDeferred()
+        rateCurrentCard("Good")
+        composeRule.waitForIdle()
+
+        vm = reviewViewModel(srs = srs, savedState = savedState)
+
+        waitFor(hasText("Show answer"))
+        composeRule.onNodeWithText("1 / 2 reviewed").assertExists()
     }
 
     @Test
@@ -759,6 +801,7 @@ class ProfileReviewPracticeTest {
         srs: FakeSrs = FakeSrs(),
         curriculum: FakeCurriculum = FakeCurriculum(),
         tts: FakeTts = FakeTts(),
+        savedState: SavedStateHandle = SavedStateHandle(),
     ) = ReviewViewModel(
         getDueReviewCards = GetDueReviewCardsUseCase(srs),
         submitSrsReview = SubmitSrsReviewUseCase(srs, FakeProgress(srs = srs)),
@@ -767,7 +810,7 @@ class ProfileReviewPracticeTest {
         preferencesRepository = FakePrefs(),
         getReviewAdvice = GetReviewAdviceUseCase(),
         ttsEngine = tts,
-        savedState = SavedStateHandle(),
+        savedState = savedState,
     )
 
     private fun practiceViewModel(
@@ -969,8 +1012,13 @@ class ProfileReviewPracticeTest {
             cards.map { all -> all.filter { it.nextReviewEpochDay <= todayEpochDay } }
         override fun observeAllCards(): Flow<List<SrsCard>> = cards
         var failing = false
+        var failNext = false
+        var gate: CompletableDeferred<Unit>? = null
         override suspend fun saveCard(card: SrsCard) {
-            check(!failing) { "disk full" }
+            gate?.await()
+            val fails = failing || failNext
+            failNext = false
+            check(!fails) { "disk full" }
             cards.update { all -> all.map { if (it.id == card.id) card else it } }
         }
     }

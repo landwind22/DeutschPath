@@ -407,7 +407,7 @@ class ProgressRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun recordStoryCompletion(storyId: String, xpEarned: Int, epochDay: Long) {
+    override suspend fun recordStoryCompletion(storyId: String, xpEarned: Int, epochDay: Long): Int =
         database.withTransaction {
             val existing = progressDao.getStoryCompletion(storyId)
             val isFirstCompletion = existing == null
@@ -426,15 +426,15 @@ class ProgressRepositoryImpl @Inject constructor(
             val awardedXp = if (isFirstCompletion) xpEarned else ProgressRepository.REPLAY_STORY_XP
             addDailyActivity(epochDay, xpDelta = awardedXp)
             unlockAchievement(AchievementId.FIRST_STORY, epochDay)
+            awardedXp
         }
-    }
 
     override suspend fun recordRadioCompletion(
         episodeId: String,
         xpEarned: Int,
         epochDay: Long,
         usedBlindListening: Boolean,
-    ) {
+    ): Int =
         database.withTransaction {
             val existing = progressDao.getRadioCompletion(episodeId)
             val isFirst = existing == null
@@ -449,10 +449,10 @@ class ProgressRepositoryImpl @Inject constructor(
             addDailyActivity(epochDay, xpDelta = awardedXp, speakingDelta = 1)
             unlockAchievement(AchievementId.FIRST_RADIO, epochDay)
             if (usedBlindListening) unlockAchievement(AchievementId.BLIND_LISTENER, epochDay)
+            awardedXp
         }
-    }
 
-    override suspend fun recordVideoCompletion(videoId: String, xpEarned: Int, epochDay: Long) {
+    override suspend fun recordVideoCompletion(videoId: String, xpEarned: Int, epochDay: Long): Int =
         database.withTransaction {
             val existing = progressDao.getVideoCompletion(videoId)
             val isFirst = existing == null
@@ -466,8 +466,8 @@ class ProgressRepositoryImpl @Inject constructor(
             val awardedXp = if (isFirst) xpEarned else ProgressRepository.REPLAY_MEDIA_XP
             addDailyActivity(epochDay, xpDelta = awardedXp, speakingDelta = 1)
             unlockAchievement(AchievementId.FIRST_VIDEO, epochDay)
+            awardedXp
         }
-    }
 
     override suspend fun recordMatchBlitzResult(matchedPairs: Int, xpEarned: Int, epochDay: Long) {
         database.withTransaction {
@@ -1122,7 +1122,7 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
 
     override suspend fun importBackupJson(rawJson: String): Result<BackupImport> = try {
         var settingsRestored = true
-        var packsInstalled = true
+        var packsRequested = true
         val backup = readBackup(rawJson)
         val lessonRecords = backup.lessonCompletions.associateBy { it.id }
         val storyRecords = backup.storyCompletions.associateBy { it.id }
@@ -1260,9 +1260,9 @@ class JsonProgressBackupRepositoryImpl @Inject constructor(
             throw ce
         } catch (e: Exception) {
             Log.e("DeutschPath", "The backup's content packs were not installed", e)
-            packsInstalled = false
+            packsRequested = false
         }
-        Result.success(BackupImport(backup, settingsRestored, packsInstalled))
+        Result.success(BackupImport(backup, settingsRestored, packsRequested))
     } catch (ce: CancellationException) {
         throw ce
     } catch (e: Exception) {

@@ -202,9 +202,9 @@ class CompleteLessonUseCaseTest {
             recordedXp += xpEarned
             unlockOnRecord?.let { unlocked += it }
         }
-        override suspend fun recordStoryCompletion(storyId: String, xpEarned: Int, epochDay: Long) = Unit
-        override suspend fun recordRadioCompletion(episodeId: String, xpEarned: Int, epochDay: Long, usedBlindListening: Boolean) = Unit
-        override suspend fun recordVideoCompletion(videoId: String, xpEarned: Int, epochDay: Long) = Unit
+        override suspend fun recordStoryCompletion(storyId: String, xpEarned: Int, epochDay: Long) = xpEarned
+        override suspend fun recordRadioCompletion(episodeId: String, xpEarned: Int, epochDay: Long, usedBlindListening: Boolean) = xpEarned
+        override suspend fun recordVideoCompletion(videoId: String, xpEarned: Int, epochDay: Long) = xpEarned
         override suspend fun recordMatchBlitzResult(matchedPairs: Int, xpEarned: Int, epochDay: Long) = Unit
         override suspend fun recordPractice(xpEarned: Int, epochDay: Long) = Unit
         override suspend fun claimDailyQuest(questId: String, rewardXp: Int, epochDay: Long): Boolean = true

@@ -200,7 +200,9 @@ class PracticeViewModel @Inject constructor(
                     is SttState.Result -> {
                         if (!awaitingSttResult) return@collect
                         awaitingSttResult = false
-                        scoreFlow.value = evaluateSpeechAttempt.scoreAndSave(currentPhrase.german, stt)
+                        val phrase = currentPhrase
+                        val score = evaluateSpeechAttempt.scoreAndSave(phrase.german, stt)
+                        if (currentPhrase == phrase) scoreFlow.value = score
                     }
                     is SttState.Error -> awaitingSttResult = false
                     else -> Unit

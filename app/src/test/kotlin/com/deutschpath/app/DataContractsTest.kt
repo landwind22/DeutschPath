@@ -245,6 +245,19 @@ class DataContractsTest {
         assertFalse(isUnlocked(AchievementId.BLIND_LISTENER))
     }
 
+    @Test
+    fun `a repeat pays less, and the caller is told what was paid`() = runBlocking {
+        val complete = listOf<suspend () -> Int>(
+            { progress.recordStoryCompletion("story_1", xpEarned = 25, epochDay = TODAY) },
+            { progress.recordRadioCompletion("radio_1", xpEarned = 25, epochDay = TODAY) },
+            { progress.recordVideoCompletion("video_1", xpEarned = 25, epochDay = TODAY) },
+        )
+
+        assertEquals(listOf(25, 25, 25), complete.map { it() })
+        assertEquals(listOf(5, 5, 5), complete.map { it() })
+        assertEquals(90, progress.observeDailyActivities().first().single().xpEarned)
+    }
+
     private suspend fun isUnlocked(id: AchievementId) = progress.observeAchievements().first().single { it.id == id }.isUnlocked
 
     // Reviews
@@ -298,7 +311,7 @@ class DataContractsTest {
 
         assertEquals(listOf(day(TODAY, xp = 15, reviews = 1)), progress.observeDailyActivities().first())
         assertEquals(listOf(OPTIONAL_PACK), requestedPacks)
-        assertFalse(result.getOrThrow().packsInstalled)
+        assertFalse(result.getOrThrow().packsRequested)
         assertTrue(result.getOrThrow().settingsRestored)
     }
 

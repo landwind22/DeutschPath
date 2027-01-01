@@ -130,11 +130,12 @@ class LearningLoopViewModelTest {
                 currentStreakDays = maxOf(1, progress.value.currentStreakDays),
             )
         }
-        override suspend fun recordStoryCompletion(storyId: String, xpEarned: Int, epochDay: Long) {
+        override suspend fun recordStoryCompletion(storyId: String, xpEarned: Int, epochDay: Long): Int {
             stories.value = stories.value + storyId
+            return xpEarned
         }
-        override suspend fun recordRadioCompletion(episodeId: String, xpEarned: Int, epochDay: Long, usedBlindListening: Boolean) = Unit
-        override suspend fun recordVideoCompletion(videoId: String, xpEarned: Int, epochDay: Long) = Unit
+        override suspend fun recordRadioCompletion(episodeId: String, xpEarned: Int, epochDay: Long, usedBlindListening: Boolean) = xpEarned
+        override suspend fun recordVideoCompletion(videoId: String, xpEarned: Int, epochDay: Long) = xpEarned
         override suspend fun recordMatchBlitzResult(matchedPairs: Int, xpEarned: Int, epochDay: Long) = Unit
         val practiceXp = mutableListOf<Int>()
         override suspend fun recordPractice(xpEarned: Int, epochDay: Long) {

@@ -735,7 +735,7 @@ class ProfileViewModel @Inject constructor(
         append("Restored backup (${count(backup.completedLessonIds.size, "lesson")}, ")
         append("${count(backup.srsCards.size, "review card")}).")
         if (!settingsRestored) append(" Your settings were not restored.")
-        if (!packsInstalled) append(" Some content packs were not installed. Install them here in Profile.")
+        if (!packsRequested) append(" Some content packs were not installed. Install them here in Profile.")
     }
 
     fun confirmImport() {
@@ -1012,6 +1012,7 @@ internal fun ProfileScreen(
     val pendingRemovePack = pendingRemovePackId?.let { id -> state.packs.firstOrNull { it.id == id } }
     val snackbarHostState = remember { SnackbarHostState() }
     val phoneListState = rememberLazyListState()
+    val packsColumnState = rememberLazyListState()
 
     LaunchedEffect(state.status?.seq) {
         val status = state.status ?: return@LaunchedEffect
@@ -1032,11 +1033,11 @@ internal fun ProfileScreen(
     ) {
         val isWide = maxWidth >= 700.dp
 
-        // A wide screen has the packs at the top of its second column already. The packs arrive after the first frame,
-        // and the cards above them with them.
+        // A wide screen has the packs at the top of its second column. The packs arrive after the first frame, and the
+        // cards above them with them.
         LaunchedEffect(showPacks, state.packs.isNotEmpty()) {
             if (!showPacks || state.packs.isEmpty()) return@LaunchedEffect
-            if (!isWide) phoneListState.scrollToItem(packsHeaderIndex(state))
+            if (isWide) packsColumnState.scrollToItem(0) else phoneListState.scrollToItem(packsHeaderIndex(state))
             onPacksShown()
         }
 
@@ -1086,6 +1087,7 @@ internal fun ProfileScreen(
                         )
                     }
                     LazyColumn(
+                        state = packsColumnState,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight(),

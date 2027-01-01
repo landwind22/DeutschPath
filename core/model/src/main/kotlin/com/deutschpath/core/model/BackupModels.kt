@@ -54,5 +54,6 @@ data class BackupPreview(
 data class BackupImport(
     val backup: DeutschPathBackup,
     val settingsRestored: Boolean = true,
-    val packsInstalled: Boolean = true,
+    /** Each pack installs in the background and shows its own state in Profile. */
+    val packsRequested: Boolean = true,
 )

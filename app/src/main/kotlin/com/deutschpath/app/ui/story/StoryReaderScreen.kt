@@ -76,7 +76,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -105,6 +104,7 @@ class StoryReaderViewModel @Inject constructor(
     val uiState: StateFlow<StoryReaderUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
+    /** From the tap that completes the story, so that nothing talks over the result. */
     private var isCompleting = false
     private var soundsEnabled = false
 
@@ -137,6 +137,7 @@ class StoryReaderViewModel @Inject constructor(
     }
 
     fun speak(text: String) {
+        if (isCompleting) return
         viewModelScope.launch {
             ttsEngine.speak(text, preferencesRepository.currentOrDefault().defaultTtsSpeed)
         }
@@ -160,13 +161,11 @@ class StoryReaderViewModel @Inject constructor(
             try {
                 // Leaving the screen must not throw away a story the learner has already finished.
                 val earnedXp = withContext(NonCancellable) {
-                    val isRepeat = current.id in progressRepository.observeCompletedStoryIds().first()
                     progressRepository.recordStoryCompletion(
                         storyId = current.id,
                         xpEarned = current.xpReward,
                         epochDay = LocalDate.now().toEpochDay(),
                     )
-                    if (isRepeat) ProgressRepository.REPLAY_STORY_XP else current.xpReward
                 }
                 savedState[KEY_EARNED_XP] = earnedXp
                 _uiState.update { it.copy(earnedXp = earnedXp) }

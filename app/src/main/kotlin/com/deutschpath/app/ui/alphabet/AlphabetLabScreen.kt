@@ -115,6 +115,7 @@ class AlphabetLabViewModel @Inject constructor(
     private val wordSaveErrorFlow = MutableStateFlow<String?>(null)
     private val selfTestSaveErrorFlow = MutableStateFlow<String?>(null)
     private var recordedCurrentRun = false
+    private var selfTestRun = 0
 
     val uiState: StateFlow<AlphabetLabUiState> = combine(
         ttsEngine.state,
@@ -151,10 +152,12 @@ class AlphabetLabViewModel @Inject constructor(
     fun recordSelfTestComplete(knownCount: Int, totalCount: Int) {
         if (recordedCurrentRun) return
         recordedCurrentRun = true
+        val savedRun = selfTestRun
         val scorePercent = ((knownCount * 100) / totalCount.coerceAtLeast(1)).coerceIn(0, 100)
         save(
             errorFlow = selfTestSaveErrorFlow,
             failure = "This self-test was not saved.",
+            isCurrent = { selfTestRun == savedRun },
             onFailure = { recordedCurrentRun = false },
         ) {
             progressRepository.recordPractice(
@@ -165,6 +168,7 @@ class AlphabetLabViewModel @Inject constructor(
     }
 
     fun resetSelfTestRun() {
+        selfTestRun++
         recordedCurrentRun = false
         selfTestSaveErrorFlow.value = null
     }
@@ -172,6 +176,7 @@ class AlphabetLabViewModel @Inject constructor(
     private fun save(
         errorFlow: MutableStateFlow<String?>,
         failure: String,
+        isCurrent: () -> Boolean = { true },
         onFailure: () -> Unit = {},
         write: suspend () -> Unit,
     ) {
@@ -183,6 +188,7 @@ class AlphabetLabViewModel @Inject constructor(
                 throw ce
             } catch (e: Exception) {
                 Log.e("DeutschPath", failure, e)
+                if (!isCurrent()) return@launch
                 onFailure()
                 errorFlow.value = "$failure $STORAGE_HINT"
             }

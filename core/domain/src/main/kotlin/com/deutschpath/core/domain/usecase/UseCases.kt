@@ -127,7 +127,8 @@ class CompleteLessonUseCase(
      * already counts as activity, so reading them at the end would hide the streak day and awards that the lesson earned.
      *
      * With [completedCountAtStart], from [ProgressRepository.lessonCompletedCount] at the same moment, the call is safe to
-     * repeat: a lesson that was already recorded is not recorded again, and the result is the same as the first time.
+     * repeat: a lesson that was already recorded is not recorded again. The streak in the result is the one of the day
+     * of the call.
      */
     suspend operator fun invoke(
         unitId: String,

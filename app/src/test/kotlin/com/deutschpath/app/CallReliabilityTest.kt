@@ -559,6 +559,28 @@ class CallReliabilityViewModelTest {
         assertTrue(vm.uiState.value.isHandsFreePaused)
     }
 
+    @Test
+    fun `saving the cards does not hide that the call itself was not saved`() = runTest(dispatcher) {
+        val cards = StubCards()
+        val vm = callViewModel(calls = calls, tts = tts, stt = stt, cards = cards).closedAfterTest(this)
+        vm.startCall("KLARA", null)
+        runCurrent()
+        say(vm, "Ich habe ein Termin mit der Chef.")
+        calls.failNextSave = true
+        vm.finishCall {}
+        runCurrent()
+
+        vm.saveCorrectionsToSrs()
+        runCurrent()
+        assertEquals(2, cards.saved.size)
+        assertTrue(vm.uiState.value.errorMessage.orEmpty().startsWith("This call was not saved."))
+
+        vm.finishCall {}
+        runCurrent()
+        assertTrue(vm.uiState.value.isSessionSaved)
+        assertNull(vm.uiState.value.errorMessage)
+    }
+
     /** The review cards after a call with [sentences] whose corrections were saved. */
     private fun TestScope.cardsAfterCall(cards: StubCards, vararg sentences: String): List<SrsCard> {
         val vm = callViewModel(calls = calls, tts = tts, stt = stt, cards = cards).closedAfterTest(this)

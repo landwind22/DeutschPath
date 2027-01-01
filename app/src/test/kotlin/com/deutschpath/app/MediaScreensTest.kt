@@ -332,6 +332,50 @@ class MediaScreensTest {
         assertFalse(voice.isSpeaking)
     }
 
+    private fun nothingStartsBehindTheResult(media: Media, start: () -> Unit) {
+        val gate = CompletableDeferred<Unit>().also { progress.gate = it }
+        open(media)
+        reachCompleteButton(media)
+        tapComplete()
+        start()
+
+        composeRule.runOnUiThread { gate.complete(Unit) }
+        waitForText("Gut gemacht! +${media.xp} XP")
+        assertFalse("The voice talks over the result", voice.isSpeaking)
+        assertEquals(emptyList<String>(), voice.spoken)
+    }
+
+    @Test
+    fun `a line tapped while a story is being saved stays silent`() = nothingStartsBehindTheResult(Media.STORY) { tap("Satz 1") }
+
+    @Test
+    fun `a show cannot be started while its episode is being saved`() = nothingStartsBehindTheResult(Media.RADIO) {
+        composeRule.onNodeWithContentDescription("Play Show").performClick()
+        tap("Satz 1")
+    }
+
+    private fun resultShowsTheXpThatWasPaid(media: Media) {
+        val gate = CompletableDeferred<Unit>().also { progress.gate = it }
+        open(media)
+        reachCompleteButton(media)
+        tapComplete()
+
+        // The save of an earlier visit ends first, so this one pays as a repeat.
+        progress.completed.value = setOf(media.id)
+        composeRule.runOnUiThread { gate.complete(Unit) }
+
+        waitForText("Gut gemacht! +5 XP")
+    }
+
+    @Test
+    fun `a story shows the XP that was paid when two saves overlap`() = resultShowsTheXpThatWasPaid(Media.STORY)
+
+    @Test
+    fun `an episode shows the XP that was paid when two saves overlap`() = resultShowsTheXpThatWasPaid(Media.RADIO)
+
+    @Test
+    fun `a video shows the XP that was paid when two saves overlap`() = resultShowsTheXpThatWasPaid(Media.VIDEO)
+
     private fun repeatShowsWhatARepeatPays(media: Media) {
         progress.completed.value = setOf(media.id)
         open(media)
@@ -785,25 +829,29 @@ private class RecordingProgress : ProgressRepository by FakeProgressRepo() {
     override fun observeCompletedRadioIds(): Flow<Set<String>> = completed
     override fun observeCompletedVideoIds(): Flow<Set<String>> = completed
 
-    override suspend fun recordStoryCompletion(storyId: String, xpEarned: Int, epochDay: Long) = save(Saved(storyId, xpEarned))
+    override suspend fun recordStoryCompletion(storyId: String, xpEarned: Int, epochDay: Long) =
+        save(Saved(storyId, xpEarned), ProgressRepository.REPLAY_STORY_XP)
 
     override suspend fun recordRadioCompletion(episodeId: String, xpEarned: Int, epochDay: Long, usedBlindListening: Boolean) =
-        save(Saved(episodeId, xpEarned, usedBlindListening))
+        save(Saved(episodeId, xpEarned, usedBlindListening), ProgressRepository.REPLAY_MEDIA_XP)
 
-    override suspend fun recordVideoCompletion(videoId: String, xpEarned: Int, epochDay: Long) = save(Saved(videoId, xpEarned))
+    override suspend fun recordVideoCompletion(videoId: String, xpEarned: Int, epochDay: Long) =
+        save(Saved(videoId, xpEarned), ProgressRepository.REPLAY_MEDIA_XP)
 
     override suspend fun unlockAchievement(id: AchievementId, epochDay: Long) {
         unlockedApart += id
     }
 
-    private suspend fun save(completion: Saved) {
+    private suspend fun save(completion: Saved, repeatXp: Int): Int {
         gate?.await()
         if (failures > 0) {
             failures -= 1
             throw IOException("disk I/O error (code 1546 SQLITE_IOERR_TRUNCATE)")
         }
         saved += completion
+        val isRepeat = completion.id in completed.value
         completed.value += completion.id
+        return if (isRepeat) repeatXp else completion.xp
     }
 }
 
