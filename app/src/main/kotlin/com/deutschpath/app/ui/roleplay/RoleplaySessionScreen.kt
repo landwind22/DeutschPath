@@ -19,14 +19,17 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -41,6 +44,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.CallEnd
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Stop
@@ -59,6 +63,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -71,8 +76,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -100,10 +108,13 @@ import com.deutschpath.core.domain.repository.LocalAiTutorEngine
 import com.deutschpath.core.domain.repository.ProgressRepository
 import com.deutschpath.core.domain.repository.SpeechRecognizerEngine
 import com.deutschpath.core.domain.repository.SpeechSynthesizerEngine
+import com.deutschpath.core.domain.repository.UserPreferencesRepository
+import com.deutschpath.core.domain.repository.currentOrDefault
 import com.deutschpath.core.model.RoleplayMessage
 import com.deutschpath.core.model.RoleplayScenario
 import com.deutschpath.core.model.SttState
 import com.deutschpath.core.model.TtsSpeed
+import com.deutschpath.core.ui.components.ExpressiveProgressBar
 import com.deutschpath.core.ui.components.GermanUmlautToolbar
 import com.deutschpath.core.ui.components.LiveWaveformMeter
 import com.deutschpath.core.ui.theme.LocalReduceMotion
@@ -133,16 +144,22 @@ data class RoleplayUiState(
     val messages: List<RoleplayMessage> = emptyList(),
     val activeBackend: String = "Offline German Tutor",
     val isThinking: Boolean = false,
+    /** The session is stored. Five replies alone do not say that. */
+    val isFinished: Boolean = false,
     val summary: RoleplaySummary? = null,
+    val hapticsEnabled: Boolean = false,
     val audioError: String? = null,
     val saveError: String? = null,
 ) {
+    val learnerReplies: Int get() = messages.count { it.isUser }
+
     val replyError: String?
         get() = "Your message got no answer. Please send it again."
             .takeIf { messages.lastOrNull()?.id.orEmpty().startsWith(NO_ANSWER_ID) }
 
     companion object {
         const val NO_ANSWER_ID = "err_"
+        const val REPLIES_TO_FINISH = 5
     }
 }
 
@@ -153,6 +170,7 @@ class RoleplayViewModel @Inject constructor(
     ttsEngine: SpeechSynthesizerEngine,
     private val sttEngine: SpeechRecognizerEngine,
     private val progressRepository: ProgressRepository,
+    private val preferencesRepository: UserPreferencesRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RoleplayUiState())
@@ -212,7 +230,7 @@ class RoleplayViewModel @Inject constructor(
         } else {
             val scenario = aiTutorEngine.roleplayScenarios().firstOrNull { it.id == scenarioId }
                 ?: aiTutorEngine.roleplayScenarios().first()
-            _uiState.update { it.copy(scenario = scenario, messages = restored) }
+            _uiState.update { it.copy(scenario = scenario, messages = restored, isFinished = practiceRewarded) }
             RoleplayMessage(
                 id = "opening_${scenario.id}",
                 isUser = false,
@@ -225,7 +243,27 @@ class RoleplayViewModel @Inject constructor(
             // The process was killed before the reply came.
             restored.last().isUser -> addNoAnswer()
         }
+        _uiState.value.scenario?.let(::openScenario)
     }
+
+    private fun openScenario(scenario: RoleplayScenario) {
+        viewModelScope.launch {
+            try {
+                completedCountAtStart(scenario)
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Exception) {
+                Log.w("DeutschPath", "The roleplay count was not read, the end of the session retries", e)
+            }
+            // A restored session can have all its replies, when the process was killed during the save or right after it.
+            rewardFinishedPractice()
+        }
+    }
+
+    /** Kept for the whole session: a higher count in the database later means that this session is already stored. */
+    private suspend fun completedCountAtStart(scenario: RoleplayScenario): Int =
+        savedStateHandle.get<Int>(KEY_COUNT_AT_START)
+            ?: progressRepository.roleplayCompletedCount(scenario.id).also { savedStateHandle[KEY_COUNT_AT_START] = it }
 
     private fun restoredMessages(): List<RoleplayMessage> =
         savedStateHandle.get<ArrayList<String>>(KEY_MESSAGES).orEmpty()
@@ -304,14 +342,24 @@ class RoleplayViewModel @Inject constructor(
     }
 
     private suspend fun rewardFinishedPractice() {
-        val messages = _uiState.value.messages
-        val learnerTurns = messages.count { it.isUser }
-        if (practiceRewarded || isRewarding || learnerTurns < TURNS_TO_FINISH) return
+        val state = _uiState.value
+        val learnerTurns = state.learnerReplies
+        if (practiceRewarded || isRewarding || learnerTurns < RoleplayUiState.REPLIES_TO_FINISH) return
         isRewarding = true
         try {
             // Leaving the screen must not throw away a practice that the learner has already finished.
             withContext(NonCancellable) {
-                progressRepository.recordPractice(xpEarned = PRACTICE_XP, epochDay = LocalDate.now().toEpochDay())
+                val today = LocalDate.now().toEpochDay()
+                if (state.scenario == null) {
+                    progressRepository.recordPractice(xpEarned = PRACTICE_XP, epochDay = today)
+                } else {
+                    progressRepository.recordRoleplayCompletion(
+                        scenarioId = state.scenario.id,
+                        xpEarned = PRACTICE_XP,
+                        epochDay = today,
+                        completedCountAtStart = completedCountAtStart(state.scenario),
+                    )
+                }
                 practiceRewarded = true
             }
         } catch (ce: CancellationException) {
@@ -325,12 +373,15 @@ class RoleplayViewModel @Inject constructor(
         } finally {
             isRewarding = false
         }
+        val preferences = preferencesRepository.currentOrDefault()
         _uiState.update {
             it.copy(
                 saveError = null,
+                isFinished = true,
+                hapticsEnabled = preferences.hapticsEnabled,
                 summary = RoleplaySummary(
                     learnerTurns = learnerTurns,
-                    grammarTips = messages.count { msg -> msg.correction?.issues?.isNotEmpty() == true },
+                    grammarTips = state.messages.count { msg -> msg.correction?.issues?.isNotEmpty() == true },
                     xpEarned = PRACTICE_XP,
                 ),
             )
@@ -366,11 +417,11 @@ class RoleplayViewModel @Inject constructor(
     }
 
     private companion object {
-        const val TURNS_TO_FINISH = 5
         const val PRACTICE_XP = 15
         const val KEY_MESSAGES = "roleplay_messages"
         const val KEY_SEQ = "roleplay_message_seq"
         const val KEY_REWARDED = "roleplay_rewarded"
+        const val KEY_COUNT_AT_START = "roleplay_count_at_start"
 
         /** Two bytes each in the saved state. */
         const val MAX_SAVED_CHARS = 150_000
@@ -412,6 +463,14 @@ fun RoleplaySessionRoute(
             total > 0 && lastVisible >= total - 3
         }
     }
+    val haptics = LocalHapticFeedback.current
+    var hasFeltResult by rememberSaveable(scenarioId) { mutableStateOf(false) }
+    LaunchedEffect(state.summary) {
+        if (state.summary == null || hasFeltResult) return@LaunchedEffect
+        hasFeltResult = true
+        if (state.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+    }
+
     val lastMessage = state.messages.lastOrNull()
     val sendUserMessage: (String) -> Unit = { raw ->
         if (raw.isNotBlank() && !state.isThinking) {
@@ -497,52 +556,56 @@ fun RoleplaySessionRoute(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            if (state.isFreeTutor) "Sentence Grammar Tutor" else state.scenario?.titleGerman ?: "Roleplay",
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.semantics { heading() },
-                        )
-                        Text(
-                            state.activeBackend,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    if (!state.isFreeTutor) {
-                        IconButton(
-                            onClick = {
-                                viewModel.stopAudio()
-                                isVoiceCallMode = !isVoiceCallMode
-                            },
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                        ) {
-                            Icon(
-                                if (isVoiceCallMode) Icons.Rounded.ChatBubbleOutline else Icons.Rounded.Call,
-                                contentDescription = if (isVoiceCallMode) "Switch to chat" else "Switch to voice call",
+            Column {
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text(
+                                if (state.isFreeTutor) "Sentence Grammar Tutor" else state.scenario?.titleGerman ?: "Roleplay",
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.semantics { heading() },
+                            )
+                            Text(
+                                state.activeBackend,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
                             )
                         }
-                    }
-                },
-            )
+                    },
+                    navigationIcon = {
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    actions = {
+                        if (!state.isFreeTutor) {
+                            IconButton(
+                                onClick = {
+                                    viewModel.stopAudio()
+                                    isVoiceCallMode = !isVoiceCallMode
+                                },
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            ) {
+                                Icon(
+                                    if (isVoiceCallMode) Icons.Rounded.ChatBubbleOutline else Icons.Rounded.Call,
+                                    contentDescription = if (isVoiceCallMode) "Switch to chat" else "Switch to voice call",
+                                )
+                            }
+                        }
+                    },
+                )
+                if (state.scenario != null) {
+                    ReplyProgress(replies = state.learnerReplies, isFinished = state.isFinished)
+                }
+            }
         },
         modifier = Modifier.imePadding(),
     ) { padding ->
         if (isVoiceCallMode && !state.isFreeTutor) {
             val latestPartnerMsg = state.messages.lastOrNull { !it.isUser }
-            val turns = state.messages.count { it.isUser }
             val currentStt = sttState
             val isListening = currentStt is SttState.Listening
             val rms = if (currentStt is SttState.Listening) {
@@ -581,7 +644,7 @@ fun RoleplaySessionRoute(
                         textAlign = TextAlign.Center,
                     )
                     Text(
-                        "${state.scenario?.setting ?: ""} · Turn $turns",
+                        state.scenario?.setting.orEmpty(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -854,6 +917,44 @@ fun RoleplaySessionRoute(
                 }
             }
         }
+    }
+}
+
+/** Not a live region: the partner speaks after every message. */
+@Composable
+private fun ReplyProgress(replies: Int, isFinished: Boolean) {
+    val shown = replies.coerceAtMost(RoleplayUiState.REPLIES_TO_FINISH)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Horizontal))
+            // As high with the bar as with the check icon, so that the page stays where it is.
+            .defaultMinSize(minHeight = 24.dp)
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (isFinished) 6.dp else 12.dp),
+    ) {
+        if (isFinished) {
+            Icon(
+                Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+            )
+        } else {
+            ExpressiveProgressBar(
+                progress = shown.toFloat() / RoleplayUiState.REPLIES_TO_FINISH,
+                // The words say it, so a screen reader needs no percentage beside them.
+                modifier = Modifier
+                    .weight(1f)
+                    .clearAndSetSemantics {},
+            )
+        }
+        Text(
+            if (isFinished) "Done" else "$shown of ${RoleplayUiState.REPLIES_TO_FINISH} replies",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
     }
 }
 

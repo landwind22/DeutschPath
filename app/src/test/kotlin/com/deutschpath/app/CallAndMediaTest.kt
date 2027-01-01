@@ -739,6 +739,7 @@ private fun roleplayViewModel(
     ttsEngine = StubTts(),
     sttEngine = stt,
     progressRepository = progress,
+    preferencesRepository = StubPreferences(),
 )
 
 private fun matchViewModel(
