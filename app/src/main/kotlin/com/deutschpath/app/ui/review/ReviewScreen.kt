@@ -554,7 +554,7 @@ private fun SrsDeckPane(
         if (card == null) {
             if (!state.isWaitingForCard) NoCardDue(state = state, hasCards = hasCards)
         } else {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = !englishFirst,
                     onClick = { onSetEnglishFirst(false) },
@@ -591,19 +591,21 @@ private fun SrsDeckPane(
                         Text(
                             card.backEnglish,
                             style = MaterialTheme.typography.headlineMedium,
+                            textAlign = TextAlign.Center,
                             modifier = Modifier.bringIntoViewRequester(question),
                         )
                         if (isRevealed) {
                             GenderPill(card.article)
                             SpokenWord(card.frontGerman, MaterialTheme.typography.titleLarge, MaterialTheme.colorScheme.primary, onSpeak)
-                            Text(card.ipa, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(card.ipa, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                             if (card.exampleGerman.isNotBlank()) {
-                                Text("\"${card.exampleGerman}\"", style = MaterialTheme.typography.bodyMedium)
+                                Text("\"${card.exampleGerman}\"", style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
                             }
                         } else {
                             Text(
                                 "Say the German + article aloud, then tap Show answer",
                                 style = MaterialTheme.typography.bodySmall,
+                                textAlign = TextAlign.Center,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -617,15 +619,16 @@ private fun SrsDeckPane(
                             Modifier.bringIntoViewRequester(question),
                         )
                         if (isRevealed) {
-                            Text(card.backEnglish, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                            Text(card.ipa, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(card.backEnglish, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+                            Text(card.ipa, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                             if (card.exampleGerman.isNotBlank()) {
-                                Text("\"${card.exampleGerman}\"", style = MaterialTheme.typography.bodyMedium)
+                                Text("\"${card.exampleGerman}\"", style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
                             }
                         } else {
                             Text(
                                 "Tap card to reveal English, IPA & example",
                                 style = MaterialTheme.typography.bodySmall,
+                                textAlign = TextAlign.Center,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -693,7 +696,7 @@ private fun SpokenWord(german: String, style: TextStyle, color: Color, onSpeak: 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(german, style = style, color = color, modifier = Modifier.weight(1f, fill = false))
+        Text(german, style = style, color = color, textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
         IconButton(
             onClick = { onSpeak(german) },
             modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
@@ -795,7 +798,7 @@ private fun DictionaryPane(
                 item(key = "dict_search") { DictionarySearch(title, query, onQueryChange) }
             }
             item(key = "dict_gender_filters") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val filters = listOf(
                         null to "All",
                         GrammaticalGender.DER to "der",

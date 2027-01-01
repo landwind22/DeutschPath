@@ -1664,7 +1664,7 @@ private fun LazyListScope.profileSettingsAndBackupItems(
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Theme", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThemeMode.entries.forEach { mode ->
                         FilterChip(
                             selected = state.preferences.themeMode == mode,
@@ -1676,7 +1676,7 @@ private fun LazyListScope.profileSettingsAndBackupItems(
                 }
 
                 Text("Daily XP Goal", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(30, 50, 75, 100).forEach { goal ->
                         FilterChip(
                             selected = state.preferences.dailyXpGoal == goal,
@@ -1711,7 +1711,7 @@ private fun LazyListScope.profileSettingsAndBackupItems(
                     }
                 } else if (state.preferences.dailyReminderEnabled) {
                     Text("Reminder Time", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         StudyReminderSchedule.PRESET_REMINDER_HOURS.forEach { hour ->
                             FilterChip(
                                 selected = state.preferences.dailyReminderHour == hour,
@@ -1724,7 +1724,7 @@ private fun LazyListScope.profileSettingsAndBackupItems(
                 }
 
                 Text("Default Audio Speed", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     TtsSpeed.entries.forEach { speed ->
                         FilterChip(
                             selected = state.preferences.defaultTtsSpeed == speed,
@@ -1736,7 +1736,7 @@ private fun LazyListScope.profileSettingsAndBackupItems(
                 }
 
                 Text("AI Tutor Engine", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AiEnginePreference.entries
                         .filter { it != AiEnginePreference.LITERT_LOCAL || it == state.preferences.aiEnginePreference }
                         .forEach { pref ->
@@ -1750,7 +1750,7 @@ private fun LazyListScope.profileSettingsAndBackupItems(
                 }
 
                 Text("Speech Recognition Engine", style = MaterialTheme.typography.labelLarge)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SttEnginePreference.entries.forEach { pref ->
                         FilterChip(
                             selected = state.preferences.sttEnginePreference == pref,
