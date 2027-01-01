@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -62,18 +63,18 @@ class SpeechEnginesTest {
         assertEquals("ML Kit GenAI TTS (de-DE)", engine.activeEngineName.value)
 
         engine.speak("Guten Tag", TtsSpeed.NORMAL)
-        advanceUntilIdle()
+        runCurrent()
         assertEquals(TtsState.Speaking("Guten Tag", engineName = "ML Kit GenAI TTS"), engine.state.value)
         assertTrue(systemTexts.isEmpty())
 
         mlKitShouldSucceed = false
         engine.speak("Danke", TtsSpeed.NORMAL)
-        advanceUntilIdle()
+        runCurrent()
         assertEquals(listOf("Danke" to TtsSpeed.NORMAL), systemTexts)
         assertEquals("Android Offline TTS (de-DE)", engine.activeEngineName.value)
 
         engine.speak("Langsam", TtsSpeed.SLOW)
-        advanceUntilIdle()
+        runCurrent()
         assertEquals("Langsam" to TtsSpeed.SLOW, systemTexts.last())
 
         engine.stop()
@@ -105,9 +106,9 @@ class SpeechEnginesTest {
         advanceUntilIdle()
 
         engine.speak("Erster", TtsSpeed.NORMAL)
-        advanceUntilIdle()
+        runCurrent()
         engine.speak("Zweiter", TtsSpeed.NORMAL)
-        advanceUntilIdle()
+        runCurrent()
 
         firstCallback?.invoke(TtsState.Idle)
         assertEquals(TtsState.Speaking("Zweiter", engineName = "Android Offline TTS"), engine.state.value)
@@ -140,19 +141,19 @@ class SpeechEnginesTest {
         try {
             advanceUntilIdle()
             engine.speak("Hallo", TtsSpeed.NORMAL)
-            advanceUntilIdle()
+            runCurrent()
             callbacks.getValue("Hallo").invoke(TtsState.Idle)
             assertEquals(1, received.size)
             assertTrue(received[0] is com.deutschpath.core.model.TtsEvent.Completed)
 
             engine.speak("Fehler", TtsSpeed.NORMAL)
-            advanceUntilIdle()
+            runCurrent()
             callbacks.getValue("Fehler").invoke(TtsState.Error("No voice"))
             assertEquals(2, received.size)
             assertTrue(received[1] is com.deutschpath.core.model.TtsEvent.Failed)
 
             engine.speak("Abgebrochen", TtsSpeed.NORMAL)
-            advanceUntilIdle()
+            runCurrent()
             engine.stop()
             callbacks.getValue("Abgebrochen").invoke(TtsState.Idle)
             assertEquals(2, received.size)
@@ -455,7 +456,7 @@ class SpeechEnginesTest {
         val focus = FakeAudioFocus()
         val engine = SpeechSynthesizerEngineImpl(silentMlKitTts(), system, focus, dispatcher)
         engine.speak("Hallo")
-        advanceUntilIdle()
+        runCurrent()
         assertTrue(focus.held)
 
         callback!!.invoke(TtsState.Idle)
@@ -467,7 +468,7 @@ class SpeechEnginesTest {
         assertFalse(focus.held)
 
         engine.speak("Tschüss")
-        advanceUntilIdle()
+        runCurrent()
         engine.stop()
         assertFalse(focus.held)
 
@@ -498,7 +499,7 @@ class SpeechEnginesTest {
 
         focus.granted = true
         engine.speak("Hallo")
-        advanceUntilIdle()
+        runCurrent()
         assertTrue(engine.state.value is TtsState.Speaking)
         focus.onLost!!.invoke()
         assertEquals(TtsState.Error(AUDIO_TAKEN_MESSAGE), engine.state.value)
@@ -533,7 +534,7 @@ class SpeechEnginesTest {
         assertEquals(TtsState.Error(AUDIO_TAKEN_MESSAGE), engine.state.value)
 
         engine.speak("Tschüss")
-        advanceUntilIdle()
+        runCurrent()
         assertEquals(listOf("Tschüss"), spoken)
         focus.onLost!!.invoke()
         callback!!.invoke(TtsState.Speaking("Tschüss"))
@@ -580,7 +581,7 @@ class SpeechEnginesTest {
         val focus = FakeAudioFocus()
         val engine = SpeechSynthesizerEngineImpl(silentMlKitTts(), system, focus, dispatcher)
         engine.speak("Hallo")
-        advanceUntilIdle()
+        runCurrent()
         callback!!.invoke(TtsState.Idle)
 
         var nextLine: Thread? = null
@@ -592,11 +593,11 @@ class SpeechEnginesTest {
                 startedDuringRelease = !it.isAlive
             }
         }
-        advanceUntilIdle()
+        advanceTimeBy(701L)
         assertFalse(startedDuringRelease)
 
         nextLine!!.join()
-        advanceUntilIdle()
+        runCurrent()
         assertTrue(focus.held)
     }
 

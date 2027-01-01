@@ -31,6 +31,8 @@ reads the lines of a show the same way. Some phones fail to decode a clip, and s
 - Completions from before this change stay as they are.
 - A failed voice does not open the way through in a video, because the clip decides.
 - Neither does another app that takes the sound during a show. That passes, and the learner can play the line again.
+- A voice that never answers counts as failed. The speech engine ends its line after a time limit, and that opens the
+  way through a show.
 - When a clip fails, nothing has to be heard first, because the voice can be missing as well. The app trusts the learner
   to read the lines.
 - What was played is kept for the visit, also when Android ends the app. Leaving the screen starts from nothing again.

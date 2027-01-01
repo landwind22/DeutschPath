@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -79,6 +80,16 @@ internal interface MlKitTtsBackend {
 internal interface SystemTtsBackend {
     fun speak(text: String, speed: TtsSpeed, onState: (TtsState) -> Unit)
     fun stop()
+
+    /**
+     * Takes the voice of a line that hung out of use, so that the next [speak] gets a new one. It must not wait for the
+     * voice app. What it returns stops the old voice only, and may wait as long as it takes.
+     */
+    fun giveUp(): () -> Unit {
+        stop()
+        return {}
+    }
+
     fun release()
 }
 
@@ -110,9 +121,19 @@ class SpeechSynthesizerEngineImpl internal constructor(
     override val activeEngineName: StateFlow<String> = _activeEngineName.asStateFlow()
 
     private val sessionSeq = AtomicLong(0L)
-    private val playbackMutex = Mutex()
+
+    /** A line that hung keeps the lock that it may hold, and the lines after it get a new one. */
+    @Volatile
+    private var playbackMutex = Mutex()
     private val jobLock = Any()
     private var speakJob: Job? = null
+
+    /** Ends the line when its voice does not answer in time. Cancelled under [jobLock] as soon as the line is over. */
+    private var limitJob: Job? = null
+    private var isMlKitReading = false
+
+    /** ML Kit hung in an earlier line. Only the system voice is asked from then on, until that one fails too. */
+    private var skipsMlKit = false
 
     init {
         scope.launch {
@@ -133,35 +154,56 @@ class SpeechSynthesizerEngineImpl internal constructor(
         if (cleaned.isEmpty()) return 0L
 
         val mySession: Long
+        val mutex: Mutex
         val prevJob = synchronized(jobLock) {
             mySession = sessionSeq.incrementAndGet()
+            mutex = playbackMutex
+            limitJob?.cancel()
             speakJob.also { speakJob = null }
         }
         val ended = AtomicBoolean(false)
         fun isOver() = ended.get() || sessionSeq.get() != mySession
+        var hasStarted = false
         // The first end counts: a voice can still call back after its line was cut off.
-        val emitState: (TtsState) -> Unit = emit@{ newState ->
+        fun emitState(newState: TtsState) {
             synchronized(jobLock) {
-                if (isOver()) return@emit
-                ended.set(newState !is TtsState.Speaking)
+                if (isOver()) return
+                if (newState !is TtsState.Speaking) {
+                    ended.set(true)
+                    limitJob?.cancel()
+                }
+                if (newState is TtsState.Error && newState.message != AUDIO_TAKEN_MESSAGE) skipsMlKit = isMlKitReading
                 _state.value = newState
                 when (newState) {
                     TtsState.Idle -> _events.tryEmit(TtsEvent.Completed(mySession))
                     is TtsState.Error -> _events.tryEmit(TtsEvent.Failed(mySession, newState.message))
-                    is TtsState.Speaking -> Unit
+                    is TtsState.Speaking -> if (!hasStarted) {
+                        hasStarted = true
+                        val readingMs = (READING_LIMIT_PER_CHARACTER_MS * cleaned.length / speed.multiplier).toLong()
+                        limitLine(mySession, ANSWER_LIMIT_MS + readingMs, ::emitState)
+                    }
                 }
             }
             if (newState !is TtsState.Speaking) releaseFocusAfterPause(mySession)
         }
+        // Each voice that is asked has the full time to start and to end the line. False when it must not be asked.
+        fun awaitStart(ofMlKit: Boolean): Boolean = synchronized(jobLock) {
+            if (isOver() || (ofMlKit && skipsMlKit)) return@synchronized false
+            isMlKitReading = ofMlKit
+            hasStarted = false
+            limitLine(mySession, ANSWER_LIMIT_MS, ::emitState)
+            true
+        }
+        awaitStart(ofMlKit = false)
         val job = scope.launch {
             prevJob?.cancelAndJoin()
-            playbackMutex.withLock {
+            mutex.withLock {
                 if (sessionSeq.get() != mySession) return@withLock
                 mlKitTts.stop()
                 systemTts.stop()
                 if (sessionSeq.get() != mySession) return@withLock
             }
-            if (sessionSeq.get() != mySession) return@launch
+            if (isOver()) return@launch
             val hasFocus = audioFocus.acquire(
                 onLost = {
                     // The focus outlives the line by a moment. Losing it then changes nothing, because the line has ended.
@@ -171,8 +213,8 @@ class SpeechSynthesizerEngineImpl internal constructor(
                     systemTts.stop()
                 },
             )
-            if (sessionSeq.get() != mySession) {
-                // stop() came while the focus was being acquired, so nothing else would release it.
+            if (isOver()) {
+                // The line ended while the focus was being acquired, so nothing else would release it.
                 audioFocus.release()
                 return@launch
             }
@@ -180,19 +222,21 @@ class SpeechSynthesizerEngineImpl internal constructor(
                 emitState(TtsState.Error(AUDIO_TAKEN_MESSAGE))
                 return@launch
             }
-            if (speed == TtsSpeed.NORMAL && mlKitTts.trySpeak(cleaned, emitState)) {
+            if (speed == TtsSpeed.NORMAL && awaitStart(ofMlKit = true) && mlKitTts.trySpeak(cleaned, ::emitState)) {
                 if (sessionSeq.get() == mySession) {
                     _activeEngineName.value = "ML Kit GenAI TTS (de-DE)"
                 }
                 return@launch
             }
+            if (!awaitStart(ofMlKit = false)) return@launch
             // Under the lock the next line cannot start before the late stop of this one.
-            playbackMutex.withLock {
+            mutex.withLock {
                 if (isOver()) return@launch
                 _activeEngineName.value = "Android Offline TTS (de-DE)"
-                systemTts.speak(cleaned, speed, emitState)
-                // When the line ended between the check and this call, its stop came too early.
-                if (isOver()) systemTts.stop()
+                systemTts.speak(cleaned, speed, ::emitState)
+                // When the line ended between the check and this call, its stop came too early. After a limit, a stop would
+                // be too late instead: the voice was given up, and the next line may be using the new one.
+                if (isOver() && mutex === playbackMutex) systemTts.stop()
             }
         }
         synchronized(jobLock) {
@@ -205,9 +249,34 @@ class SpeechSynthesizerEngineImpl internal constructor(
         return mySession
     }
 
+    /** Replaces the limit that the line had before. Call it under [jobLock] and only while the line is not over. */
+    private fun limitLine(session: Long, millis: Long, emitState: (TtsState) -> Unit) {
+        limitJob?.cancel()
+        limitJob = scope.launch {
+            delay(millis)
+            val stopSystemVoice = synchronized(jobLock) {
+                if (!isActive) return@launch
+                // The end of a line cancels its limit, and this one still has the voice to stop.
+                limitJob = null
+                // A blocked call may never return, so nothing of this line may be waited for, neither here nor by the next line.
+                speakJob?.cancel()
+                speakJob = null
+                playbackMutex = Mutex()
+                // Before the error, because the learner may answer that with a tap, which needs the new voice.
+                val stopHungVoice = if (isMlKitReading) ({}) else systemTts.giveUp()
+                emitState(TtsState.Error(systemTtsErrorMessage(TextToSpeech.ERROR)))
+                stopHungVoice
+            }
+            // The next line stops ML Kit itself before it starts, and must not be silenced by this.
+            playbackMutex.withLock { if (sessionSeq.get() == session) mlKitTts.stop() }
+            stopSystemVoice()
+        }
+    }
+
     override fun stop() {
         val prevJob = synchronized(jobLock) {
             sessionSeq.incrementAndGet()
+            limitJob?.cancel()
             _state.value = TtsState.Idle
             speakJob.also { speakJob = null }
         }
@@ -234,6 +303,12 @@ class SpeechSynthesizerEngineImpl internal constructor(
 
     private companion object {
         const val FOCUS_LINGER_MS = 700L
+
+        /** For a voice to start a line, and again on top of the reading time for it to end the line. */
+        const val ANSWER_LIMIT_MS = 15_000L
+
+        /** At normal speed. It is generous, because cutting off a slow voice is worse than a late error. */
+        const val READING_LIMIT_PER_CHARACTER_MS = 250L
     }
 }
 
@@ -412,44 +487,57 @@ private class MlKitGenAiTtsAdapter : MlKitTtsBackend {
     }
 }
 
-private class AndroidSystemTtsAdapter(
-    context: Context,
-) : SystemTtsBackend, TextToSpeech.OnInitListener {
+internal class AndroidSystemTtsAdapter(
+    private val newTextToSpeech: (TextToSpeech.OnInitListener) -> TextToSpeech,
+) : SystemTtsBackend {
+
+    constructor(context: Context) : this({ listener ->
+        TextToSpeech(context.applicationContext, listener).apply { setAudioAttributes(AndroidSpeechAudioFocus.SPEECH_ATTRIBUTES) }
+    })
 
     private class Request(val text: String, val speed: TtsSpeed, val onState: (TtsState) -> Unit)
 
-    private val appContext = context.applicationContext
+    /** Never held during a call to [TextToSpeech] or to a line, because [giveUp] must not wait for either. */
     private val stateLock = Any()
     private var ready = false
-    private var initError: String? = null
+
+    /** The engine failed or was given up, so the next line creates it again. A [stop] leaves this as it is. */
+    private var needsNewEngine = false
     private var pending: Request? = null
     private var active: Request? = null
     private var activeUtteranceId: String? = null
     private var tts: TextToSpeech? = null
 
-    override fun onInit(status: Int) {
-        val engine = synchronized(stateLock) { tts }
+    /** The engine that counts. One that was given up can still call onInit long after. */
+    private var engineNumber = 0
+    private var earlyInitStatus: Int? = null
+
+    private fun onInit(number: Int, status: Int) {
+        val engine = synchronized(stateLock) {
+            if (number != engineNumber) return
+            if (tts == null) earlyInitStatus = status
+            tts
+        } ?: return
         val error = when {
-            status != TextToSpeech.SUCCESS || engine == null -> "This phone has no app that can speak. Install one, for example Speech Services by Google."
+            status != TextToSpeech.SUCCESS -> "This phone has no app that can speak. Install one, for example Speech Services by Google."
             engine.setLanguage(Locale.GERMANY) < TextToSpeech.LANG_AVAILABLE -> VOICE_MISSING_MESSAGE
             else -> null
         }
         if (error != null) {
             val waiting = synchronized(stateLock) {
+                if (number != engineNumber) return
                 ready = false
-                initError = error
+                needsNewEngine = true
                 pending.also { pending = null }
             }
             waiting?.onState?.invoke(TtsState.Error(error))
             return
         }
-        checkNotNull(engine)
         bestGermanVoice(engine.voices.orEmpty())?.let { engine.voice = it }
-        engine.setAudioAttributes(AndroidSpeechAudioFocus.SPEECH_ATTRIBUTES)
         engine.setOnUtteranceProgressListener(progressListener)
         val waiting = synchronized(stateLock) {
+            if (number != engineNumber) return
             ready = true
-            initError = null
             pending.also { pending = null }
         }
         waiting?.let { speak(it.text, it.speed, it.onState) }
@@ -492,12 +580,31 @@ private class AndroidSystemTtsAdapter(
 
     // After every field: TextToSpeech may call onInit from inside its own constructor.
     init {
-        createEngine()
+        createEngine(engineNumber)
     }
 
-    /** Holds the lock so an onInit on another thread cannot run before [tts] is set. */
-    private fun createEngine() = synchronized(stateLock) {
-        tts = TextToSpeech(appContext, this)
+    private fun createEngine(number: Int) {
+        val created = newTextToSpeech { status -> onInit(number, status) }
+        val isCurrent: Boolean
+        val earlyStatus = synchronized(stateLock) {
+            isCurrent = number == engineNumber
+            if (isCurrent) {
+                tts = created
+                earlyInitStatus
+            } else {
+                null
+            }
+        }
+        if (!isCurrent) runCatching { created.shutdown() }
+        if (earlyStatus != null) onInit(number, earlyStatus)
+    }
+
+    /** Call it under [stateLock], and shut down what it returns outside. */
+    private fun detachEngine(): TextToSpeech? {
+        engineNumber += 1
+        earlyInitStatus = null
+        ready = false
+        return tts.also { tts = null }
     }
 
     private fun activeRequest(utteranceId: String?, clear: Boolean = false): Request? =
@@ -514,12 +621,16 @@ private class AndroidSystemTtsAdapter(
     override fun speak(text: String, speed: TtsSpeed, onState: (TtsState) -> Unit) {
         val request = Request(text, speed, onState)
         val utteranceId = UUID.randomUUID().toString()
-        var retryInit = false
+        var newEngineNumber: Int? = null
+        var failed: TextToSpeech? = null
         val engine = synchronized(stateLock) {
             if (!ready) {
                 pending = request
-                retryInit = initError != null
-                initError = null
+                if (needsNewEngine) {
+                    needsNewEngine = false
+                    failed = detachEngine()
+                    newEngineNumber = engineNumber
+                }
                 null
             } else {
                 active = request
@@ -527,19 +638,21 @@ private class AndroidSystemTtsAdapter(
                 tts
             }
         }
-        if (retryInit) {
+        newEngineNumber?.let { number ->
             // The learner may have installed the voice since the last failure.
-            val old = synchronized(stateLock) { tts.also { tts = null } }
-            runCatching { old?.shutdown() }
-            createEngine()
+            runCatching { failed?.shutdown() }
+            createEngine(number)
             return
         }
         if (engine == null) return
         engine.setSpeechRate(speed.multiplier)
         if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId) != TextToSpeech.SUCCESS) {
             synchronized(stateLock) {
-                ready = false
-                initError = "speak failed"
+                // A blocked call can fail after its engine was given up, which says nothing about the new one.
+                if (tts === engine) {
+                    ready = false
+                    needsNewEngine = true
+                }
             }
             activeRequest(utteranceId, clear = true)
                 ?.onState
@@ -557,19 +670,23 @@ private class AndroidSystemTtsAdapter(
         runCatching { engine?.stop() }
     }
 
-    override fun release() {
+    override fun giveUp(): () -> Unit {
         val engine = synchronized(stateLock) {
-            ready = false
+            needsNewEngine = true
             pending = null
             active = null
             activeUtteranceId = null
-            tts.also { tts = null }
+            detachEngine()
         }
-        runCatching {
-            engine?.stop()
-            engine?.shutdown()
+        return {
+            runCatching {
+                engine?.stop()
+                engine?.shutdown()
+            }
         }
     }
+
+    override fun release() = giveUp().invoke()
 
     private companion object {
         const val ENGINE_LABEL = "Android Offline TTS"
