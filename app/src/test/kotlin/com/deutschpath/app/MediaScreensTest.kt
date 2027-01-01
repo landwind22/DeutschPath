@@ -354,6 +354,22 @@ class MediaScreensTest {
         tap("Satz 1")
     }
 
+    @Test
+    fun `a clip started while its video is being saved stops at the result`() {
+        val gate = CompletableDeferred<Unit>().also { progress.gate = it }
+        open(Media.VIDEO, content = SampleContent(video = sampleVideo.copy(checkpoints = emptyList())))
+        reachCompleteButton(Media.VIDEO)
+        tapComplete()
+        tap("Play")
+        waitForText("Pause")
+        composeRule.waitUntil("the clip is being read out", WAIT_MS) { voice.isSpeaking }
+
+        composeRule.runOnUiThread { gate.complete(Unit) }
+        waitForText("Gut gemacht! +30 XP")
+
+        assertFalse("The voice talks over the result", voice.isSpeaking)
+    }
+
     private fun resultShowsTheXpThatWasPaid(media: Media) {
         val gate = CompletableDeferred<Unit>().also { progress.gate = it }
         open(media)
