@@ -2,15 +2,11 @@ package com.deutschpath.app.ui.lesson
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -23,13 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lightbulb
@@ -43,18 +37,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -64,18 +51,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.deutschpath.app.ui.common.CelebrationTrophy
 import com.deutschpath.app.ui.common.ErrorBar
 import com.deutschpath.app.ui.common.STORAGE_HINT
+import com.deutschpath.app.ui.common.easedReveal
+import com.deutschpath.app.ui.common.rememberCelebration
 import com.deutschpath.core.domain.lesson.StepOutcome
 import com.deutschpath.core.model.AnswerExplanation
 import com.deutschpath.core.ui.components.TactileButton
 import com.deutschpath.core.ui.theme.LocalDeutschPathColors
 import com.deutschpath.core.ui.theme.LocalReduceMotion
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
-import kotlin.random.Random
 
 private data class VerdictStyle(
     val container: Color,
@@ -371,36 +357,11 @@ internal fun LessonCompleteView(
     hapticsEnabled: Boolean,
     onDone: () -> Unit,
 ) {
-    val haptics = LocalHapticFeedback.current
-    val reduceMotion = LocalReduceMotion.current
-    val reveal = remember { Animatable(if (reduceMotion) 1f else 0f) }
-    LaunchedEffect(Unit) {
-        if (hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-        reveal.animateTo(1f, tween(CELEBRATION_MILLIS, easing = LinearEasing))
-    }
-    val eased = { FastOutSlowInEasing.transform((reveal.value * 2f).coerceAtMost(1f)) }
+    val reveal = rememberCelebration(hapticsEnabled)
     PinnedActionScreen(
         actions = { TactileButton(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Back to path") } },
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(180.dp)) {
-            if (!reduceMotion) Confetti(progress = { reveal.value }, modifier = Modifier.fillMaxSize())
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier
-                    .size(104.dp)
-                    .graphicsLayer {
-                        val scale = 0.6f + 0.4f * eased()
-                        scaleX = scale
-                        scaleY = scale
-                    },
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.EmojiEvents, contentDescription = null, modifier = Modifier.size(60.dp))
-                }
-            }
-        }
+        CelebrationTrophy(reveal)
         ScreenTitle(if (summary.accuracyPercent == 100) "Perfekt!" else "Lektion geschafft!")
         ScreenBody(if (summary.accuracyPercent == 100) "$lessonTitle, without a single mistake" else lessonTitle)
         if (summary.streakExtended) StreakBanner(summary.streakDays)
@@ -411,7 +372,7 @@ internal fun LessonCompleteView(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             val stat = Modifier.weight(1f)
-            SummaryStat("XP earned", "+${(summary.xpEarned * eased()).roundToInt()}", modifier = stat, spokenValue = "+${summary.xpEarned}")
+            SummaryStat("XP earned", "+${(summary.xpEarned * easedReveal(reveal())).roundToInt()}", modifier = stat, spokenValue = "+${summary.xpEarned}")
             SummaryStat("Accuracy", "${summary.accuracyPercent}%", modifier = stat)
             SummaryStat("Time", formatDuration(summary.activeSeconds), modifier = stat)
             SummaryStat("Best run", "${summary.bestCombo} in a row", modifier = stat)
@@ -481,49 +442,6 @@ private fun SummaryStat(
     }
 }
 
-private class ConfettiPiece(val angle: Float, val reach: Float, val spin: Float, val colorIndex: Int)
-
-/** One burst, drawn in the draw phase only. */
-@Composable
-private fun Confetti(progress: () -> Float, modifier: Modifier = Modifier) {
-    val scheme = MaterialTheme.colorScheme
-    val colors = listOf(scheme.primary, scheme.secondary, scheme.tertiary)
-    val pieces = remember {
-        val random = Random(CONFETTI_SEED)
-        List(CONFETTI_PIECES) { i ->
-            ConfettiPiece(
-                angle = (2 * PI * i / CONFETTI_PIECES).toFloat() + random.nextFloat() * 0.3f,
-                reach = 0.7f + random.nextFloat() * 0.5f,
-                spin = 180f + random.nextFloat() * 360f,
-                colorIndex = i,
-            )
-        }
-    }
-    Canvas(modifier) {
-        val t = progress()
-        val spread = 1f - (1f - t) * (1f - t)
-        val piece = Size(7.dp.toPx(), 12.dp.toPx())
-        pieces.forEach { p ->
-            val distance = size.minDimension * 0.62f * p.reach * spread
-            val center = Offset(
-                x = this.center.x + cos(p.angle) * distance,
-                y = this.center.y + sin(p.angle) * distance + size.minDimension * 0.25f * t * t,
-            )
-            rotate(degrees = p.spin * t, pivot = center) {
-                drawRect(
-                    color = colors[p.colorIndex % colors.size],
-                    topLeft = Offset(center.x - piece.width / 2, center.y - piece.height / 2),
-                    size = piece,
-                    alpha = 1f - t * t,
-                )
-            }
-        }
-    }
-}
-
 private fun formatDuration(seconds: Long): String = "${seconds / 60}:${(seconds % 60).toString().padStart(2, '0')}"
 
 private const val SHEET_MILLIS = 220
-private const val CELEBRATION_MILLIS = 1_400
-private const val CONFETTI_PIECES = 22
-private const val CONFETTI_SEED = 7

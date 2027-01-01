@@ -1,6 +1,9 @@
 package com.deutschpath.app
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Looper
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
@@ -18,10 +21,13 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -32,8 +38,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -73,6 +82,7 @@ import com.deutschpath.core.model.UserPreferences
 import com.deutschpath.core.model.VideoCheckpoint
 import com.deutschpath.core.model.VideoCue
 import com.deutschpath.core.model.VideoLesson
+import com.deutschpath.core.speech.AUDIO_TAKEN_MESSAGE
 import com.deutschpath.core.ui.theme.DeutschPathTheme
 import java.io.IOException
 import java.time.Duration
@@ -90,6 +100,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /** Place, answer cues, reward and saving on the story, radio and video screens. */
 @RunWith(RobolectricTestRunner::class)
@@ -107,6 +118,7 @@ class MediaScreensTest {
     private var savedState = SavedStateHandle()
     private var left = false
     private lateinit var page: @Composable () -> Unit
+    private lateinit var buildAgain: () -> Unit
 
     private enum class Media(val id: String, val xp: Int) { STORY("story_1", 25), RADIO("radio_1", 25), VIDEO("video_1", 30) }
 
@@ -126,6 +138,7 @@ class MediaScreensTest {
         content: CurriculumRepository = SampleContent(),
         fontScale: Float = 1f,
     ) {
+        buildAgain = { build(media, preferences, content, fontScale) }
         val prefs = FakePrefsRepo(preferences)
         val soundPlayer = object : FeedbackSoundPlayer {
             override fun play(sound: FeedbackSound) {
@@ -176,6 +189,13 @@ class MediaScreensTest {
         showPage()
     }
 
+    private fun comeBackAfterProcessDeath() {
+        composeRule.runOnUiThread { viewModels.clear() }
+        savedState = SavedStateHandle(savedState.keys().associateWith { savedState.get<Any?>(it) })
+        buildAgain()
+        rotate() // The screen starts from nothing too, so it has to load the content again.
+    }
+
     private fun goHomeAndBack() {
         composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
@@ -183,7 +203,7 @@ class MediaScreensTest {
     }
 
     private fun scrollTo(matcher: SemanticsMatcher) {
-        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(matcher)
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(matcher)
     }
 
     private fun tap(text: String) {
@@ -206,15 +226,38 @@ class MediaScreensTest {
 
     private val completeButton = hasText("XP)", substring = true) and hasClickAction()
 
-    private fun reachCompleteButton(media: Media) {
-        if (media == Media.STORY) {
+    private fun reachCompleteButton(media: Media) = when (media) {
+        Media.STORY -> {
             tap("Berlin")
             tap("Kaffee")
+            scrollTo(completeButton)
         }
-        scrollTo(completeButton)
+        Media.RADIO -> {
+            tap("Play Show")
+            repeat(LINES) { finishLine() }
+        }
+        Media.VIDEO -> {
+            tap("Play")
+            playClipUntil("the video can be finished") { isShown(completeButton) }
+        }
     }
 
     private fun tapComplete() = composeRule.onNode(completeButton).performClick()
+
+    private fun isShown(matcher: SemanticsMatcher) = composeRule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+
+    /** Lets the clip run, and answers each quiz on the way. */
+    private fun playClipUntil(what: String, isThere: () -> Boolean) = composeRule.waitUntil(what, WAIT_MS) {
+        if (isShown(hasText("Checkpoint Quiz"))) {
+            val answer = if (isShown(hasText("Where?"))) "Berlin" else "Kaffee"
+            if (!isShown(hasText("Resume video"))) tap(answer)
+            tap("Resume video")
+        }
+        // The clip runs on one clock, and the page looks at it on the other.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+        composeRule.mainClock.advanceTimeBy(200)
+        isThere()
+    }
 
     // Saving
 
@@ -276,6 +319,7 @@ class MediaScreensTest {
         val saving = CompletableDeferred<Unit>().also { progress.gate = it }
         open(media)
         reachCompleteButton(media)
+        sounds.clear()
         tapComplete()
 
         composeRule.runOnUiThread { viewModels.clear() }
@@ -283,6 +327,7 @@ class MediaScreensTest {
         composeRule.waitForIdle()
 
         assertEquals(listOf(Saved(media.id, media.xp)), progress.saved)
+        assertEquals("The next screen does not get the chime", emptyList<FeedbackSound>(), sounds)
     }
 
     @Test
@@ -300,10 +345,7 @@ class MediaScreensTest {
         tapComplete()
         waitForText("Gut gemacht! +${media.xp} XP")
 
-        composeRule.runOnUiThread { viewModels.clear() }
-        savedState = SavedStateHandle(savedState.keys().associateWith { savedState.get<Any?>(it) })
-        build(media)
-        rotate() // The screen starts from nothing too, so it has to load the content again.
+        comeBackAfterProcessDeath()
 
         composeRule.onNodeWithText("Gut gemacht! +${media.xp} XP").assertIsDisplayed()
         assertEquals(listOf(Saved(media.id, media.xp)), progress.saved)
@@ -336,13 +378,14 @@ class MediaScreensTest {
         val gate = CompletableDeferred<Unit>().also { progress.gate = it }
         open(media)
         reachCompleteButton(media)
+        val spokenBefore = voice.spoken.toList()
         tapComplete()
         start()
 
         composeRule.runOnUiThread { gate.complete(Unit) }
         waitForText("Gut gemacht! +${media.xp} XP")
         assertFalse("The voice talks over the result", voice.isSpeaking)
-        assertEquals(emptyList<String>(), voice.spoken)
+        assertEquals(spokenBefore, voice.spoken)
     }
 
     @Test
@@ -360,7 +403,8 @@ class MediaScreensTest {
         open(Media.VIDEO, content = SampleContent(video = sampleVideo.copy(checkpoints = emptyList())))
         reachCompleteButton(Media.VIDEO)
         tapComplete()
-        tap("Play")
+        scrollTo(hasContentDescription("Restart video"))
+        composeRule.onNodeWithContentDescription("Restart video").performClick()
         waitForText("Pause")
         composeRule.waitUntil("the clip is being read out", WAIT_MS) { voice.isSpeaking }
 
@@ -430,13 +474,729 @@ class MediaScreensTest {
     fun `listening with the German hidden is saved together with the episode`() {
         open(Media.RADIO)
         tapButton("Hide DE")
-        tapButton("Play Show")
         reachCompleteButton(Media.RADIO)
 
         tapComplete()
 
         assertEquals(listOf(Saved("radio_1", 25, usedBlindListening = true)), progress.saved)
         assertTrue("The award is part of that save", progress.unlockedApart.isEmpty())
+    }
+
+    // What counts as played
+
+    private fun nothingToFinishYet(media: Media, goal: String, goOn: String) {
+        open(media)
+        composeRule.onNodeWithText(goal).assertIsDisplayed()
+
+        scrollTo(hasText(goOn))
+
+        composeRule.onNodeWithText(goOn).assertIsDisplayed()
+        composeRule.onAllNodes(hasText("XP)", substring = true)).assertCountEquals(0)
+        composeRule.onAllNodesWithText("Finish", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a show that was not played cannot be finished`() =
+        nothingToFinishYet(Media.RADIO, "Listen to every line to earn 25 XP", "Keep listening")
+
+    @Test
+    fun `a video that was not played cannot be finished`() =
+        nothingToFinishYet(Media.VIDEO, "Watch to the end to earn 30 XP", "Keep watching")
+
+    @Test
+    fun `a repeated show has to be played too`() {
+        progress.completed.value = setOf("radio_1")
+        nothingToFinishYet(Media.RADIO, "Listen to every line to earn 5 XP", "Keep listening")
+
+        reachCompleteButton(Media.RADIO)
+
+        composeRule.onNodeWithText("Finish (+5 XP)").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a repeated video has to be played too`() {
+        progress.completed.value = setOf("video_1")
+        nothingToFinishYet(Media.VIDEO, "Watch to the end to earn 5 XP", "Keep watching")
+
+        reachCompleteButton(Media.VIDEO)
+
+        composeRule.onNodeWithText("Finish (+5 XP)").assertIsDisplayed()
+    }
+
+    private fun assertGoal(text: String) {
+        scrollTo(hasText(text))
+        composeRule.onNodeWithText(text).assertIsDisplayed()
+    }
+
+    private fun assertNoFinish() = composeRule.onAllNodes(hasText("Finish", substring = true)).assertCountEquals(0)
+
+    private fun assertFinishIsTheOnlyWayOn(media: Media) {
+        composeRule.onNodeWithText("Finish (+${media.xp} XP)").assertIsDisplayed()
+        scrollTo(hasText("Satz 3"))
+        composeRule.onAllNodesWithText("Keep ", substring = true).assertCountEquals(0)
+        composeRule.onAllNodesWithText("Finish without", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a show can be finished once every line was heard`() {
+        open(Media.RADIO, content = shortShow)
+        tapButton("Play Show")
+        assertGoal("Listen to every line to earn 25 XP")
+        finishLine()
+        assertGoal("1 of 3 lines heard")
+        finishLine()
+        assertGoal("2 of 3 lines heard")
+        assertNoFinish()
+
+        finishLine()
+
+        assertGoal("All lines heard")
+        assertFinishIsTheOnlyWayOn(Media.RADIO)
+    }
+
+    @Test
+    fun `the bar of a show fills by the lines that were heard`() {
+        open(Media.RADIO, content = shortShow)
+        tap("Satz 3")
+        assertEquals(0f, shownProgress(), 0.02f)
+
+        finishLine()
+
+        assertEquals(1f / 3, shownProgress(), 0.02f)
+    }
+
+    private fun shownProgress(): Float {
+        composeRule.waitForIdle()
+        return composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+            .fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+    }
+
+    @Test
+    fun `the lines of a show count in any order`() {
+        open(Media.RADIO, content = shortShow)
+
+        listOf("Satz 3", "Satz 1", "Satz 2").forEach {
+            assertNoFinish()
+            tap(it)
+            finishLine()
+        }
+
+        assertFinishIsTheOnlyWayOn(Media.RADIO)
+    }
+
+    @Test
+    fun `a line that was cut off does not count`() {
+        open(Media.RADIO, content = shortShow)
+        tapButton("Play Show")
+        val cutOff = voice.session
+        composeRule.onNodeWithContentDescription("Next line").performClick()
+        endLine(cutOff)
+        assertGoal("Listen to every line to earn 25 XP")
+
+        tapButton("Play Show")
+        tapButton("Pause Show")
+        finishLine()
+        assertGoal("Listen to every line to earn 25 XP")
+
+        tapButton("Play Show")
+        val failed = voice.session
+        composeRule.runOnUiThread { voice.fail("No German voice") }
+        endLine(failed)
+        assertGoal("Listen to every line to earn 25 XP")
+    }
+
+    private fun endLine(session: Long) {
+        composeRule.runOnUiThread { voice.events.tryEmit(TtsEvent.Completed(session)) }
+        advance(500)
+    }
+
+    @Test
+    fun `Keep listening plays from the first missing line`() {
+        open(Media.RADIO)
+        tap("Satz 1")
+        finishLine()
+        tap("Satz $LINES")
+        finishLine()
+
+        tap("Keep listening")
+
+        composeRule.onNodeWithText("Pause Show").assertIsDisplayed()
+        assertEquals("Satz 2", voice.spoken.last())
+        finishLine()
+        assertEquals("Satz 3", voice.spoken.last())
+    }
+
+    @Test
+    fun `Keep listening starts a show that is at its end`() {
+        open(Media.RADIO, content = shortShow)
+        tapButton("Play Show")
+        composeRule.onNodeWithContentDescription("Next line").performClick()
+        finishLine()
+        tap("Play Show")
+        finishLine()
+        finishLine()
+        assertGoal("2 of 3 lines heard")
+
+        tap("Keep listening")
+        assertEquals("Satz 1", voice.spoken.last())
+        finishLine()
+
+        assertFinishIsTheOnlyWayOn(Media.RADIO)
+    }
+
+    @Test
+    fun `Keep listening brings the player back into view with large text`() {
+        open(Media.RADIO, content = shortShow, fontScale = 2f)
+        tap("Satz 3")
+        finishLine()
+
+        tap("Keep listening")
+
+        assertFullyOnScreen(composeRule.onNodeWithText("Pause Show"))
+        composeRule.onNodeWithText("1 of 3 lines heard").assertIsDisplayed()
+    }
+
+    private fun keepListeningDoesNotCutOffTheMissingLine(start: String) {
+        open(Media.RADIO, content = shortShow)
+        tap(start)
+        assertEquals(listOf("Satz 1"), voice.spoken)
+
+        tap("Keep listening")
+
+        assertEquals(listOf("Satz 1"), voice.spoken)
+        finishLine()
+        assertEquals(listOf("Satz 1", "Satz 2"), voice.spoken)
+    }
+
+    @Test
+    fun `Keep listening lets the show read on`() = keepListeningDoesNotCutOffTheMissingLine("Play Show")
+
+    @Test
+    fun `Keep listening lets a tapped line end and goes on from there`() = keepListeningDoesNotCutOffTheMissingLine("Satz 1")
+
+    @Test
+    fun `heard lines survive a rotation and process death`() {
+        open(Media.RADIO, content = shortShow)
+        tap("Satz 1")
+        finishLine()
+
+        rotate()
+        assertGoal("1 of 3 lines heard")
+        comeBackAfterProcessDeath()
+        assertGoal("1 of 3 lines heard")
+
+        tap("Keep listening")
+        assertEquals("Satz 2", voice.spoken.last())
+        finishLine()
+        finishLine()
+        comeBackAfterProcessDeath()
+        assertFinishIsTheOnlyWayOn(Media.RADIO)
+    }
+
+    @Test
+    fun `a video can be finished once it ran`() {
+        open(Media.VIDEO, content = plainClip)
+        tap("Play")
+        playClipUntil("the goal counts down") { isShown(hasText("0:07 left to watch")) }
+        assertNoFinish()
+
+        playClipUntil("the video can be finished") { isShown(completeButton) }
+
+        assertGoal("Watched")
+        assertFinishIsTheOnlyWayOn(Media.VIDEO)
+    }
+
+    private fun playToTheEnd() {
+        if (!isShown(hasText("Pause"))) tap("Play")
+        waitForText("Pause")
+        playClipUntil("the clip has ended") { isShown(hasText("Play")) }
+    }
+
+    @Test
+    fun `jumping to the last line does not fill what was skipped`() {
+        open(Media.VIDEO, content = plainClip)
+        tap("Satz 3")
+
+        playToTheEnd()
+
+        assertGoal("0:07 left to watch")
+        assertNoFinish()
+    }
+
+    @Test
+    fun `jumping while the clip runs does not fill what was skipped`() {
+        open(Media.VIDEO, content = plainClip)
+        tap("Play")
+        playClipUntil("two seconds ran") { isShown(hasText("0:02 / 0:12")) }
+        tap("Satz 3")
+
+        playToTheEnd()
+
+        assertGoal("0:05 left to watch")
+        assertNoFinish()
+    }
+
+    @Test
+    fun `Keep watching plays from the first missing second`() {
+        open(Media.VIDEO, content = plainClip)
+        tap("Satz 3")
+        playToTheEnd()
+
+        tap("Keep watching")
+
+        composeRule.onNodeWithText("0:00 / 0:12").assertIsDisplayed()
+        playClipUntil("the first line is read") { voice.spoken.last() == "Satz 1" }
+        playClipUntil("the video can be finished") { isShown(completeButton) }
+    }
+
+    @Test
+    fun `Keep watching lets a clip run on`() {
+        open(Media.VIDEO, content = plainClip)
+        tap("Play")
+        playClipUntil("five seconds ran") { isShown(hasText("0:05 / 0:12")) }
+        val spoken = voice.spoken.toList()
+
+        tap("Keep watching")
+
+        playClipUntil("the clip ran on") { isShown(hasText("0:06 / 0:12")) }
+        assertEquals(spoken, voice.spoken)
+        composeRule.onNodeWithText("Pause").assertIsDisplayed()
+    }
+
+    @Test
+    fun `Keep watching and Play lead to a quiz that is open`() {
+        open(Media.VIDEO)
+        tap("Play")
+        waitForText("Checkpoint Quiz")
+
+        listOf("Keep watching", "Play").forEach {
+            tap(it)
+
+            composeRule.onNodeWithText("Checkpoint Quiz").assertIsDisplayed()
+            composeRule.onNodeWithText("Play").assertIsNotDisplayed()
+        }
+    }
+
+    @Test
+    fun `what was watched survives a rotation and process death`() {
+        open(Media.VIDEO, content = plainClip)
+        tap("Play")
+        playClipUntil("five seconds ran") { isShown(hasText("0:06 left to watch")) }
+        tap("Pause")
+
+        rotate()
+        assertGoal("0:06 left to watch")
+        comeBackAfterProcessDeath()
+        assertGoal("0:06 left to watch")
+
+        tap("Play")
+        playClipUntil("the video can be finished") { isShown(completeButton) }
+        comeBackAfterProcessDeath()
+        assertGoal("Watched")
+        assertFinishIsTheOnlyWayOn(Media.VIDEO)
+    }
+
+    @Test
+    fun `Restart keeps what was reached`() {
+        open(Media.VIDEO, content = plainClip)
+        reachCompleteButton(Media.VIDEO)
+
+        scrollTo(hasContentDescription("Restart video"))
+        composeRule.onNodeWithContentDescription("Restart video").performClick()
+        waitForText("Pause")
+
+        assertGoal("Watched")
+        composeRule.onNode(completeButton).assertIsDisplayed()
+    }
+
+    // The way through when the phone cannot play it
+
+    private fun openFailedShow(fontScale: Float = 1f) {
+        open(Media.RADIO, content = shortShow, fontScale = fontScale)
+        tap("Play Show")
+        composeRule.runOnUiThread { voice.fail(NO_GERMAN_VOICE) }
+        composeRule.waitForIdle()
+    }
+
+    private fun openFailedClip(content: CurriculumRepository = SampleContent(video = missingClip), fontScale: Float = 1f) {
+        open(Media.VIDEO, content = content, fontScale = fontScale)
+        waitForText("Finish without the clip")
+    }
+
+    @Test
+    fun `a show that the phone cannot read is finished without sound for its full reward`() {
+        open(Media.RADIO, content = shortShow)
+        tapButton("Hide DE")
+        tapButton("Play Show")
+        composeRule.runOnUiThread { voice.fail("No German voice") }
+
+        composeRule.onNodeWithText("No German voice").assertIsDisplayed()
+        composeRule.onNodeWithText("Read the lines, then finish without sound.").assertIsDisplayed()
+        composeRule.onNodeWithText("Finish without sound").assertHeightIsAtLeast(48.dp)
+        tapButton("Finish without sound")
+
+        composeRule.onNodeWithText("Gut gemacht! +25 XP").assertIsDisplayed()
+        assertEquals("No Blind Listener without listening", listOf(Saved("radio_1", 25, usedBlindListening = false)), progress.saved)
+    }
+
+    @Test
+    fun `a clip that the phone cannot play is finished without it for its full reward`() {
+        openFailedClip()
+
+        composeRule.onNodeWithText("This clip could not play", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Read the lines, then finish without the clip.").assertIsDisplayed()
+        composeRule.onNodeWithText("Finish without the clip").assertHeightIsAtLeast(48.dp)
+        tap("Finish without the clip")
+
+        composeRule.onNodeWithText("Gut gemacht! +30 XP").assertIsDisplayed()
+        assertEquals(listOf(Saved("video_1", 30)), progress.saved)
+    }
+
+    @Test
+    fun `a voice that fails in a video is no way through`() {
+        open(Media.VIDEO, content = plainClip)
+        tap("Play")
+        playClipUntil("the clip is being read out") { voice.isSpeaking }
+
+        composeRule.runOnUiThread { voice.fail("No German voice") }
+
+        composeRule.onNodeWithText("No German voice").assertIsDisplayed()
+        assertNoFinish()
+        playClipUntil("the video can be finished") { isShown(completeButton) }
+    }
+
+    @Test
+    fun `the way through a show stays until every line was heard`() {
+        openFailedShow()
+
+        rotate()
+        composeRule.onNodeWithText("Finish without sound").assertIsDisplayed()
+        comeBackAfterProcessDeath()
+        composeRule.onNodeWithText("Finish without sound").assertIsDisplayed()
+
+        tap("Keep listening")
+        finishLine()
+        composeRule.onNodeWithText("Finish without sound").assertIsDisplayed()
+        finishLine()
+        finishLine()
+        assertFinishIsTheOnlyWayOn(Media.RADIO)
+    }
+
+    @Test
+    fun `another app that takes the sound is no way through a show`() {
+        open(Media.RADIO, content = shortShow)
+        tap("Play Show")
+        finishLine()
+        composeRule.runOnUiThread { voice.fail(AUDIO_TAKEN_MESSAGE) }
+
+        composeRule.onNodeWithText(AUDIO_TAKEN_MESSAGE).assertIsDisplayed()
+        composeRule.onAllNodesWithText("Finish without sound").assertCountEquals(0)
+        assertGoal("1 of 3 lines heard")
+
+        tap("Play Show")
+        assertEquals("Satz 2", voice.spoken.last())
+        composeRule.runOnUiThread { voice.fail(AUDIO_TAKEN_MESSAGE) }
+        tap("Keep listening")
+        assertEquals("Satz 2", voice.spoken.last())
+        composeRule.onNodeWithText("Pause Show").assertIsDisplayed()
+        composeRule.runOnUiThread { voice.fail(AUDIO_TAKEN_MESSAGE) }
+
+        comeBackAfterProcessDeath()
+        composeRule.onAllNodesWithText("Finish without sound").assertCountEquals(0)
+        assertGoal("1 of 3 lines heard")
+        tap("Keep listening")
+        finishLine()
+        finishLine()
+        assertFinishIsTheOnlyWayOn(Media.RADIO)
+    }
+
+    @Test
+    fun `the way through a failed show stays when another app takes the sound`() {
+        openFailedShow()
+        tap("Play Show")
+        composeRule.runOnUiThread { voice.fail(AUDIO_TAKEN_MESSAGE) }
+
+        composeRule.onNodeWithText(AUDIO_TAKEN_MESSAGE).assertIsDisplayed()
+        composeRule.onNodeWithText("Finish without sound").assertIsDisplayed()
+        comeBackAfterProcessDeath()
+        composeRule.onNodeWithText("Finish without sound").assertIsDisplayed()
+    }
+
+    @Test
+    fun `the way through a video stays until the clip ran`() {
+        val clip = MutableStateFlow<VideoLesson?>(missingClip)
+        openFailedClip(SampleContent(videos = clip))
+
+        rotate()
+        assertGoal("Finish without the clip")
+        comeBackAfterProcessDeath()
+        assertGoal("Finish without the clip")
+
+        clip.value = plainVideo
+        composeRule.waitForIdle()
+        assertGoal("Finish without the clip")
+        tap("Play")
+        playClipUntil("the video can be finished") { isShown(completeButton) }
+        scrollTo(hasText("Play") or hasText("Pause"))
+        assertFinishIsTheOnlyWayOn(Media.VIDEO)
+    }
+
+    @Test
+    fun `Keep watching tries a failed clip again`() {
+        openFailedClip()
+        fun failures() = ShadowLog.getLogsForTag("DeutschPath").count { "could not play" in it.msg }
+        assertEquals(1, failures())
+
+        tap("Keep watching")
+
+        playClipUntil("the clip was tried again") { failures() == 2 }
+        waitForText("Finish without the clip")
+        composeRule.onNodeWithText("This clip could not play", substring = true).assertIsDisplayed()
+    }
+
+    private fun failedSaveCanBeTriedAgainBeside(button: String, saved: Saved) {
+        progress.failures = 1
+        composeRule.onNodeWithText(button).performScrollTo().performClick()
+
+        val advice = hasText("Check that the phone has free storage", substring = true)
+        assertFullyOnScreen(composeRule.onNode(advice))
+        assertFullyOnScreen(composeRule.onNodeWithText(button))
+
+        tapButton(button)
+        assertEquals(listOf(saved), progress.saved)
+    }
+
+    @Test
+    fun `an episode finished without sound can be saved again`() {
+        openFailedShow(fontScale = 2f)
+        failedSaveCanBeTriedAgainBeside("Finish without sound", Saved("radio_1", 25))
+    }
+
+    @Test
+    fun `a video finished without its clip can be saved again`() {
+        openFailedClip(fontScale = 2f)
+        failedSaveCanBeTriedAgainBeside("Finish without the clip", Saved("video_1", 30))
+    }
+
+    // Reaching the goal
+
+    private fun reachingTheGoalIsFeltAndAnnouncedOnce(media: Media, announcement: String) {
+        open(media)
+        val knownRegions = composeRule.onAllNodes(liveRegion).fetchSemanticsNodes().map { it.id }
+
+        reachCompleteButton(media)
+
+        val region = composeRule.onNode(liveRegion and hasContentDescription(announcement))
+        assertTrue("The region is new", region.fetchSemanticsNode().id in knownRegions)
+        assertTrue("The region has no size", region.fetchSemanticsNode().size.height > 0)
+        assertEquals(1, haptics.count { it == HapticFeedbackType.SegmentTick })
+
+        rotate()
+        comeBackAfterProcessDeath()
+        assertEquals(1, haptics.count { it == HapticFeedbackType.SegmentTick })
+    }
+
+    @Test
+    fun `the last line of a show is felt and announced once`() =
+        reachingTheGoalIsFeltAndAnnouncedOnce(Media.RADIO, "All lines heard. You can finish now.")
+
+    @Test
+    fun `the last second of a video is felt and announced once`() =
+        reachingTheGoalIsFeltAndAnnouncedOnce(Media.VIDEO, "Watched. You can finish now.")
+
+    @Test
+    fun `reaching the goal does not vibrate with haptics off`() {
+        open(Media.RADIO, UserPreferences(hapticsEnabled = false), shortShow)
+        reachCompleteButton(Media.RADIO)
+        assertTrue(haptics.isEmpty())
+    }
+
+    @Test
+    fun `the Finish bar slides in, but not with reduced motion`() {
+        fun firstTop(): Float {
+            composeRule.mainClock.autoAdvance = false
+            composeRule.runOnUiThread { voice.finishLine() }
+            composeRule.mainClock.advanceTimeUntil { isShown(completeButton) }
+            val top = composeRule.onNode(completeButton).fetchSemanticsNode().positionInRoot.y
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            return top - composeRule.onNode(completeButton).fetchSemanticsNode().positionInRoot.y
+        }
+        open(Media.RADIO, content = shortShow)
+        listOf("Satz 1", "Satz 2").forEach { tap(it); finishLine() }
+        tap("Satz 3")
+        assertTrue("It comes from below", firstTop() > 0f)
+
+        startOver()
+        reduceMotion()
+        open(Media.RADIO, content = shortShow)
+        listOf("Satz 1", "Satz 2").forEach { tap(it); finishLine() }
+        tap("Satz 3")
+        assertEquals(0f, firstTop(), 0.5f)
+    }
+
+    private fun reduceMotion() {
+        Settings.Global.putFloat(composeRule.activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+    }
+
+    // The result
+
+    private fun finish(media: Media, preferences: UserPreferences = UserPreferences()) {
+        open(media, preferences)
+        reachCompleteButton(media)
+        sounds.clear()
+        haptics.clear()
+        tapComplete()
+        waitForText("Gut gemacht! +${media.xp} XP")
+    }
+
+    private fun resultIsCelebratedOnce(media: Media) {
+        finish(media)
+        assertEquals(listOf(FeedbackSound.LESSON_COMPLETE), sounds)
+        assertEquals(listOf(HapticFeedbackType.Confirm), haptics)
+
+        rotate()
+        comeBackAfterProcessDeath()
+
+        composeRule.onNodeWithText("Gut gemacht! +${media.xp} XP").assertIsDisplayed()
+        assertEquals(listOf(FeedbackSound.LESSON_COMPLETE), sounds)
+        assertEquals(listOf(HapticFeedbackType.Confirm), haptics)
+    }
+
+    @Test
+    fun `a finished story is celebrated once`() = resultIsCelebratedOnce(Media.STORY)
+
+    @Test
+    fun `a finished show is celebrated once`() = resultIsCelebratedOnce(Media.RADIO)
+
+    @Test
+    fun `a finished video is celebrated once`() = resultIsCelebratedOnce(Media.VIDEO)
+
+    @Test
+    fun `the celebration follows both settings`() {
+        Media.entries.forEach { media ->
+            finish(media, UserPreferences(soundEffectsEnabled = false, hapticsEnabled = true))
+            assertEquals(emptyList<FeedbackSound>(), sounds)
+            assertEquals(listOf(HapticFeedbackType.Confirm), haptics)
+            startOver()
+
+            finish(media, UserPreferences(soundEffectsEnabled = true, hapticsEnabled = false))
+            assertEquals(listOf(FeedbackSound.LESSON_COMPLETE), sounds)
+            assertEquals(emptyList<HapticFeedbackType>(), haptics)
+            startOver()
+        }
+    }
+
+    private fun startOver() {
+        composeRule.runOnUiThread {
+            composeRule.activity.setContent {}
+            viewModels.clear()
+        }
+        composeRule.waitForIdle()
+        savedState = SavedStateHandle()
+        progress.completed.value = emptySet()
+    }
+
+    @Test
+    fun `a failed save gives no chime`() {
+        progress.failures = 1
+        open(Media.RADIO, content = shortShow)
+        reachCompleteButton(Media.RADIO)
+        tapComplete()
+        assertEquals(emptyList<FeedbackSound>(), sounds)
+    }
+
+    /** The picture of the result page when it appears and [ms] later. */
+    private fun resultMovesWithin(ms: Long): Boolean {
+        open(Media.STORY)
+        reachCompleteButton(Media.STORY)
+        composeRule.mainClock.autoAdvance = false
+        tapComplete()
+        composeRule.mainClock.advanceTimeUntil { isShown(hasText("Gut gemacht!", substring = true)) }
+        composeRule.mainClock.advanceTimeByFrame()
+        val first = screenshot()
+        composeRule.mainClock.advanceTimeBy(ms)
+        return !first.sameAs(screenshot()).also { composeRule.mainClock.autoAdvance = true }
+    }
+
+    private fun screenshot(): Bitmap {
+        lateinit var picture: Bitmap
+        composeRule.runOnUiThread {
+            val view = composeRule.activity.window.decorView
+            picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(picture))
+        }
+        return picture
+    }
+
+    @Test
+    fun `the result is celebrated with confetti`() = assertTrue(resultMovesWithin(300))
+
+    @Test
+    fun `nothing moves on the result with reduced motion`() {
+        reduceMotion()
+        assertFalse(resultMovesWithin(300))
+    }
+
+    // Large text on a phone held sideways
+
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun `the result can be read and closed with large text on a phone held sideways`() {
+        open(Media.STORY, fontScale = 2f)
+        reachCompleteButton(Media.STORY)
+        tapComplete()
+
+        assertFullyOnScreen(composeRule.onNodeWithText("Finish"))
+        assertFullyOnScreen(composeRule.onNodeWithText("Gut gemacht! +25 XP").performScrollTo())
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun `a show can be finished with large text on a phone held sideways`() {
+        open(Media.RADIO, content = shortShow, fontScale = 2f)
+        scrollTo(hasText("Keep listening"))
+        assertFullyOnScreen(composeRule.onNodeWithText("Keep listening"))
+        progress.failures = 1
+        reachCompleteButton(Media.RADIO)
+        assertFullyOnScreen(composeRule.onNode(completeButton).performScrollTo())
+
+        tapComplete()
+
+        composeRule.onNodeWithText("Could not save this episode", substring = true).assertIsDisplayed()
+        assertFullyOnScreen(composeRule.onNode(completeButton).performScrollTo())
+        assertLinesKeepHalfOfTheWindow()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun `a show without sound can be read and finished with large text on a phone held sideways`() {
+        openFailedShow(fontScale = 2f)
+        composeRule.onNodeWithText(NO_GERMAN_VOICE).assertIsDisplayed()
+
+        assertFullyOnScreen(composeRule.onNodeWithText("Finish without sound").performScrollTo())
+        assertLinesKeepHalfOfTheWindow()
+        scrollTo(hasText("Satz 3"))
+        composeRule.onNodeWithText("Satz 3").assertIsDisplayed()
+    }
+
+    private fun assertLinesKeepHalfOfTheWindow() {
+        val screen = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val list = composeRule.onNode(hasScrollToNodeAction()).getUnclippedBoundsInRoot()
+        assertTrue("The list ends at ${list.bottom} of ${screen.height}", list.bottom >= screen.height / 2 - 1.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun `a video can be finished with large text on a phone held sideways`() {
+        open(Media.VIDEO, content = plainClip, fontScale = 2f)
+        scrollTo(hasText("Keep watching"))
+        assertFullyOnScreen(composeRule.onNodeWithText("Keep watching"))
+
+        reachCompleteButton(Media.VIDEO)
+
+        assertFullyOnScreen(composeRule.onNode(completeButton).performScrollTo())
+        assertLinesKeepHalfOfTheWindow()
     }
 
     // Answers
@@ -461,7 +1221,7 @@ class MediaScreensTest {
         assertEquals(listOf(HapticFeedbackType.Confirm, HapticFeedbackType.Reject), haptics)
 
         // Coming back to an answered question is not a new answer.
-        composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Satz 1"))
+        scrollTo(hasText("Satz 1"))
         scrollTo(hasText("Tee"))
         composeRule.waitForIdle()
         assertEquals(2, sounds.size)
@@ -750,19 +1510,34 @@ class MediaScreensTest {
         }
     }
 
-    @Test
-    fun `a failed save is announced once`() {
+    private fun assertFailedSaveIsAnnouncedOnce(save: SemanticsMatcher) {
         progress.failures = 1
-        open(Media.RADIO)
-        reachCompleteButton(Media.RADIO)
-        val tapped = composeRule.onNode(completeButton)
+        val button = composeRule.onNode(save)
         val knownRegions = composeRule.onAllNodes(liveRegion).fetchSemanticsNodes().map { it.id }
 
-        tapped.performClick()
+        button.performClick()
 
         val region = composeRule.onNode(liveRegion and hasText("free storage", substring = true))
         assertTrue("The region is new", region.fetchSemanticsNode().id in knownRegions)
         composeRule.onAllNodesWithText("free storage", substring = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun `a failed save is announced once`() {
+        listOf(Media.RADIO, Media.VIDEO).forEach { media ->
+            open(media)
+            reachCompleteButton(media)
+            assertFailedSaveIsAnnouncedOnce(completeButton)
+        }
+    }
+
+    @Test
+    fun `a failed save without the sound or the clip is announced once`() {
+        openFailedShow()
+        assertFailedSaveIsAnnouncedOnce(hasText("Finish without sound"))
+
+        openFailedClip()
+        assertFailedSaveIsAnnouncedOnce(hasText("Finish without the clip"))
     }
 
     @Test
@@ -784,6 +1559,9 @@ class MediaScreensTest {
 
     private companion object {
         const val WAIT_MS = 15_000L
+
+        /** As long as the real one. */
+        const val NO_GERMAN_VOICE = "This phone has no German voice yet. Add German in the text-to-speech settings of Android."
     }
 }
 
@@ -832,6 +1610,19 @@ private val sampleVideo = VideoLesson(
     checkpoints = questions.map { VideoCheckpoint(0L, it.question, it.options, it.correctIndex, it.explanation) },
 )
 
+/** With the lines of the clips in the app, and no quiz. */
+private val plainVideo = sampleVideo.copy(
+    cues = (1..3).map { VideoCue((it - 1) * 4_000L, it * 4_000L, "Lukas", "Satz $it", "Sentence $it") },
+    checkpoints = emptyList(),
+)
+
+private val plainClip = SampleContent(video = plainVideo)
+
+/** As long as the shows of the app. */
+private val shortShow = SampleContent(episode = sampleEpisode.copy(lines = sampleEpisode.lines.take(3)))
+
+private val missingClip = plainVideo.copy(assetVideoFile = "not_there.mp4")
+
 private data class Saved(val id: String, val xp: Int, val usedBlindListening: Boolean = false)
 
 private class RecordingProgress : ProgressRepository by FakeProgressRepo() {
@@ -873,11 +1664,13 @@ private class RecordingProgress : ProgressRepository by FakeProgressRepo() {
 
 private class SampleContent(
     private val story: StoryDialogue = sampleStory,
-    private val video: VideoLesson = sampleVideo,
+    private val episode: RadioEpisode = sampleEpisode,
+    video: VideoLesson = sampleVideo,
+    private val videos: Flow<VideoLesson?> = flowOf(video),
 ) : CurriculumRepository by FakeCurriculumRepo(Lesson("l1", "unit_1", "L1", LessonType.VOCABULARY, 1), emptyList()) {
     override fun observeStory(storyId: String): Flow<StoryDialogue?> = flowOf(story)
-    override fun observeRadioEpisode(episodeId: String): Flow<RadioEpisode?> = flowOf(sampleEpisode)
-    override fun observeVideoLesson(videoId: String): Flow<VideoLesson?> = flowOf(video)
+    override fun observeRadioEpisode(episodeId: String): Flow<RadioEpisode?> = flowOf(episode)
+    override fun observeVideoLesson(videoId: String): Flow<VideoLesson?> = videos
 }
 
 private object NoSounds : FeedbackSoundPlayer {
@@ -891,7 +1684,8 @@ private class ScriptedVoice : SpeechSynthesizerEngine {
     val spoken = mutableListOf<String>()
     var isSpeaking = false
         private set
-    private var session = 0L
+    var session = 0L
+        private set
 
     override fun speak(text: String, speed: TtsSpeed) {
         speakTracked(text, speed)
