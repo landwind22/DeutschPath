@@ -76,6 +76,29 @@ private class HungMlKit(private val startsLines: Boolean = true) : SilentMlKit()
     }
 }
 
+/**
+ * The real client holds one lock during each of its calls. While one is blocked, each further call blocks as well, and with it
+ * whoever made that call.
+ */
+private class BlockedMlKit : SilentMlKit() {
+    val asked = mutableListOf<String>()
+    var stops = 0
+    var onSpeak: () -> Unit = {}
+    var onStop: () -> Unit = {}
+
+    override suspend fun trySpeak(text: String, onState: (TtsState) -> Unit): Boolean {
+        asked += text
+        onState(TtsState.Speaking(text))
+        onSpeak()
+        return false
+    }
+
+    override fun stop() {
+        stops += 1
+        onStop()
+    }
+}
+
 /** What the learner gets when a voice never starts a line or never ends it. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SpeechTimeLimitTest {
@@ -439,6 +462,124 @@ class SpeechTimeLimitTest {
         }
         assertEquals(listOf(LINE, "Danke", LINE, "Danke"), voice.asked)
         assertEquals(4, events.size)
+    }
+
+    @Test
+    fun `ML Kit that blocks is left alone until it has come back, whatever the system voice does`() = runTest {
+        val mlKit = BlockedMlKit()
+        val engine = startEngine(mlKit)
+        fun read(text: String) {
+            engine.speak(text)
+            runCurrent()
+            assertEquals("$text is read at once", listOf(text), voice.playing)
+        }
+        val whileBothCallsAreBlocked = {
+            mlKit.onStop = {}
+            val stops = mlKit.stops
+            assertEquals(TtsState.Error(HUNG_MESSAGE), engine.state.value)
+            engine.stop()
+            read("Danke")
+            voice.say(TtsState.Idle)
+            assertEquals("the system voice did nothing wrong", 0, voice.givenUp)
+
+            read("Bitte")
+            voice.say(TtsState.Error("No German voice"))
+            engine.stop()
+            read("Hallo")
+            pass(15_000L)
+            assertEquals("now it was the system voice", 1, voice.givenUp)
+            engine.stop()
+            read("Tschüss")
+            voice.say(TtsState.Idle)
+            assertEquals("a stop would freeze the screen that asks for it", stops, mlKit.stops)
+        }
+        mlKit.onSpeak = {
+            mlKit.onSpeak = {}
+            mlKit.onStop = whileBothCallsAreBlocked
+            pass(20_000L)
+        }
+        engine.speak(LINE)
+        runCurrent()
+        assertEquals(listOf("Danke", "Bitte", "Hallo", "Tschüss"), voice.asked)
+        assertEquals(listOf(LINE), mlKit.asked)
+
+        engine.speak("Bis morgen")
+        runCurrent()
+        assertEquals("it has come back, and the system voice had failed", listOf(LINE, "Bis morgen"), mlKit.asked)
+    }
+
+    @Test
+    fun `a second tap while ML Kit blocks does not blame the system voice`() = runTest {
+        val mlKit = BlockedMlKit()
+        val engine = startEngine(mlKit)
+        mlKit.onSpeak = {
+            mlKit.onSpeak = {}
+            pass(10_000L)
+            val second = engine.speakTracked(LINE)
+            pass(15_000L)
+            assertEquals(listOf<TtsEvent>(TtsEvent.Failed(second, HUNG_MESSAGE)), events)
+            engine.speak("Danke")
+            runCurrent()
+            assertEquals(listOf("Danke"), voice.playing)
+        }
+        engine.speak(LINE)
+        runCurrent()
+        assertEquals(listOf("Danke"), voice.playing)
+        assertEquals(0, voice.givenUp)
+        assertEquals(listOf(LINE), mlKit.asked)
+    }
+
+    @Test
+    fun `ML Kit is not asked again while any of its calls is still blocked`() = runTest {
+        val mlKit = BlockedMlKit()
+        val engine = startEngine(mlKit)
+        val whileTheThirdTapIsBlocked = {
+            mlKit.onStop = {}
+            // The stop after the limit comes back first.
+            pass(15_000L)
+            listOf("Danke", "Bitte").forEach { text ->
+                engine.speak(text)
+                runCurrent()
+                assertEquals(listOf(text), voice.playing)
+                voice.say(TtsState.Error("No German voice"))
+            }
+        }
+        mlKit.onSpeak = {
+            mlKit.onSpeak = {}
+            engine.speak(LINE)
+            runCurrent()
+            mlKit.onStop = whileTheThirdTapIsBlocked
+            engine.speak(LINE)
+            runCurrent()
+        }
+        engine.speak(LINE)
+        runCurrent()
+        assertEquals(listOf("Danke", "Bitte"), voice.asked)
+        assertEquals(0, voice.givenUp)
+        assertEquals(listOf(LINE), mlKit.asked)
+
+        engine.speak("Hallo")
+        runCurrent()
+        assertEquals(listOf(LINE, "Hallo"), mlKit.asked)
+    }
+
+    @Test
+    fun `ML Kit that blocks the stop before a line is what hung, and its late return silences nothing`() = runTest {
+        val mlKit = BlockedMlKit()
+        val engine = startEngine(mlKit)
+        mlKit.onStop = {
+            mlKit.onStop = {}
+            pass(15_000L)
+            assertEquals(TtsState.Error(HUNG_MESSAGE), engine.state.value)
+            engine.speak("Danke")
+            runCurrent()
+            assertEquals(listOf("Danke"), voice.playing)
+        }
+        engine.speak(LINE)
+        runCurrent()
+        assertEquals("the system voice did nothing wrong", 0, voice.givenUp)
+        assertEquals(emptyList<String>(), mlKit.asked)
+        assertEquals(listOf("Danke"), voice.playing)
     }
 
     @Test

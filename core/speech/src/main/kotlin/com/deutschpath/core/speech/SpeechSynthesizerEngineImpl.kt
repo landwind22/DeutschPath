@@ -43,6 +43,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -130,10 +132,21 @@ class SpeechSynthesizerEngineImpl internal constructor(
 
     /** Ends the line when its voice does not answer in time. Cancelled under [jobLock] as soon as the line is over. */
     private var limitJob: Job? = null
-    private var isMlKitReading = false
+
+    /** Calls of ML Kit that have not come back. */
+    private val mlKitCalls = MutableStateFlow(0)
 
     /** ML Kit hung in an earlier line. Only the system voice is asked from then on, until that one fails too. */
     private var skipsMlKit = false
+
+    /** Runs until ML Kit has come back after it hung. One blocked call blocks the next ones, so none may follow before. */
+    private var hungMlKitJob: Job? = null
+
+    /** Read it under [jobLock], like [isMlKitHanging]. */
+    private val isMlKitInUse get() = !skipsMlKit && hungMlKitJob?.isActive != true
+
+    /** Whether a line that gets no further now is waiting for ML Kit. No line waits for a call from before an earlier limit. */
+    private val isMlKitHanging get() = isMlKitInUse && mlKitCalls.value > 0
 
     init {
         scope.launch {
@@ -172,7 +185,7 @@ class SpeechSynthesizerEngineImpl internal constructor(
                     ended.set(true)
                     limitJob?.cancel()
                 }
-                if (newState is TtsState.Error && newState.message != AUDIO_TAKEN_MESSAGE) skipsMlKit = isMlKitReading
+                if (newState is TtsState.Error && newState.message != AUDIO_TAKEN_MESSAGE) skipsMlKit = isMlKitHanging
                 _state.value = newState
                 when (newState) {
                     TtsState.Idle -> _events.tryEmit(TtsEvent.Completed(mySession))
@@ -180,7 +193,7 @@ class SpeechSynthesizerEngineImpl internal constructor(
                     is TtsState.Speaking -> if (!hasStarted) {
                         hasStarted = true
                         val readingMs = (READING_LIMIT_PER_CHARACTER_MS * cleaned.length / speed.multiplier).toLong()
-                        limitLine(mySession, ANSWER_LIMIT_MS + readingMs, ::emitState)
+                        limitLine(ANSWER_LIMIT_MS + readingMs, ::emitState)
                     }
                 }
             }
@@ -188,20 +201,19 @@ class SpeechSynthesizerEngineImpl internal constructor(
         }
         // Each voice that is asked has the full time to start and to end the line. False when it must not be asked.
         fun awaitStart(ofMlKit: Boolean): Boolean = synchronized(jobLock) {
-            if (isOver() || (ofMlKit && skipsMlKit)) return@synchronized false
-            isMlKitReading = ofMlKit
+            if (isOver() || (ofMlKit && !isMlKitInUse)) return@synchronized false
             hasStarted = false
-            limitLine(mySession, ANSWER_LIMIT_MS, ::emitState)
+            limitLine(ANSWER_LIMIT_MS, ::emitState)
             true
         }
         awaitStart(ofMlKit = false)
         val job = scope.launch {
             prevJob?.cancelAndJoin()
             mutex.withLock {
-                if (sessionSeq.get() != mySession) return@withLock
-                mlKitTts.stop()
+                if (isOver()) return@withLock
+                stopMlKit()
+                if (isOver()) return@withLock
                 systemTts.stop()
-                if (sessionSeq.get() != mySession) return@withLock
             }
             if (isOver()) return@launch
             val hasFocus = audioFocus.acquire(
@@ -209,7 +221,7 @@ class SpeechSynthesizerEngineImpl internal constructor(
                     // The focus outlives the line by a moment. Losing it then changes nothing, because the line has ended.
                     emitState(TtsState.Error(AUDIO_TAKEN_MESSAGE))
                     cancel()
-                    mlKitTts.stop()
+                    stopMlKit()
                     systemTts.stop()
                 },
             )
@@ -222,7 +234,7 @@ class SpeechSynthesizerEngineImpl internal constructor(
                 emitState(TtsState.Error(AUDIO_TAKEN_MESSAGE))
                 return@launch
             }
-            if (speed == TtsSpeed.NORMAL && awaitStart(ofMlKit = true) && mlKitTts.trySpeak(cleaned, ::emitState)) {
+            if (speed == TtsSpeed.NORMAL && awaitStart(ofMlKit = true) && callMlKit { mlKitTts.trySpeak(cleaned, ::emitState) }) {
                 if (sessionSeq.get() == mySession) {
                     _activeEngineName.value = "ML Kit GenAI TTS (de-DE)"
                 }
@@ -249,8 +261,21 @@ class SpeechSynthesizerEngineImpl internal constructor(
         return mySession
     }
 
+    private inline fun <T> callMlKit(call: () -> T): T {
+        mlKitCalls.update { it + 1 }
+        return try {
+            call()
+        } finally {
+            mlKitCalls.update { it - 1 }
+        }
+    }
+
+    private fun stopMlKit() {
+        if (synchronized(jobLock) { isMlKitInUse }) callMlKit { mlKitTts.stop() }
+    }
+
     /** Replaces the limit that the line had before. Call it under [jobLock] and only while the line is not over. */
-    private fun limitLine(session: Long, millis: Long, emitState: (TtsState) -> Unit) {
+    private fun limitLine(millis: Long, emitState: (TtsState) -> Unit) {
         limitJob?.cancel()
         limitJob = scope.launch {
             delay(millis)
@@ -262,13 +287,18 @@ class SpeechSynthesizerEngineImpl internal constructor(
                 speakJob?.cancel()
                 speakJob = null
                 playbackMutex = Mutex()
+                val isMlKitHung = isMlKitHanging
                 // Before the error, because the learner may answer that with a tap, which needs the new voice.
-                val stopHungVoice = if (isMlKitReading) ({}) else systemTts.giveUp()
+                val stopHungVoice = if (isMlKitHung) ({}) else systemTts.giveUp()
                 emitState(TtsState.Error(systemTtsErrorMessage(TextToSpeech.ERROR)))
+                if (isMlKitHung) {
+                    hungMlKitJob = scope.launch {
+                        mlKitTts.stop()
+                        mlKitCalls.first { it == 0 }
+                    }
+                }
                 stopHungVoice
             }
-            // The next line stops ML Kit itself before it starts, and must not be silenced by this.
-            playbackMutex.withLock { if (sessionSeq.get() == session) mlKitTts.stop() }
             stopSystemVoice()
         }
     }
@@ -281,7 +311,7 @@ class SpeechSynthesizerEngineImpl internal constructor(
             speakJob.also { speakJob = null }
         }
         prevJob?.cancel()
-        mlKitTts.stop()
+        stopMlKit()
         systemTts.stop()
         audioFocus.release()
     }
