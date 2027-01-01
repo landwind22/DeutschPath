@@ -274,6 +274,8 @@ class LessonPlayerViewModel @Inject constructor(
             endScoring()
             sttEngine.reset()
         }
+        // The state flow drops an equal value, so an old error would hide a second failure with the same message.
+        if (ttsEngine.state.value is TtsState.Error) ttsEngine.stop()
         _uiState.update { it.copy(audioError = null) }
         ttsEngine.speak(text, speed)
     }

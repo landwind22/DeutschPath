@@ -222,7 +222,7 @@ class LearningLoopViewModelTest {
     }
 
     class FakeTtsEngine : SpeechSynthesizerEngine {
-        override val state: StateFlow<TtsState> = MutableStateFlow(TtsState.Idle)
+        override val state = MutableStateFlow<TtsState>(TtsState.Idle)
         val eventFlow = kotlinx.coroutines.flow.MutableSharedFlow<com.deutschpath.core.model.TtsEvent>(extraBufferCapacity = 8)
         override val events: kotlinx.coroutines.flow.SharedFlow<com.deutschpath.core.model.TtsEvent> = eventFlow
         override val activeEngineName: StateFlow<String> = MutableStateFlow("Fake TTS")
@@ -239,6 +239,7 @@ class LearningLoopViewModelTest {
         }
         override fun stop() {
             stopCalls += 1
+            state.value = TtsState.Idle
         }
         override fun release() = Unit
     }
