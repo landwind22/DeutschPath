@@ -464,11 +464,12 @@ fun RadioEpisodeScreen(
         fun visibleLine(index: Int) = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == lineKey(index) }
         fun isNear() = (state.activeLineIndex - 1..state.activeLineIndex + 1).any { visibleLine(it) != null }
 
-        val isBuiltAgain = state.activeLineIndex == followedLine
+        val isNewLine = state.activeLineIndex != followedLine
         followedLine = state.activeLineIndex
         // A page that was just built has no lines yet.
         snapshotFlow { listState.layoutInfo.visibleItemsInfo }.first { it.isNotEmpty() }
-        val follows = if (isBuiltAgain) state.isAutoPlaying && isNearActiveLine else isNear()
+        // The next line of a playing show can also start while the page is being built again.
+        val follows = (state.isAutoPlaying && isNearActiveLine) || (isNewLine && isNear())
         val isFullyVisible = visibleLine(state.activeLineIndex)?.let {
             it.offset >= listState.layoutInfo.viewportStartOffset &&
                 it.offset + it.size <= listState.layoutInfo.viewportEndOffset

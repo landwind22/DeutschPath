@@ -1451,6 +1451,20 @@ class MediaScreensTest {
     }
 
     @Test
+    fun `a playing show stays in view when its next line starts during the rotation`() {
+        open(Media.RADIO)
+        tapButton("Play Show")
+        repeat(2) { finishLine() }
+
+        RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
+        composeRule.activityRule.scenario.recreate()
+        finishLine()
+        showPage()
+
+        composeRule.onNodeWithText("Satz 4", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    @Test
     fun `a learner who scrolled away from a playing show stays there after a rotation`() {
         open(Media.RADIO)
         tapButton("Play Show")
