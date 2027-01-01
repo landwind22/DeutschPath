@@ -2,8 +2,12 @@ package com.deutschpath.app
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.media.MediaCodecInfo
+import android.media.MediaCrypto
+import android.media.MediaFormat
 import android.os.Looper
 import android.provider.Settings
+import android.view.Surface
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
@@ -16,6 +20,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -33,13 +38,13 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -50,6 +55,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.media3.common.MimeTypes
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import com.deutschpath.app.LearningLoopViewModelTest.FakeCurriculumRepo
 import com.deutschpath.app.LearningLoopViewModelTest.FakePrefsRepo
 import com.deutschpath.app.LearningLoopViewModelTest.FakeProgressRepo
@@ -85,12 +92,14 @@ import com.deutschpath.core.model.VideoLesson
 import com.deutschpath.core.speech.AUDIO_TAKEN_MESSAGE
 import com.deutschpath.core.ui.theme.DeutschPathTheme
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -100,7 +109,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.MediaCodecInfoBuilder
 import org.robolectric.shadows.ShadowLog
+import org.robolectric.shadows.ShadowMediaCodec
+import org.robolectric.shadows.ShadowMediaCodecList
 
 /** Place, answer cues, reward and saving on the story, radio and video screens. */
 @RunWith(RobolectricTestRunner::class)
@@ -764,6 +776,46 @@ class MediaScreensTest {
     }
 
     @Test
+    fun `Keep watching goes back to a gap while the clip runs past it`() {
+        open(Media.VIDEO, content = plainClip)
+        tap("Play")
+        playClipUntil("two seconds ran") { isShown(hasText("0:02 / 0:12")) }
+        tap("Satz 3")
+        playClipUntil("the clip ran on past the gap") { isShown(hasText("0:09 / 0:12")) }
+
+        tap("Keep watching")
+
+        composeRule.onNodeWithText("0:02 / 0:12").assertIsDisplayed()
+    }
+
+    @Test
+    fun `what ran right before a jump counts`() {
+        open(Media.VIDEO, content = plainClip)
+        tap("Play")
+        playClipUntil("two seconds ran") { isShown(hasText("0:02 / 0:12")) }
+        scrollTo(hasText("Satz 3"))
+        val leftBefore = secondsLeft()
+        // The page looks at the clip on the clock of Compose. Holding it lets the clip run unseen.
+        composeRule.mainClock.autoAdvance = false
+        repeat(20) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+            Thread.sleep(20) // The player runs on its own thread.
+        }
+
+        composeRule.onNodeWithText("Satz 3").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.mainClock.autoAdvance = true
+
+        val counted = leftBefore - secondsLeft()
+        assertTrue("Only $counted of the four seconds count", counted >= 3)
+    }
+
+    private fun secondsLeft(): Int {
+        composeRule.waitForIdle()
+        val goal = composeRule.onNode(hasText(" left to watch", substring = true)).fetchSemanticsNode()
+        return goal.config[SemanticsProperties.Text].first().text.substringBefore(' ').substringAfter(':').toInt()
+    }
+
+    @Test
     fun `Keep watching and Play lead to a quiz that is open`() {
         open(Media.VIDEO)
         tap("Play")
@@ -863,6 +915,69 @@ class MediaScreensTest {
         composeRule.onNodeWithText("No German voice").assertIsDisplayed()
         assertNoFinish()
         playClipUntil("the video can be finished") { isShown(completeButton) }
+    }
+
+    /** Gives the phone a video decoder that fails for the first [failures] clips it is set up for, and counts those. */
+    private fun addDecoder(failures: Int): () -> Int {
+        var attempts = 0
+        val capabilities = MediaCodecInfoBuilder.CodecCapabilitiesBuilder.newBuilder()
+            .setMediaFormat(MediaFormat.createVideoFormat(MimeTypes.VIDEO_H264, 512, 288))
+            .setColorFormats(intArrayOf(MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible))
+            .setProfileLevels(emptyArray())
+            .build()
+        ShadowMediaCodecList.addCodec(
+            MediaCodecInfoBuilder.newBuilder().setName(DECODER).setCapabilities(capabilities).build(),
+        )
+        val codec = object : ShadowMediaCodec.CodecConfig.Codec {
+            override fun process(`in`: ByteBuffer, out: ByteBuffer) = Unit
+
+            override fun onConfigured(format: MediaFormat, surface: Surface?, crypto: MediaCrypto?, flags: Int) {
+                attempts += 1
+                check(attempts > failures)
+            }
+        }
+        ShadowMediaCodec.addDecoder(DECODER, ShadowMediaCodec.CodecConfig(1_000_000, 1_000_000, codec))
+        MediaCodecUtil.clearDecoderInfoCache()
+        return { attempts }
+    }
+
+    /** media3 remembers the decoders it found for as long as the tests run. */
+    @After
+    fun forgetDecoders() = MediaCodecUtil.clearDecoderInfoCache()
+
+    @Test
+    fun `a decoder that fails once is no way through a video`() {
+        val attempts = addDecoder(failures = 1)
+        open(Media.VIDEO, content = plainClip)
+
+        playClipUntil("the clip was set up again") { attempts() == 2 }
+
+        assertNoFinish()
+        composeRule.onAllNodesWithText("This clip could not play", substring = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `a clip that fails with the second decoder too opens the way through`() {
+        val attempts = addDecoder(failures = 2)
+        open(Media.VIDEO, content = plainClip)
+
+        playClipUntil("the way through is open") { isShown(hasText("Finish without the clip")) }
+
+        assertEquals(2, attempts())
+    }
+
+    @Test
+    fun `a line that the voice never ends opens the way through and is read again`() {
+        open(Media.RADIO, content = shortShow)
+        tap("Play Show")
+        finishLine()
+        composeRule.runOnUiThread { voice.fail(VOICE_TIMED_OUT) }
+
+        composeRule.onNodeWithText(VOICE_TIMED_OUT).assertIsDisplayed()
+        composeRule.onNodeWithText("Finish without sound").assertIsDisplayed()
+        tap("Keep listening")
+
+        assertEquals(listOf("Satz 1", "Satz 2", "Satz 2"), voice.spoken)
     }
 
     @Test
@@ -1559,6 +1674,8 @@ class MediaScreensTest {
 
     private companion object {
         const val WAIT_MS = 15_000L
+        const val DECODER = "test.avc.decoder"
+        const val VOICE_TIMED_OUT = "The voice could not play this. Tap again to retry."
 
         /** As long as the real one. */
         const val NO_GERMAN_VOICE = "This phone has no German voice yet. Add German in the text-to-speech settings of Android."
