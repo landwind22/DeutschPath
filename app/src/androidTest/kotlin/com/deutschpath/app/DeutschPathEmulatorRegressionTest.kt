@@ -142,7 +142,9 @@ class DeutschPathEmulatorRegressionTest {
         val completeMatcher = hasText("Complete Story", substring = true) or hasText("Re-read complete", substring = true)
         composeRule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(completeMatcher)
         composeRule.onAllNodes(completeMatcher).onFirst().performClick()
-        waitForGone("Comprehension Check")
+        waitForText("Gut gemacht!", substring = true)
+        composeRule.onNodeWithText("Finish").performClick()
+        waitForGone("Gut gemacht!", substring = true)
         val completedStoryMatcher = hasText("Im Treppenhaus — Neue Nachbarn", substring = true) and
             hasContentDescription("Story completed")
         composeRule.waitUntil(timeoutMillis = 10_000L) {
