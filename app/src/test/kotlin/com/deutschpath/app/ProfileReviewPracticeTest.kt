@@ -3,6 +3,7 @@ package com.deutschpath.app
 import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
+import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -12,8 +13,10 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -22,9 +25,12 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -40,6 +46,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -106,6 +113,7 @@ import com.deutschpath.core.model.GrammarGuide
 import com.deutschpath.core.model.GrammaticalGender
 import com.deutschpath.core.model.LearnerMemoryFact
 import com.deutschpath.core.model.LocalSttModelPaths
+import com.deutschpath.core.model.ModelImportResult
 import com.deutschpath.core.model.ModelRamFit
 import com.deutschpath.core.model.PackInstallState
 import com.deutschpath.core.model.RadioEpisode
@@ -122,9 +130,13 @@ import com.deutschpath.core.model.VideoLesson
 import com.deutschpath.core.model.VocabEntry
 import com.deutschpath.core.ui.theme.DeutschPathTheme
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 import java.lang.reflect.Proxy
+import java.time.Duration
 import java.time.LocalDate
 import java.util.TimeZone
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -307,6 +319,93 @@ class ProfileReviewPracticeTest {
 
     @Test
     @Config(sdk = [34], qualifiers = TALL_PHONE)
+    fun `a reminder change that could not be saved says so`() {
+        val prefs = FakePrefs(UserPreferences(dailyReminderEnabled = true))
+        prefs.beforeUpdate = { throw IOException("disk full") }
+        val vm = profileViewModel(prefs = prefs)
+        setRoute { ProfileRoute(viewModel = vm) }
+
+        composeRule.onNodeWithText("Daily Offline Reminder").performClick()
+        waitFor(hasText("The reminder was not changed.", substring = true))
+        composeRule.onNodeWithText("08:00").performClick()
+        waitFor(hasText("The reminder time was not changed.", substring = true))
+        composeRule.runOnUiThread { vm.onNotificationPermissionDenied() }
+        waitFor(hasText("The reminder was not changed.", substring = true))
+    }
+
+    @Test
+    fun `leaving profile stops neither a model import nor a new reminder time`() {
+        val slowWork = CompletableDeferred<Unit>()
+        val prefs = FakePrefs(UserPreferences(dailyReminderEnabled = true)).apply { beforeUpdate = { slowWork.await() } }
+        val reminders = RecordingReminders()
+        val aiTutor = FakeAiTutor(slowImport = slowWork)
+        val vm = profileViewModel(prefs = prefs, reminders = reminders, aiTutor = aiTutor)
+        val store = ViewModelStore().apply { put("profile", vm) }
+
+        composeRule.runOnUiThread {
+            vm.importModelFromUri("llama32_1b_q4", Uri.parse("content://models/llama.gguf"))
+            vm.setDailyReminderHour(8)
+            store.clear()
+        }
+        slowWork.complete(Unit)
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) { aiTutor.imported.isNotEmpty() && reminders.scheduledHours.isNotEmpty() }
+        assertEquals(listOf("llama32_1b_q4"), aiTutor.imported)
+        assertEquals(listOf(8), reminders.scheduledHours)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = TALL_PHONE)
+    fun `the last of two quick reminder times is the one that stays`() {
+        val firstSave = CompletableDeferred<Unit>()
+        val prefs = FakePrefs(UserPreferences(dailyReminderEnabled = true))
+        prefs.beforeUpdate = {
+            prefs.beforeUpdate = {}
+            firstSave.await()
+        }
+        val reminders = RecordingReminders()
+        setRoute { ProfileRoute(viewModel = profileViewModel(prefs = prefs, reminders = reminders)) }
+
+        composeRule.onNodeWithText("08:00").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) { prefs.updateCount == 1 }
+        composeRule.onNodeWithText("20:00").performClick()
+        composeRule.waitForIdle()
+        firstSave.complete(Unit)
+
+        waitFor(hasText("Daily offline reminder updated to 20:00."))
+        assertEquals(listOf(8, 20), reminders.scheduledHours)
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = TALL_PHONE)
+    fun `a profile that stays open moves on to the new day`() {
+        // The second zone is 26 hours ahead of the first, so its date is always a later one.
+        val earlierDate = TimeZone.getTimeZone("Etc/GMT+12")
+        val laterDate = TimeZone.getTimeZone("Pacific/Kiritimati")
+        TimeZone.setDefault(earlierDate)
+        val owner = ScreenOwner()
+        val vm = profileViewModel(
+            activities = listOf(DailyActivity(LocalDate.now().toEpochDay(), xpEarned = 30, lessonsCompleted = 1, reviewsCompleted = 0)),
+        )
+        setRoute(owner) { ProfileRoute(viewModel = vm) }
+        waitFor(hasText("Today: 30 / 50 XP", substring = true))
+
+        TimeZone.setDefault(laterDate)
+        composeRule.mainClock.advanceTimeBy(Duration.ofDays(1L).toMillis(), ignoreFrameDuration = true)
+        waitFor(hasText("Today: 0 / 50 XP", substring = true))
+
+        TimeZone.setDefault(earlierDate)
+        app.sendBroadcast(Intent(Intent.ACTION_TIMEZONE_CHANGED))
+        waitFor(hasText("Today: 30 / 50 XP", substring = true))
+
+        composeRule.runOnUiThread { owner.leave() }
+        TimeZone.setDefault(laterDate)
+        composeRule.runOnUiThread { owner.comeBack() }
+        waitFor(hasText("Today: 0 / 50 XP", substring = true))
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = TALL_PHONE)
     fun `model catalog offers imports only for files the app can load`() {
         val unusedSlot = AiModelSpec(
             id = "gemma4_e2b_q4",
@@ -403,6 +502,30 @@ class ProfileReviewPracticeTest {
         composeRule.onNodeWithText("Show answer").assertIsDisplayed().performClick()
 
         for (text in listOf("a drink", "Again", "Easy")) composeRule.onNodeWithText(text).assertIsDisplayed()
+    }
+
+    // The window is as high as the page beside the navigation rail and under the status bar.
+    @Test
+    @Config(sdk = [34], qualifiers = "w800dp-h242dp-land")
+    fun `a card shows its whole word and its button on a phone held sideways`() {
+        val today = LocalDate.now().toEpochDay()
+        val vm = reviewViewModel(srs = FakeSrs(srsCard("Kaffee", dueOn = today), srsCard("Tee", dueOn = today)))
+        var fontScale by mutableStateOf(1f)
+        setRoute {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                key(fontScale) { ReviewRoute(viewModel = vm) }
+            }
+        }
+        waitFor(hasText("Show answer"))
+
+        for (scale in listOf(1f, 1.3f, 2f)) {
+            fontScale = scale
+            composeRule.waitForIdle()
+            for (text in listOf("der Kaffee", "Show answer")) {
+                val node = composeRule.onNodeWithText(text)
+                println("MEASURE $scale $text ${node.getUnclippedBoundsInRoot()} ${node.getBoundsInRoot()}")
+            }
+        }
     }
 
     @Test
@@ -512,6 +635,30 @@ class ProfileReviewPracticeTest {
         waitUntilGone(hasContentDescription("Hear der Tee"))
         composeRule.onNodeWithContentDescription("Hear der Kaffee").assertIsDisplayed()
         assertEquals(1, curriculum.vocabReads)
+    }
+
+    // The window is as high as the page beside the navigation rail and under the status bar.
+    @Test
+    @Config(sdk = [34], qualifiers = "w800dp-h242dp-land")
+    fun `a dictionary word can be read and added on a phone held sideways at every text size`() {
+        var fontScale by mutableStateOf(1f)
+        val vm = reviewViewModel(curriculum = FakeCurriculum(vocab = listOf(vocab("Kaffee", "coffee"), vocab("Tee", "tea"))))
+        setRoute {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                ReviewRoute(viewModel = vm)
+            }
+        }
+        waitFor(hasText("Offline Dictionary (2)"))
+
+        for (scale in listOf(1f, 1.3f, 2f)) {
+            fontScale = scale
+            val addButton = hasContentDescription("Add Tee to review deck")
+            composeRule.onNode(hasScrollToNodeAction()).assertIsDisplayed().performScrollToNode(addButton)
+            for (part in listOf(hasText("Tee"), hasText("tea"), addButton)) {
+                val node = composeRule.onNode(part)
+                assertEquals("Cut off at $scale", node.getUnclippedBoundsInRoot(), node.getBoundsInRoot())
+            }
+        }
     }
 
     // Practice and Mastery
@@ -854,24 +1001,27 @@ class ProfileReviewPracticeTest {
     private fun profileViewModel(
         prefs: FakePrefs = FakePrefs(),
         backups: FakeBackups = FakeBackups(),
-    ): ProfileViewModel {
-        val aiTutor = FakeAiTutor()
-        return ProfileViewModel(
-            curriculumRepository = FakeCurriculum(),
-            progressRepository = FakeProgress(UserProgress(totalXp = 340, currentStreakDays = 5, lessonsCompletedCount = 12)),
-            srsRepository = FakeSrs(),
-            packRepository = FakePacks(),
-            preferencesRepository = prefs,
-            voiceCallRepository = FakeCalls(),
-            aiTutorEngine = aiTutor,
-            speechRecognizerEngine = FakeStt(FakeTts()),
-            modelOpsCoordinator = LocalModelOperationsCoordinator.createForTest(aiTutor),
-            studyReminderScheduler = NoReminders,
-            computeCefrEstimate = ComputeCefrEstimateUseCase(),
-            exportBackup = ExportBackupUseCase(backups),
-            importBackup = ImportBackupUseCase(backups),
-        )
-    }
+        reminders: RecordingReminders = RecordingReminders(),
+        aiTutor: FakeAiTutor = FakeAiTutor(),
+        activities: List<DailyActivity> = emptyList(),
+    ) = ProfileViewModel(
+        curriculumRepository = FakeCurriculum(),
+        progressRepository = FakeProgress(
+            progress = UserProgress(totalXp = 340, currentStreakDays = 5, lessonsCompletedCount = 12),
+            activities = activities,
+        ),
+        srsRepository = FakeSrs(),
+        packRepository = FakePacks(),
+        preferencesRepository = prefs,
+        voiceCallRepository = FakeCalls(),
+        aiTutorEngine = aiTutor,
+        speechRecognizerEngine = FakeStt(FakeTts()),
+        modelOpsCoordinator = LocalModelOperationsCoordinator.createForTest(aiTutor),
+        studyReminderScheduler = reminders,
+        computeCefrEstimate = ComputeCefrEstimateUseCase(),
+        exportBackup = ExportBackupUseCase(backups),
+        importBackup = ImportBackupUseCase(backups),
+    )
 
     @Composable
     private fun Profile(
@@ -1002,8 +1152,18 @@ class ProfileReviewPracticeTest {
 
     private class FakePrefs(initial: UserPreferences = UserPreferences()) : UserPreferencesRepository {
         private val preferences = MutableStateFlow(initial)
+
+        @Volatile
+        var beforeUpdate: suspend () -> Unit = {}
+
+        @Volatile
+        var updateCount = 0
         override fun observePreferences(): Flow<UserPreferences> = preferences
-        override suspend fun update(transform: (UserPreferences) -> UserPreferences) = preferences.update(transform)
+        override suspend fun update(transform: (UserPreferences) -> UserPreferences) {
+            updateCount++
+            beforeUpdate()
+            preferences.update(transform)
+        }
     }
 
     private class FakeSrs(vararg initial: SrsCard) : SrsRepository by unused<SrsRepository>() {
@@ -1043,9 +1203,10 @@ class ProfileReviewPracticeTest {
     private class FakeProgress(
         private val progress: UserProgress = UserProgress(),
         private val srs: FakeSrs = FakeSrs(),
+        private val activities: List<DailyActivity> = emptyList(),
     ) : ProgressRepository by unused<ProgressRepository>() {
         override fun observeUserProgress(): Flow<UserProgress> = flowOf(progress)
-        override fun observeDailyActivities(): Flow<List<DailyActivity>> = flowOf(emptyList())
+        override fun observeDailyActivities(): Flow<List<DailyActivity>> = flowOf(activities)
         override fun observeAchievements(): Flow<List<Achievement>> = flowOf(emptyList())
         override fun observeCompletedStoryIds(): Flow<Set<String>> = flowOf(emptySet())
         override fun observeCompletedRadioIds(): Flow<Set<String>> = flowOf(emptySet())
@@ -1054,7 +1215,10 @@ class ProfileReviewPracticeTest {
         override suspend fun recordSpeakingAttempt(scorePercent: Int, epochDay: Long) = Unit
     }
 
-    private class FakeAiTutor : LocalAiTutorEngine by unused<LocalAiTutorEngine>() {
+    private class FakeAiTutor(
+        private val slowImport: CompletableDeferred<Unit>? = null,
+    ) : LocalAiTutorEngine by unused<LocalAiTutorEngine>() {
+        val imported = CopyOnWriteArrayList<String>()
         override val capabilities: StateFlow<DeviceAiCapabilities> = MutableStateFlow(
             DeviceAiCapabilities(
                 totalRamMb = 6144,
@@ -1068,6 +1232,16 @@ class ProfileReviewPracticeTest {
         override val modelCatalog: StateFlow<List<AiModelSpec>> = MutableStateFlow(emptyList())
         override fun roleplayScenarios(): List<RoleplayScenario> = emptyList()
         override fun evaluateModelRamFit(modelId: String, capabilities: DeviceAiCapabilities?) = ModelRamFit(fits = true)
+        override suspend fun importLocalModel(
+            modelId: String,
+            sourceFileName: String?,
+            openInputStream: () -> InputStream?,
+            expectedSha256: String?,
+        ): Result<ModelImportResult> {
+            slowImport?.await()
+            imported += modelId
+            return Result.failure(IOException("not a real model"))
+        }
     }
 
     private class FakePacks : ContentPackRepository by unused<ContentPackRepository>() {
@@ -1114,14 +1288,18 @@ class ProfileReviewPracticeTest {
     }
 }
 
-/** A dependency that the tested screen must not use: every call to it fails the test. */
-private object NoReminders : StudyReminderScheduler {
-    override fun sync(preferences: UserPreferences) = Unit
+private class RecordingReminders : StudyReminderScheduler {
+    val scheduledHours = CopyOnWriteArrayList<Int>()
+    override fun sync(preferences: UserPreferences) {
+        scheduledHours += preferences.dailyReminderHour
+    }
+
     override fun syncOnStartup(preferences: UserPreferences) = Unit
     override fun scheduleNextAfterRun(preferences: UserPreferences) = Unit
     override fun cancel() = Unit
 }
 
+/** A dependency that the tested screen must not use: every call to it fails the test. */
 private inline fun <reified T : Any> unused(): T = Proxy.newProxyInstance(
     T::class.java.classLoader,
     arrayOf<Class<*>>(T::class.java),

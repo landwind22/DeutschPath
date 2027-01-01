@@ -7,6 +7,9 @@ import com.deutschpath.core.data.db.UserStatsEntity
 import com.deutschpath.core.data.workers.StudyReminderSchedulerImpl
 import com.deutschpath.core.data.workers.executeReminderCycle
 import com.deutschpath.core.model.UserPreferences
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -215,5 +218,26 @@ class StudyReminderWorkerLogicTest {
         scheduler.syncLatest { currentPrefs }
         assertEquals(listOf(StudyReminderSchedulerImpl.UNIQUE_WORK_NAME), cancelled)
         assertEquals(null, storedZone)
+    }
+
+    @Test
+    fun `a reminder turned on while a restore is scheduling stays scheduled`() = kotlinx.coroutines.test.runTest {
+        val steps = mutableListOf<String>()
+        val scheduler = StudyReminderSchedulerImpl(
+            enqueueUnique = { _, _, _ -> steps += "scheduled" },
+            cancelWork = { steps += "cancelled" },
+        )
+        var saved = UserPreferences(dailyReminderEnabled = false)
+
+        coroutineScope {
+            launch { scheduler.syncLatest { saved.also { delay(100L) } } }
+            launch {
+                delay(50L)
+                saved = saved.copy(dailyReminderEnabled = true)
+                scheduler.syncLatest { saved }
+            }
+        }
+
+        assertEquals(listOf("cancelled", "scheduled"), steps)
     }
 }

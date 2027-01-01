@@ -50,13 +50,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -107,6 +110,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+/** Below this page height, at normal text size, a pinned search field leaves no room for the words, so it scrolls with them. */
+private val PinnedSearchHeight = 340.dp
 
 data class ReviewUiState(
     val isLoading: Boolean = false,
@@ -366,6 +372,7 @@ internal fun ReviewScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         val isWide = maxWidth >= 700.dp
+        val pinsSearch = maxHeight >= PinnedSearchHeight * LocalDensity.current.fontScale
 
         Column(modifier = Modifier.fillMaxSize()) {
             Column(
@@ -409,6 +416,7 @@ internal fun ReviewScreen(
                         DictionaryPane(
                             state = state,
                             showPaneHeader = true,
+                            pinsSearch = pinsSearch,
                             query = query,
                             onQueryChange = { query = it },
                             onUpdateGenderFilter = onUpdateGenderFilter,
@@ -463,6 +471,7 @@ internal fun ReviewScreen(
                         DictionaryPane(
                             state = state,
                             showPaneHeader = false,
+                            pinsSearch = pinsSearch,
                             query = query,
                             onQueryChange = { query = it },
                             onUpdateGenderFilter = onUpdateGenderFilter,
@@ -578,17 +587,7 @@ private fun SrsDeckPane(
                         Text(card.backEnglish, style = MaterialTheme.typography.headlineMedium)
                         if (isRevealed) {
                             GenderPill(card.article)
-                            Text(card.frontGerman, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                            IconButton(
-                                onClick = { onSpeak(card.frontGerman) },
-                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Rounded.VolumeUp,
-                                    contentDescription = "Listen to ${card.frontGerman}",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            }
+                            SpokenWord(card.frontGerman, MaterialTheme.typography.titleLarge, MaterialTheme.colorScheme.primary, onSpeak)
                             Text(card.ipa, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (card.exampleGerman.isNotBlank()) {
                                 Text("\"${card.exampleGerman}\"", style = MaterialTheme.typography.bodyMedium)
@@ -602,17 +601,7 @@ private fun SrsDeckPane(
                         }
                     } else {
                         GenderPill(card.article)
-                        Text(card.frontGerman, style = MaterialTheme.typography.headlineMedium)
-                        IconButton(
-                            onClick = { onSpeak(card.frontGerman) },
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.VolumeUp,
-                                contentDescription = "Listen to ${card.frontGerman}",
-                                tint = MaterialTheme.colorScheme.primary,
-                            )
-                        }
+                        SpokenWord(card.frontGerman, MaterialTheme.typography.headlineMedium, Color.Unspecified, onSpeak)
                         if (isRevealed) {
                             Text(card.backEnglish, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                             Text(card.ipa, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -682,6 +671,27 @@ private fun SrsDeckPane(
     }
 }
 
+/** The voice button sits beside the word, so that both and "Show answer" fit on a phone held sideways. */
+@Composable
+private fun SpokenWord(german: String, style: TextStyle, color: Color, onSpeak: (String) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(german, style = style, color = color, modifier = Modifier.weight(1f, fill = false))
+        IconButton(
+            onClick = { onSpeak(german) },
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+        ) {
+            Icon(
+                Icons.AutoMirrored.Rounded.VolumeUp,
+                contentDescription = "Listen to $german",
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
 @Composable
 private fun SessionProgress(reviewed: Int, total: Int) {
     Row(
@@ -747,6 +757,7 @@ private fun NoCardDue(state: ReviewUiState, hasCards: Boolean) {
 private fun DictionaryPane(
     state: ReviewUiState,
     showPaneHeader: Boolean,
+    pinsSearch: Boolean,
     query: String,
     onQueryChange: (String) -> Unit,
     onUpdateGenderFilter: (GrammaticalGender?) -> Unit,
@@ -754,30 +765,20 @@ private fun DictionaryPane(
     onSpeak: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val title = if (showPaneHeader) "Offline Dictionary (${state.dictionary.size})" else null
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (showPaneHeader) {
-            Text(
-                text = "Offline Dictionary (${state.dictionary.size})",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.semantics { heading() },
-            )
-        }
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            label = { Text("Search German, English, or IPA") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        if (pinsSearch) DictionarySearch(title, query, onQueryChange)
         LazyColumn(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
+            if (!pinsSearch) {
+                item(key = "dict_search") { DictionarySearch(title, query, onQueryChange) }
+            }
             item(key = "dict_gender_filters") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val filters = listOf(
@@ -866,5 +867,26 @@ private fun DictionaryPane(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DictionarySearch(title: String?, query: String, onQueryChange: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (title != null) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.semantics { heading() },
+            )
+        }
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+            label = { Text("Search German, English, or IPA") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
