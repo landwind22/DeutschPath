@@ -84,7 +84,7 @@ internal enum class StepState(val label: String) {
     COMPLETED("Completed"),
     CURRENT("Current"),
     AVAILABLE("Not started"),
-    /** For content whose completion is not stored, so it cannot say whether it was started. */
+    /** For a roleplay without a finish on record. Older versions did not store one, so "Not started" could be wrong. */
     OPEN("Open"),
     LOCKED("Locked"),
 }

@@ -25,6 +25,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.filter
 import androidx.compose.ui.test.getBoundsInRoot
@@ -678,13 +679,13 @@ class PracticeAndLabsTest {
         }
     }
 
-    /** The heights are the ones from before the progress was shown. */
+    /** The heights are the ones from before the progress was shown, less the two gaps of 4 dp between the suggestions. */
     @Test
     @Config(qualifiers = "w360dp-h640dp")
     fun `in a normal window the suggestions and the umlaut keys stay below the chat`() {
         systemBars = 24
         showSessions()
-        for ((size, chatHeight) in listOf(1f to 239.dp, 1.3f to 232.dp)) {
+        for ((size, chatHeight) in listOf(1f to 231.dp, 1.3f to 224.dp)) {
             textSize = size
             open("cafe_order")
             assertEquals("The chat at $size", chatHeight, chat().getUnclippedBoundsInRoot().height)
@@ -864,6 +865,29 @@ class PracticeAndLabsTest {
         sendReplies(vm, 5)
         composeRule.onNodeWithText("Gut gemacht! +15 XP").assertIsDisplayed()
         assertEquals(emptyList<HapticFeedbackType>(), felt)
+    }
+
+    @Test
+    fun `the keyboard closes for the result, but not for a learner who is typing on`() {
+        showSessions()
+        for ((scenario, typed) in tutor.roleplayScenarios().map { it.id }.zip(listOf("", "Und"))) {
+            val vm = open(scenario)
+            sendReplies(vm, 4)
+            textField().performClick().assertIsFocused()
+            if (typed.isNotEmpty()) textField().performTextInput(typed)
+            sendReplies(vm, 1)
+            if (typed.isEmpty()) textField().assertIsNotFocused() else textField().assertIsFocused().assert(hasText(typed))
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun `suggested replies on two lines do not touch`() {
+        showSessions()
+        open("cafe_order")
+        val (first, second) = listOf("Ich möchte einen Kaffee, bitte.", "Einen Tee mit Milch, bitte.")
+            .map { composeRule.onNodeWithText(it).assertIsDisplayed().getUnclippedBoundsInRoot() }
+        assertTrue("$first and $second", second.top - first.bottom >= 4.dp)
     }
 
     @Test

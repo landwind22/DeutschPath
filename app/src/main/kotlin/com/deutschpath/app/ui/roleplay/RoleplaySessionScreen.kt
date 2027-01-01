@@ -76,6 +76,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -478,11 +479,14 @@ fun RoleplaySessionRoute(
         }
     }
     val haptics = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
     var hasFeltResult by rememberSaveable(scenarioId) { mutableStateOf(false) }
     LaunchedEffect(state.summary) {
         if (state.summary == null || hasFeltResult) return@LaunchedEffect
         hasFeltResult = true
         if (state.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        // The keyboard would cover a part of the result. A learner who is already typing the next reply keeps it.
+        if (input.text.isEmpty()) focusManager.clearFocus()
     }
 
     val lastMessage = state.messages.lastOrNull()
@@ -571,7 +575,11 @@ fun RoleplaySessionRoute(
 
     val suggestedReplies: @Composable (Modifier) -> Unit = { modifier ->
         state.scenario?.suggestedReplies?.let { suggestions ->
-            FlowRow(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                modifier = modifier,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 suggestions.forEach { reply ->
                     AssistChip(
                         onClick = { sendUserMessage(reply) },
