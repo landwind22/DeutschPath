@@ -231,8 +231,12 @@ interface SpeechRecognizerEngine {
 interface LocalAudioShadowRecorder {
     val isRecording: StateFlow<Boolean>
     val rmsLevel: StateFlow<Float>
-    val hasRecording: StateFlow<Boolean>
-    fun startRecording(): Boolean
+
+    /** The take that is kept, or null. All screens share one recorder, so a screen offers only a take whose id it knows. */
+    val takeId: StateFlow<Long?>
+
+    /** Returns the id that the take will have, or null if the microphone could not be opened. */
+    fun startRecording(): Long?
     fun stopRecording()
     fun ingestExternalPcm16k(pcmBytes: ByteArray): Boolean = false
     fun playLastRecording(onComplete: () -> Unit = {})

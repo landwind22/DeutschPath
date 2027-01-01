@@ -547,6 +547,34 @@ class PracticeAndLabsTest {
     }
 
     @Test
+    fun `practice offers only the take of the phrase on the screen for replay`() {
+        val vm = practice()
+        show { PracticeRoute(onOpenStory = {}, onOpenRoleplay = {}, viewModel = vm) }
+        val replay = hasText("Replay your recording")
+        fun score(hear: () -> Unit) = composeRule.runOnUiThread {
+            vm.toggleStt()
+            hear()
+            vm.toggleStt()
+        }
+        composeRule.onNode(replay).assertDoesNotExist()
+
+        score(hear = {})
+        composeRule.waitForIdle()
+        composeRule.onNode(replay).assertDoesNotExist()
+
+        score(hear = recorder::keepWhatTinyAsrHeard)
+        waitFor(replay)
+
+        composeRule.runOnUiThread { recorder.keepWhatTinyAsrHeard() }
+        waitUntilGone(replay)
+
+        composeRule.onNodeWithText("Shadow Rec").performClick()
+        waitFor(hasText("Stop rec"))
+        composeRule.onNodeWithText("Stop rec").performClick()
+        waitFor(replay)
+    }
+
+    @Test
     fun `the slow button names the speed that the next tap brings back`() {
         val prefs = FakePrefs(UserPreferences(defaultTtsSpeed = TtsSpeed.FAST))
         val viewModel = AlphabetLabViewModel(tts, srs, progress, prefs)
@@ -840,17 +868,25 @@ class PracticeAndLabsTest {
     private class FakeRecorder(private val sounds: Sounds) : LocalAudioShadowRecorder {
         override val isRecording = MutableStateFlow(false)
         override val rmsLevel: StateFlow<Float> = MutableStateFlow(0f)
-        override val hasRecording = MutableStateFlow(true)
+        override val takeId = MutableStateFlow<Long?>(1L)
         var micIsFree = true
+        private var lastId = 1L
 
-        override fun startRecording(): Boolean {
-            if (!micIsFree) return false
+        override fun startRecording(): Long? {
+            if (!micIsFree) return null
             sounds.start("recording")
             isRecording.value = true
-            return true
+            takeId.value = null
+            return ++lastId
+        }
+
+        /** What TinyASR heard, on this or another screen. */
+        fun keepWhatTinyAsrHeard() {
+            takeId.value = ++lastId
         }
 
         override fun stopRecording() {
+            if (isRecording.value) takeId.value = lastId
             sounds.stop("recording")
             isRecording.value = false
         }

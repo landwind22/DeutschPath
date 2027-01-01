@@ -651,6 +651,41 @@ class TinyAsrEngineTest {
     }
 
     @Test
+    fun `a take ends at the first tap on Stop, to the sample`() = runTest {
+        withTempModelRoot { root ->
+            var now = 0L
+            lateinit var adapter: TinyAsrSttAdapter
+            fun tapStopAt(ms: Long) {
+                now = ms * 1_000_000L
+                runBlocking { adapter.finishListening() }
+            }
+            suspend fun keptMs(duringLoad: () -> Unit, duringRead: (Int) -> Unit): Int {
+                now = 0L
+                var reads = 0
+                val recorder = FakeShadowRecorder()
+                val frames = List(8) { ShortArray(1600) { 10 } }
+                adapter = TinyAsrSttAdapter(
+                    modelStore = TinyAsrModelStore(root),
+                    runtime = object : TinyAsrNativeRuntime by FakeNativeRuntime() {
+                        override fun loadModels(asrBytes: ByteArray, vadBytes: ByteArray): Long = 1L.also { duringLoad() }
+                        override fun pushAudio(sessionPtr: Long, pcmFloat32: FloatArray, sampleCount: Int): String = "[]"
+                    },
+                    audioCapture = FakeAudioCapture(frames, buffered = frames, beginRecording = { 0L }, onRead = { duringRead(++reads) }),
+                    shadowRecorder = recorder,
+                    nativeDispatcher = StandardTestDispatcher(testScheduler),
+                    nanoTime = { now },
+                )
+                assertTrue(adapter.startListening {})
+                return (recorder.ingestedBytes?.size ?: 0) / 2 / 16
+            }
+
+            assertEquals("between two frames", 350, keptMs(duringLoad = { tapStopAt(350) }, duringRead = {}))
+            assertEquals("tapped twice", 350, keptMs(duringLoad = { tapStopAt(350); tapStopAt(700) }, duringRead = {}))
+            assertEquals("during a read", 250, keptMs(duringLoad = {}, duringRead = { if (it == 3) tapStopAt(250) }))
+        }
+    }
+
+    @Test
     fun `a tap on Stop while the take is starting keeps the recorder closed`() = runTest {
         withTempModelRoot { root ->
             lateinit var adapter: TinyAsrSttAdapter
@@ -782,6 +817,7 @@ class TinyAsrEngineTest {
         private val frames: List<ShortArray>,
         private val buffered: List<ShortArray> = emptyList(),
         private val beginRecording: () -> Long = System::nanoTime,
+        private val onRead: () -> Unit = {},
     ) : TinyAsrAudioCapture {
         var closed = false
         override fun openSession(): TinyAsrAudioSession {
@@ -792,6 +828,7 @@ class TinyAsrEngineTest {
                 override fun readBuffered(buffer: ShortArray): Int =
                     waiting.removeFirstOrNull()?.also { it.copyInto(buffer) }?.size ?: 0
                 override fun read(buffer: ShortArray): Int {
+                    onRead()
                     if (index >= frames.size) return -1
                     val src = frames[index++]
                     src.copyInto(buffer)
@@ -808,8 +845,8 @@ class TinyAsrEngineTest {
         var ingestedBytes: ByteArray? = null
         override val isRecording: StateFlow<Boolean> = MutableStateFlow(false)
         override val rmsLevel: StateFlow<Float> = MutableStateFlow(0f)
-        override val hasRecording: StateFlow<Boolean> = MutableStateFlow(false)
-        override fun startRecording(): Boolean = false
+        override val takeId: StateFlow<Long?> = MutableStateFlow(null)
+        override fun startRecording(): Long? = null
         override fun stopRecording() = Unit
         override fun ingestExternalPcm16k(pcmBytes: ByteArray): Boolean {
             ingestedBytes = pcmBytes

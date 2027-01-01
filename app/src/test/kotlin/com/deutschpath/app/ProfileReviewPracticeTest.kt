@@ -1161,11 +1161,11 @@ class ProfileReviewPracticeTest {
     private class FakeRecorder : LocalAudioShadowRecorder {
         override val isRecording = MutableStateFlow(false)
         override val rmsLevel: StateFlow<Float> = MutableStateFlow(0f)
-        override val hasRecording: StateFlow<Boolean> = MutableStateFlow(false)
+        override val takeId: StateFlow<Long?> = MutableStateFlow(null)
 
-        override fun startRecording(): Boolean {
+        override fun startRecording(): Long? {
             isRecording.value = true
-            return true
+            return 1L
         }
 
         override fun stopRecording() {

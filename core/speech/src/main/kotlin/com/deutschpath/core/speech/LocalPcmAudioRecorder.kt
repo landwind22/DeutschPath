@@ -42,8 +42,8 @@ class LocalPcmAudioRecorder @Inject constructor(
     private val _rmsLevel = MutableStateFlow(0f)
     override val rmsLevel: StateFlow<Float> = _rmsLevel.asStateFlow()
 
-    private val _hasRecording = MutableStateFlow(false)
-    override val hasRecording: StateFlow<Boolean> = _hasRecording.asStateFlow()
+    private val _takeId = MutableStateFlow<Long?>(null)
+    override val takeId: StateFlow<Long?> = _takeId.asStateFlow()
 
     @Volatile
     private var activeRecorder: AudioRecord? = null
@@ -63,21 +63,21 @@ class LocalPcmAudioRecorder @Inject constructor(
         }
     }
 
-    override fun startRecording(): Boolean {
+    override fun startRecording(): Long? {
         stopPlayback()
         synchronized(lifecycleLock) {
             if (recording.get()) {
                 stopRecordingLocked()
             }
             val (recorder, minBuf) = openPcm16kAudioRecord(context, minBufferFloorBytes = 3200)
-                ?: return false
+                ?: return null
 
             val sessionId = sessionSeq.incrementAndGet()
             val sessionFile = File(context.cacheDir, "$SHADOW_FILE_PREFIX$sessionId.wav")
             activeRecorder = recorder
             recording.set(true)
             _isRecording.value = true
-            _hasRecording.value = false
+            _takeId.value = null
 
             scope.launch {
                 val buffer = ShortArray(minBuf / 2)
@@ -111,7 +111,7 @@ class LocalPcmAudioRecorder @Inject constructor(
                         writeWavHeader(sessionFile, totalPcmBytes, SAMPLE_RATE, 1, 16)
                         val committed = synchronized(lifecycleLock) {
                             if (sessionSeq.get() == sessionId) {
-                                commitCompletedFileLocked(sessionFile)
+                                commitCompletedFileLocked(sessionId, sessionFile)
                                 true
                             } else {
                                 false
@@ -123,13 +123,13 @@ class LocalPcmAudioRecorder @Inject constructor(
                     } else {
                         runCatching { sessionFile.delete() }
                         if (sessionSeq.get() == sessionId) {
-                            _hasRecording.value = false
+                            _takeId.value = null
                         }
                     }
                 } catch (_: Exception) {
                     runCatching { sessionFile.delete() }
                     if (sessionSeq.get() == sessionId) {
-                        _hasRecording.value = false
+                        _takeId.value = null
                     }
                 } finally {
                     runCatching { recorder.stop() }
@@ -146,7 +146,7 @@ class LocalPcmAudioRecorder @Inject constructor(
                     }
                 }
             }
-            return true
+            return sessionId
         }
     }
 
@@ -172,7 +172,7 @@ class LocalPcmAudioRecorder @Inject constructor(
                     out.write(buildWavHeader(pcmBytes.size.toLong(), SAMPLE_RATE, 1, 16))
                     out.write(pcmBytes)
                 }
-                commitCompletedFileLocked(sessionFile)
+                commitCompletedFileLocked(sessionId, sessionFile)
                 true
             } catch (_: Exception) {
                 runCatching { sessionFile.delete() }
@@ -181,12 +181,12 @@ class LocalPcmAudioRecorder @Inject constructor(
         }
     }
 
-    private fun commitCompletedFileLocked(sessionFile: File) {
+    private fun commitCompletedFileLocked(sessionId: Long, sessionFile: File) {
         val oldFile = latestCompletedFile.also { latestCompletedFile = sessionFile }
         if (oldFile != null && oldFile != sessionFile) {
             runCatching { oldFile.delete() }
         }
-        _hasRecording.value = true
+        _takeId.value = sessionId
     }
 
     private fun stopRecordingLocked() {
@@ -258,7 +258,7 @@ class LocalPcmAudioRecorder @Inject constructor(
             latestCompletedFile.also { latestCompletedFile = null }
         }
         runCatching { oldFile?.delete() }
-        _hasRecording.value = false
+        _takeId.value = null
     }
 
     private fun writeWavHeader(

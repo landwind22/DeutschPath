@@ -189,7 +189,10 @@ class PracticeViewModel @Inject constructor(
     private val voice = ScreenVoice(ttsEngine)
     private val scoreFlow = MutableStateFlow<SpeechScore?>(null)
     private val recordingErrorFlow = MutableStateFlow<String?>(null)
-    private val isTakeOfPhraseFlow = MutableStateFlow(false)
+
+    /** The take of the phrase on the screen. The recorder may hold one of another phrase or screen. */
+    private val phraseTakeIdFlow = MutableStateFlow<Long?>(null)
+    private var takeIdBeforeScoring: Long? = null
     private var currentPhrase: ShadowPhrase = shadowDrills.first()
     private var awaitingSttResult = false
 
@@ -200,6 +203,8 @@ class PracticeViewModel @Inject constructor(
                     is SttState.Result -> {
                         if (!awaitingSttResult) return@collect
                         awaitingSttResult = false
+                        // TinyASR keeps what it heard. The other recognizers leave the recorder as it was.
+                        shadowRecorder.takeId.value.takeIf { it != takeIdBeforeScoring }?.let { phraseTakeIdFlow.value = it }
                         val phrase = currentPhrase
                         val score = evaluateSpeechAttempt.scoreAndSave(phrase.german, stt)
                         if (currentPhrase == phrase) scoreFlow.value = score
@@ -236,23 +241,23 @@ class PracticeViewModel @Inject constructor(
             sttEngine.state,
             shadowRecorder.isRecording,
             shadowRecorder.rmsLevel,
-            shadowRecorder.hasRecording,
-        ) { tts, stt, rec, rms, has ->
-            SpeechPart(tts, stt, rec, rms, has)
+            shadowRecorder.takeId,
+        ) { tts, stt, rec, rms, takeId ->
+            SpeechPart(tts, stt, rec, rms, takeId)
         },
         combine(
             scoreFlow,
             aiTutorEngine.capabilities,
             voice.error,
             recordingErrorFlow,
-            isTakeOfPhraseFlow,
-        ) { score, caps, audioError, recordingError, isTakeOfPhrase ->
+            phraseTakeIdFlow,
+        ) { score, caps, audioError, recordingError, phraseTakeId ->
             PracticeMeta(
                 score = score,
                 activeAiBackend = caps.activeBackend.label,
                 audioError = audioError,
                 recordingError = recordingError,
-                isTakeOfPhrase = isTakeOfPhrase,
+                phraseTakeId = phraseTakeId,
             )
         },
     ) { partA, partB, speech, meta ->
@@ -271,7 +276,7 @@ class PracticeViewModel @Inject constructor(
             sttState = speech.stt,
             isShadowRecording = speech.isRecording,
             shadowRms = speech.rms,
-            hasShadowRecording = speech.hasRecording && meta.isTakeOfPhrase,
+            hasShadowRecording = speech.takeId != null && speech.takeId == meta.phraseTakeId,
             recordingError = meta.recordingError,
             pronunciationResult = meta.score?.result,
             scoreSaveError = meta.score?.saveError,
@@ -304,7 +309,7 @@ class PracticeViewModel @Inject constructor(
         val stt: SttState,
         val isRecording: Boolean,
         val rms: Float,
-        val hasRecording: Boolean,
+        val takeId: Long?,
     )
 
     private data class PracticeMeta(
@@ -312,14 +317,14 @@ class PracticeViewModel @Inject constructor(
         val activeAiBackend: String,
         val audioError: String?,
         val recordingError: String?,
-        val isTakeOfPhrase: Boolean,
+        val phraseTakeId: Long?,
     )
 
     fun selectPhrase(phrase: ShadowPhrase) {
         if (currentPhrase.id == phrase.id) return
         abandonListening()
         stopRecorder()
-        isTakeOfPhraseFlow.value = false
+        phraseTakeIdFlow.value = null
         currentPhrase = phrase
         scoreFlow.value = null
     }
@@ -350,6 +355,7 @@ class PracticeViewModel @Inject constructor(
             voice.stop()
             stopRecorder()
             awaitingSttResult = true
+            takeIdBeforeScoring = shadowRecorder.takeId.value
             sttEngine.startListening()
         }
     }
@@ -361,9 +367,8 @@ class PracticeViewModel @Inject constructor(
             abandonListening()
             voice.stop()
             stopRecorder()
-            if (shadowRecorder.startRecording()) {
-                isTakeOfPhraseFlow.value = true
-            } else {
+            phraseTakeIdFlow.value = shadowRecorder.startRecording()
+            if (phraseTakeIdFlow.value == null) {
                 recordingErrorFlow.value = "The recording could not start. Another app may be using the microphone."
             }
         }

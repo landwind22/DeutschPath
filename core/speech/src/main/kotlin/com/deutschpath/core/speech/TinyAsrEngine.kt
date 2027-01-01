@@ -590,16 +590,22 @@ internal class TinyAsrSttAdapter(
                     var lastText = ""
                     var samplesSinceNewText = 0
                     var samplesAfterFinish = 0
+
+                    /** The recorder runs on while the model loads or decodes. What came after the tap on Stop is not part of the take. */
+                    fun samplesLeft(): Long {
+                        val kept = totalPcmBytes / 2
+                        val cap = MAX_CAPTURE_PCM_BYTES / 2 - kept
+                        val finishedAt = finishedAtNanos ?: return cap
+                        val beforeStop = (finishedAt - audioSession.startedAtNanos) * AndroidTinyAsrAudioCapture.SAMPLE_RATE / 1_000_000_000L
+                        return minOf(cap, beforeStop - kept)
+                    }
                     onState(SttState.Listening(engineName = ENGINE_LABEL))
                     try {
-                        while (listening.get() && totalPcmBytes < MAX_CAPTURE_PCM_BYTES) {
+                        while (listening.get() && samplesLeft() > 0) {
                             currentCoroutineContext().ensureActive()
                             // Speech from before the tap can still wait in the buffer, so it is read before the take ends.
-                            val finishedAt = finishedAtNanos
-                            val finishing = finishedAt != null
+                            val finishing = finishedAtNanos != null
                             if (finishing && samplesAfterFinish >= AndroidTinyAsrAudioCapture.BUFFER_SAMPLES) break
-                            // The recorder runs on while the model loads or decodes. What came after the tap is not part of the take.
-                            if (finishedAt != null && totalPcmBytes / 2 >= (finishedAt - audioSession.startedAtNanos) * AndroidTinyAsrAudioCapture.SAMPLE_RATE / 1_000_000_000L) break
                             val read = if (finishing) audioSession.readBuffered(shortBuf) else audioSession.read(shortBuf)
                             if (read < 0) break
                             if (finishing) samplesAfterFinish += read
@@ -612,8 +618,8 @@ internal class TinyAsrSttAdapter(
                             }
                             zeroReads = 0
 
-                            val remainingCap = (MAX_CAPTURE_PCM_BYTES - totalPcmBytes).toInt()
-                            val samplesToKeep = minOf(read, remainingCap / 2)
+                            // Asked again, because the tap can come during the read.
+                            val samplesToKeep = minOf(read.toLong(), samplesLeft()).toInt()
                             if (samplesToKeep <= 0) break
                             val (byteBuf, rms) = packPcm16LeAndRms(shortBuf, samplesToKeep, floatBuf)
                             pcmOut.write(byteBuf)
@@ -706,15 +712,16 @@ internal class TinyAsrSttAdapter(
         }
     }
 
-    override suspend fun finishListening() {
-        finishedAtNanos = nanoTime()
+    /** Another tap on Stop while the model loads does not move the end of the take. */
+    override suspend fun finishListening() = synchronized(stateLock) {
+        if (finishedAtNanos == null) finishedAtNanos = nanoTime()
     }
 
     override suspend fun stopListening() {
         synchronized(stateLock) {
             sessionSeq++
+            finishedAtNanos = null
         }
-        finishedAtNanos = null
         listening.set(false)
     }
 

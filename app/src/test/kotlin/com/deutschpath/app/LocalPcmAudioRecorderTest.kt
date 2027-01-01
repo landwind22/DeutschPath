@@ -8,6 +8,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,11 +29,11 @@ class LocalPcmAudioRecorderTest {
             assertFalse(recorder.ingestExternalPcm16k(ByteArray(0)))
             assertFalse(recorder.ingestExternalPcm16k(ByteArray(3)))
             assertFalse(recorder.ingestExternalPcm16k(ByteArray(16_000 * 2 * 60 + 2)))
-            assertFalse(recorder.hasRecording.value)
+            assertNull(recorder.takeId.value)
 
             val pcm = ByteArray(3200) { index -> (index % 127).toByte() }
             assertTrue(recorder.ingestExternalPcm16k(pcm))
-            assertTrue(recorder.hasRecording.value)
+            assertNotNull(recorder.takeId.value)
 
             val wavFile = app.cacheDir
                 .listFiles { _, name -> name.startsWith("shadow_attempt_") && name.endsWith(".wav") }
@@ -44,7 +46,7 @@ class LocalPcmAudioRecorderTest {
             assertEquals(pcm.size, ByteBuffer.wrap(bytes, 40, 4).order(ByteOrder.LITTLE_ENDIAN).int)
 
             recorder.release()
-            assertFalse(recorder.hasRecording.value)
+            assertNull(recorder.takeId.value)
             assertFalse(wavFile.exists())
         } finally {
             recorder.release()
@@ -57,7 +59,7 @@ class LocalPcmAudioRecorderTest {
         shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
         val recorder = LocalPcmAudioRecorder(app)
         try {
-            assertTrue(recorder.startRecording())
+            assertNotNull(recorder.startRecording())
             assertFalse(recorder.ingestExternalPcm16k(ByteArray(3200)))
             assertTrue(recorder.isRecording.value)
         } finally {
